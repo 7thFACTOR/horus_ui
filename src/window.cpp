@@ -210,7 +210,27 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 		auto& windowElem = ctx->theme->getElement(WidgetElementId::WindowBody).normalState();
 
 		ctx->renderer.cmdSetColor(windowElem.color);
-		ctx->renderer.cmdDrawImageBordered(windowElem.image, windowElem.border, rc, ctx->scale);
+
+		f32 topBorderPx = windowElem.border * ctx->scale;
+		bool hasTabBar = wnd->dockNode
+			&& !(wnd->dockNode->windows.size() == 1 && !!(wnd->flags & WindowFlags::NoTab));
+
+		if (topBorderPx > 0.0f && hasTabBar)
+		{
+			// draw the body shifted up by its top border and clip that border away,
+			// so the window background meets the tabs without a line on top
+			Rect bodyRect = rc;
+			bodyRect.y -= topBorderPx;
+			bodyRect.height += topBorderPx;
+
+			ctx->renderer.pushClipRect(rc, false);
+			ctx->renderer.cmdDrawImageBordered(windowElem.image, windowElem.border, bodyRect, ctx->scale);
+			ctx->renderer.popClipRect();
+		}
+		else
+		{
+			ctx->renderer.cmdDrawImageBordered(windowElem.image, windowElem.border, rc, ctx->scale);
+		}
 	}
 	
 	auto style = ctx->theme->getElement(WidgetElementId::WindowBody).currentStyle;
