@@ -1321,32 +1321,32 @@
 			},
 			"windowDockGuideVerticalSplit": {
 				"normal": {
-					"image": "default/window_dock_guide_vertical_split",
-					"border": 0,
-					"color": "78 155 220 128"
+					"image": "roundflat/window_dock_guide_vertical_split",
+					"border": 20,
+					"color": "255 255 255 128"
 				},
 				"hovered": {
-					"color": "78 155 220 200"
+					"color": "255 255 255 255"
 				}
 			},
 			"windowDockGuideHorizontalSplit": {
 				"normal": {
-					"image": "default/window_dock_guide_horizontal_split",
-					"border": 0,
-					"color": "78 155 220 128"
+					"image": "roundflat/window_dock_guide_horizontal_split",
+					"border": 20,
+					"color": "255 255 255 128"
 				},
 				"hovered": {
-					"color": "78 155 220 200"
+					"color": "255 255 255 255"
 				}
 			},
 			"windowDockGuideAsTab": {
 				"normal": {
-					"image": "default/window_dock_guide_as_tab",
-					"border": 0,
-					"color": "78 155 220 128"
+					"image": "roundflat/window_dock_guide_as_tab",
+					"border": 20,
+					"color": "255 255 255 128"
 				},
 				"hovered": {
-					"color": "78 155 220 200"
+					"color": "255 255 255 255"
 				}
 			}
 		},
@@ -1751,8 +1751,8 @@
 			"colorPickerButtonBody": {
 				"normal": {
 					"image": "roundflat/color_button",
-					"border": 0,
-					"color": "62 62 68 255",
+					"border": 6,
+					"color": "white",
 					"textColor": "white",
 					"font": "normal"
 				},

@@ -550,18 +550,18 @@
 			},
 			"windowDockGuideVerticalSplit":
 			{
-				"normal": { "image": "default/window_dock_guide_vertical_split", "border": 0, "color": "55 185 255 128" },
-				"hovered": { "color": "55 185 255 200" }
+				"normal": { "image": "flat/window_dock_guide_vertical_split", "border": 20, "color": "255 255 255 128" },
+				"hovered": { "color": "255 255 255 255" }
 			},
 			"windowDockGuideHorizontalSplit":
 			{
-				"normal": { "image": "default/window_dock_guide_horizontal_split", "border": 0, "color": "55 185 255 128" },
-				"hovered": { "color": "55 185 255 200" }
+				"normal": { "image": "flat/window_dock_guide_horizontal_split", "border": 20, "color": "255 255 255 128" },
+				"hovered": { "color": "255 255 255 255" }
 			},
 			"windowDockGuideAsTab":
 			{
-				"normal": { "image": "default/window_dock_guide_as_tab", "border": 0, "color": "55 185 255 128" },
-				"hovered": { "color": "55 185 255 200" }
+				"normal": { "image": "flat/window_dock_guide_as_tab", "border": 20, "color": "255 255 255 128" },
+				"hovered": { "color": "255 255 255 255" }
 			}
 		},
 		"scrollView":
@@ -781,7 +781,7 @@
 			},
 			"colorPickerButtonBody":
 			{
-				"normal": { "image": "flat/rect", "border": 0, "color": "55 95 135 255", "textColor": "white", "font": "normal" },
+				"normal": { "image": "flat/color_button", "border": 6, "color": "white", "textColor": "white", "font": "normal" },
 				"disabled": { "color": "55 95 135 128", "textColor": "128 128 128 255", "textShadow": { "color": "255 255 255 255", "offsetX": 1, "offsetY": 1 } },
 				"hovered": { "color": "70 120 165 255" },
 				"pressed": { "image": "flat/rect", "border": 0, "color": "40 75 110 255" },
