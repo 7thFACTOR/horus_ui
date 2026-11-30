@@ -75,10 +75,10 @@ static char themeFilePath[256] = "../themes/default.theme.json";
 static std::filesystem::file_time_type themeLastWriteTime;
 static bool themeNeedsReload = false;
 
-static const char* themeNames[] = { "Builtin", "Default", "Flat", "Roundflat", "Win94" };
-static const char* themePaths[] = { nullptr, "../themes/default.theme.json", "../themes/flat.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
+static const char* themeNames[] = { "Builtin", "Default", "Roundflat", "Win94" };
+static const char* themePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
 static i32 currentThemeIndex = 1;
-static constexpr u32 themeCount = 5;
+static constexpr u32 themeCount = 4;
 static hui::HTheme currentTheme = nullptr;
 
 static void reloadTheme(hui::Sdl3GfxApi gfxApi)

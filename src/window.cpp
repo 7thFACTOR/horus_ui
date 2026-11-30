@@ -324,6 +324,15 @@ void windowSetFocus(const char* windowId)
 
 	ctx->docking.focusedWindow = wndIter->second;
 
+	// bring the focused window's tab to the front when it is docked
+	if (ctx->docking.focusedWindow->dockNode)
+	{
+		size_t windowIndex = ctx->docking.focusedWindow->dockNode->getWindowIndex(ctx->docking.focusedWindow);
+
+		if (windowIndex != (size_t)-1)
+			ctx->docking.focusedWindow->dockNode->selectedTabIndex = windowIndex;
+	}
+
 	// change the title of the native window to the window tab title, but only if the native window was created automatically by the docking system, do not change title of a native window created by the user
 
 	auto iter = ctx->docking.rootNativeWindowDockNodes.find(ctx->docking.focusedWindow->dockNode->nativeWindow);
