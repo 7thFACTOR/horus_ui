@@ -66,6 +66,7 @@ bool dockNodeHasChromeWindow(DockNode* node);
 DockNode* dockNodeGetDefaultDockTarget();
 bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u32 tabIndex = 0, const Point* undockedWindowPos = nullptr);
 void dockNodeTabs(DockNode* node);
+void drawDockingOverlay(HNativeWindow window, const Rect& windowRect);
 void updateDockingSystem();
 void handleDockNodeEvents(DockNode* node);
 void handleDockingMouseUp();

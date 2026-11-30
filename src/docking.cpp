@@ -3870,6 +3870,38 @@ void drawDockPreview(Window* window, const Rect& windowRect)
 	ctx->renderer.popClipRect();
 }
 
+void drawDockingOverlay(HNativeWindow window, const Rect& windowRect)
+{
+	auto& ds = ctx->docking;
+
+	if (ctx->settings.dockingStyle == DockingGuidesStyle::NativeWindows)
+		return;
+
+	if (!ds.dragWindow || !ds.dragStarted)
+		return;
+
+	DockNode* target = ds.dockToNode ? ds.dockToNode : ds.hoveredNode;
+
+	if (!target || target->nativeWindow != window)
+		return;
+
+	auto& windowElem = ctx->theme->getElement(WidgetElementId::WindowBody).normalState();
+	Color tintColor;
+
+	auto tintColorStr = hui::themeGetUserSetting(ctx->theme, "dockPreviewInsideWindowsColorTint");
+
+	if (tintColorStr && strcmp(tintColorStr, ""))
+		tintColor = colorFromText(tintColorStr);
+
+	ctx->renderer.pushWindowDrawCmdLayer(DrawCmdLayerType::Overlay);
+	ctx->renderer.pushClipRect(windowRect, false);
+	ctx->renderer.cmdSetColor(windowElem.color * tintColor);
+	ctx->renderer.cmdDrawImageBordered(windowElem.image, windowElem.border, ds.dragRect, ctx->scale);
+	drawDockGuides();
+	ctx->renderer.popClipRect();
+	ctx->renderer.popWindowDrawCmdLayer();
+}
+
 void updateDockingSystem()
 {
 	if (ctx->docking.rootNativeWindowDockNodes.empty())
@@ -3986,50 +4018,21 @@ void updateDockingSystem()
 		ds.dragRect.y = mousePos.y - ds.dragWindowMouseDelta.y;
 	}
 
-	if (ds.dragWindow)
+	if (ds.dragWindow
+		&& ctx->settings.dockingStyle == DockingGuidesStyle::NativeWindows
+		&& ctx->docking.dragIndicatorNativeWindow)
 	{
-		if (ctx->settings.dockingStyle == DockingGuidesStyle::NativeWindows)
-		{
-			if (ctx->docking.dragIndicatorNativeWindow)
-			{
-				ctx->settings.services.setCurrentWindow(ds.dragIndicatorNativeWindow);
-				ctx->renderer.disableRendering = false;
-				ctx->renderer.nativeWindowSetCurrent(ds.dragIndicatorNativeWindow);
-				ctx->renderer.setWindowSize(screenRect.getSize());
-				ctx->renderer.begin();
-				// the rect is in screen coords, just make it relative to our dragged indicator window
-				screenRect.x = screenRect.y = 0;
-				drawDockPreview(ds.dragWindow, screenRect);
-				ctx->renderer.end();
-				ctx->renderer.executeDrawCommands(ds.dragIndicatorNativeWindow);
-				ctx->settings.services.presentWindow(ds.dragIndicatorNativeWindow);
-			}
-		}
-		else
-		{
-			DockNode* previewTarget = ds.dockToNode ? ds.dockToNode : ds.hoveredNode;
-
-			if (previewTarget)
-			{
-				auto rcIt = ds.rootNativeWindowDockNodes.find(previewTarget->nativeWindow);
-
-				if (rcIt != ds.rootNativeWindowDockNodes.end() && rcIt->second)
-				{
-					auto& rc = rcIt->second->rect;
-
-					ctx->settings.services.setCurrentWindow(previewTarget->nativeWindow);
-					ctx->renderer.disableRendering = false;
-					ctx->renderer.nativeWindowSetCurrent(previewTarget->nativeWindow);
-					ctx->renderer.setWindowSize(rc.getSize());
-					ctx->renderer.begin();
-					ctx->renderer.pushWindowDrawCmdLayer(DrawCmdLayerType::Overlay);
-					drawDockPreview(ds.dragWindow, ds.dragRect);
-					drawDockGuides();
-					ctx->renderer.popWindowDrawCmdLayer();
-					ctx->renderer.executeDrawCommands(previewTarget->nativeWindow);
-				}
-			}
-		}
+		ctx->settings.services.setCurrentWindow(ds.dragIndicatorNativeWindow);
+		ctx->renderer.disableRendering = false;
+		ctx->renderer.nativeWindowSetCurrent(ds.dragIndicatorNativeWindow);
+		ctx->renderer.setWindowSize(screenRect.getSize());
+		ctx->renderer.begin();
+		// the rect is in screen coords, just make it relative to our dragged indicator window
+		screenRect.x = screenRect.y = 0;
+		drawDockPreview(ds.dragWindow, screenRect);
+		ctx->renderer.end();
+		ctx->renderer.executeDrawCommands(ds.dragIndicatorNativeWindow);
+		ctx->settings.services.presentWindow(ds.dragIndicatorNativeWindow);
 	}
 
 	if (ctx->event.type == InputEvent::Type::WindowClose)

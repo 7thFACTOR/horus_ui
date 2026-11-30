@@ -829,12 +829,14 @@ static void presentWindow(HNativeWindow wnd)
 {
 	nativeWindowSetCurrent(wnd);
 
+	auto size = ctx->settings.services.getWindowSize(wnd);
 	auto iterWnd = ctx->docking.rootNativeWindowDockNodes.find(wnd);
 
 	if (iterWnd != ctx->docking.rootNativeWindowDockNodes.end())
 	{
 		ctx->renderer.begin();
 		dockNodeTabs(iterWnd->second);
+		drawDockingOverlay(wnd, Rect(0.0f, 0.0f, size.x, size.y));
 		ctx->renderer.end();
 	}
 

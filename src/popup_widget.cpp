@@ -268,10 +268,15 @@ void popupClose()
 
 	ctx->event.type = InputEvent::Type::None;
 
-	// tooltips are transient and must not steal focus from the widget the user
-	// was editing, only menus and interactive popups clear it
+	// tooltips are transient and must not steal focus or capture from the widget
+	// the user was editing; other popups release any capture they held so the
+	// window does not stay captured after they close
 	if (popup.widgetElementId != WidgetElementId::TooltipBody)
+	{
 		ctx->widget.focusedId = 0;
+		ctx->widget.captureId = 0;
+		windowReleaseCapture();
+	}
 
 	skipFrame();
 	forceRepaint();

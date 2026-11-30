@@ -113,6 +113,35 @@ static void drawAACircle(Image* img, f32 cx, f32 cy, f32 r, f32 thickness, bool 
 	}
 }
 
+static void drawAARoundRectOutline(Image* img, f32 radius, f32 thickness, Color color)
+{
+	f32 hx = img->width * 0.5f;
+	f32 hy = img->height * 0.5f;
+
+	for (int y = 0; y < (int)img->height; y++)
+	{
+		for (int x = 0; x < (int)img->width; x++)
+		{
+			f32 px = std::abs(x + 0.5f - hx);
+			f32 py = std::abs(y + 0.5f - hy);
+			f32 qx = px - (hx - radius);
+			f32 qy = py - (hy - radius);
+			f32 ox = std::max(qx, 0.0f);
+			f32 oy = std::max(qy, 0.0f);
+			f32 d = std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - radius;
+			f32 distToEdge = std::abs(d) - thickness * 0.5f;
+			f32 alpha = 1.0f - std::max(0.0f, std::min(1.0f, distToEdge + 0.5f));
+
+			if (alpha > 0)
+			{
+				Color c = color;
+				c.a *= alpha;
+				blendPixel(img, x, y, c);
+			}
+		}
+	}
+}
+
 static void drawAARoundRect(Image* img, f32 radius, Color color)
 {
 	// signed distance of a rounded box (Inigo Quilez), anti-aliased fill
@@ -244,6 +273,10 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	// white rounded rectangle, tinted by the widget color, stretched as a 9-cell image
 	Image* imgRoundRect = createProceduralImage(theme, "flat/round_rect", 16, 16);
 	drawAARoundRect(imgRoundRect, 4.0f, Color::white);
+
+	// square 2px frame for the color picker swatch button
+	Image* imgColorButton = createProceduralImage(theme, "flat/color_button", 32, 32);
+	drawAARoundRectOutline(imgColorButton, 0.0f, 2.0f, Color::black);
 
 	// 1px white image used for lines and separators
 	Image* imgPixel = createProceduralImage(theme, "flat/pixel", 1, 1);
@@ -615,7 +648,8 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	setSize(WidgetElementId::ColorPickerCheckers, 16, 16, 0);
 	setElementImage(WidgetElementId::ColorPickerCheckers, imgCheckers);
 	
-	setSize(WidgetElementId::ColorPickerButtonBody, 0, 0, 0);
+	setSize(WidgetElementId::ColorPickerButtonBody, 0, 0, 6);
+	setElementImage(WidgetElementId::ColorPickerButtonBody, imgColorButton);
 	setElementColors(WidgetElementId::ColorPickerButtonBody, cButtonNormal, cButtonHovered, cButtonPressed, cButtonFocused, Color::fromU8(58, 58, 63, 128));
 	
 	HUI_DEFAULT_STYLE(LinkBody).states[(u32)WidgetStateType::Normal].textColor = Color::fromU8(235, 145, 55);

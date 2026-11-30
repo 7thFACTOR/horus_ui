@@ -803,13 +803,8 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 	if (ctx->widget.visible)
 	{
 		auto bodyRect = ctx->widget.rect;
-		ctx->renderer.cmdSetColor(Color::white);
-		ctx->renderer.cmdDrawImageBordered(
-			btnBodyElem.normalState().image,
-			btnBodyElem.normalState().border,
-			bodyRect, ctx->scale);
-
-		Rect colorRect = bodyRect.contract(btnBodyElem.normalState().border + 2.0f * ctx->scale);
+		// the frame image is a 9-cell rounded outline, the swatch fills up to its 2px border
+		Rect colorRect = bodyRect.contract(2.0f * ctx->scale);
 		auto rcNoAlpha = colorRect;
 		auto rcWithAlpha = colorRect;
 		rcNoAlpha.width = colorRect.width / 2.0f;
@@ -824,6 +819,16 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 		ctx->renderer.cmdDrawFilledRectangle(rcNoAlpha);
 		ctx->renderer.cmdSetColor(*inOutColor);
 		ctx->renderer.cmdDrawFilledRectangle(rcWithAlpha);
+
+		// draw the frame on top so the rounded border stays intact over the swatch
+		if (btnBodyElem.normalState().image)
+		{
+			ctx->renderer.cmdSetColor(Color::white);
+			ctx->renderer.cmdDrawImageBordered(
+				btnBodyElem.normalState().image,
+				btnBodyElem.normalState().border,
+				bodyRect, ctx->scale);
+		}
 	}
 
 	auto& wbs = ctx->widgetBools[pickerId];

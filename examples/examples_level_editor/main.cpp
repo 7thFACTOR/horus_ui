@@ -136,6 +136,10 @@ struct LevelEditorState
 	f32 logTimer = 0;
 	u32 logMessageIndex = 0;
 	i32 logSelectionAnchor = -1;
+	bool logCollapse = false;
+	bool logErrorPause = false;
+	i32 logEditorIndex = 0;
+	char logSearch[128] = { 0 };
 
 	static const u32 folderCount = 13;
 	const char* folders[folderCount] =
@@ -2926,21 +2930,23 @@ void drawLogWindow(LevelEditorState& state)
 {
 	hui::Color labelTextColor = themeLabelTextColor();
 	bool lightText = themeUsesLightText();
-	u32 selectedLogCount = 0;
+	u32 infoCount = 0;
+	u32 warningCount = 0;
+	u32 errorCount = 0;
 
 	for (const LogEntry& entry : state.log)
 	{
-		if (entry.selected)
-			selectedLogCount++;
+		if (entry.level == LogEntry::Level::Warning)
+			warningCount++;
+		else if (entry.level == LogEntry::Level::Error)
+			errorCount++;
+		else
+			infoCount++;
 	}
 
-	hui::sameLineGroupBegin(5);
-	hui::check("Info##logFilterInfo", &state.logShowInfo);
-	hui::sameLineGroupNext();
-	hui::check("Warning##logFilterWarning", &state.logShowWarning);
-	hui::sameLineGroupNext();
-	hui::check("Error##logFilterError", &state.logShowError);
-	hui::sameLineGroupNext();
+	hui::Color infoColor = themeLabelTextColor();
+	hui::Color warningColor = lightText ? hui::Color::yellow : hui::Color::fromU8(150, 100, 0);
+	hui::Color errorColor = lightText ? hui::Color::red : hui::Color::fromU8(170, 0, 0);
 
 	if (hui::button("Clear"))
 	{
@@ -2948,13 +2954,57 @@ void drawLogWindow(LevelEditorState& state)
 		state.logSelectionAnchor = -1;
 	}
 
-	hui::sameLineGroupNext();
+	hui::sameLine(0, 2);
+	hui::imageButton(materialIcon("arrow_drop_down"), 16, 16);
+	hui::sameLine(0, 4);
 
-	char selectedText[32];
-	snprintf(selectedText, sizeof(selectedText), "%u selected", selectedLogCount);
-	hui::label(selectedText);
+	if (hui::button("Collapse"))
+		state.logCollapse = !state.logCollapse;
 
-	hui::sameLineGroupEnd();
+	hui::sameLine(0, 4);
+
+	if (hui::button("Error Pause"))
+		state.logErrorPause = !state.logErrorPause;
+
+	hui::sameLine(0, 4);
+
+	static const char* editorItems[] = { "Open C# Project", "Open Project Settings", "Open Editor Log" };
+	hui::dropdown("##logEditorTarget", state.logEditorIndex, editorItems, 3);
+
+	hui::sameLine(0, 6);
+	hui::widgetSetNextWidth(0.35f);
+	hui::textInput("##logSearch", state.logSearch, (u32)sizeof(state.logSearch), hui::TextInputFlags::None, "Search");
+
+	hui::sameLine(0, 6);
+
+	f32 countsWidth = 3.0f * 52.0f * hui::scaleGet();
+	f32 countsX = hui::widgetGetPosition().x;
+	f32 countsPad = (std::max)(hui::windowGetClientRect().right() - countsX - countsWidth, 0.0f);
+	hui::space(countsPad / hui::scaleGet());
+
+	auto logCount = [&](hui::HImage icon, u32 count, const hui::Color& color, bool& filter)
+	{
+		hui::Color iconColor = color;
+		if (!filter)
+			iconColor.a *= 0.35f;
+
+		hui::tintPush(iconColor, hui::TintColorType::Text);
+		if (hui::imageButton(icon, 16, 16))
+			filter = !filter;
+		hui::tintPop();
+
+		hui::sameLine(0, 2);
+
+		char countText[16];
+		snprintf(countText, sizeof(countText), "%u", count);
+		hui::labelCustomColor(countText, iconColor);
+	};
+
+	logCount(materialIcon("info"), infoCount, infoColor, state.logShowInfo);
+	hui::sameLine(0, 8);
+	logCount(materialIcon("warning"), warningCount, warningColor, state.logShowWarning);
+	hui::sameLine(0, 8);
+	logCount(materialIcon("error"), errorCount, errorColor, state.logShowError);
 
 	hui::line();
 
@@ -2965,6 +3015,7 @@ void drawLogWindow(LevelEditorState& state)
 	hui::Point contentStart = hui::widgetGetPosition();
 
 	std::vector<u32> visibleLogIndices;
+	const LogEntry* lastVisibleEntry = nullptr;
 
 	for (u32 i = 0; i < state.log.size(); i++)
 	{
@@ -2979,7 +3030,16 @@ void drawLogWindow(LevelEditorState& state)
 		if (entry.level == LogEntry::Level::Error && !state.logShowError)
 			continue;
 
+		if (state.logSearch[0] && !containsInsensitive(entry.text, state.logSearch))
+			continue;
+
+		if (state.logCollapse && lastVisibleEntry
+			&& lastVisibleEntry->level == entry.level
+			&& lastVisibleEntry->text == entry.text)
+			continue;
+
 		visibleLogIndices.push_back(i);
+		lastVisibleEntry = &entry;
 	}
 
 	auto drawLogContextMenu = [&]()
@@ -3008,10 +3068,11 @@ void drawLogWindow(LevelEditorState& state)
 	};
 
 	// rows table, same column setup as the header so the dividers line up
-	if (hui::tableBegin("##logTableBody", 2, 0, hui::TableFlags::Borders | hui::TableFlags::Stretch | hui::TableFlags::AltRowBg))
+	if (hui::tableBegin("##logTableBody", 2, 0, hui::TableFlags::Borders | hui::TableFlags::Stretch))
 	{
 		hui::tableColumnSetup(0, 80.0f, hui::TableColumnFlags::Fixed);
 		hui::tableColumnSetup(1, 0.0f, hui::TableColumnFlags::Stretch);
+		hui::tableCellPaddingPush(6.0f, 0.0f);
 
 		for (u32 visibleIndex = 0; visibleIndex < visibleLogIndices.size(); visibleIndex++)
 		{
@@ -3086,6 +3147,7 @@ void drawLogWindow(LevelEditorState& state)
 		}
 
 		hui::tableEnd();
+		hui::tableCellPaddingPop();
 	}
 
 	hui::Point contentEnd = hui::widgetGetPosition();
@@ -3157,6 +3219,7 @@ int main(int argc, char** args)
 	buildDefaultLayout(mainDockNode);
 
 	LevelEditorState state;
+	state.gameButtonsDocked = true; // the default layout already places it
 
 	// load a theme
 	const u32 errSize = 2048;

@@ -1411,31 +1411,31 @@
             "windowDockGuideVerticalSplit": {
                 "normal": {
                     "image": "win94/window_dock_guide_vertical_split",
-                    "border": 6,
-                    "color": "0 0 128 128"
+                    "border": 20,
+                    "color": "255 255 255 128"
                 },
                 "hovered": {
-                    "color": "0 0 128 255"
+                    "color": "255 255 255 255"
                 }
             },
             "windowDockGuideHorizontalSplit": {
                 "normal": {
                     "image": "win94/window_dock_guide_horizontal_split",
-                    "border": 6,
-                    "color": "0 0 128 128"
+                    "border": 20,
+                    "color": "255 255 255 128"
                 },
                 "hovered": {
-                    "color": "0 0 128 255"
+                    "color": "255 255 255 255"
                 }
             },
             "windowDockGuideAsTab": {
                 "normal": {
                     "image": "win94/window_dock_guide_as_tab",
-                    "border": 6,
-                    "color": "0 0 128 128"
+                    "border": 20,
+                    "color": "255 255 255 128"
                 },
                 "hovered": {
-                    "color": "0 0 128 255"
+                    "color": "255 255 255 255"
                 }
             }
         },
@@ -1866,8 +1866,8 @@
             },
             "colorPickerButtonBody": {
                 "normal": {
-                    "image": "win94/button_normal",
-                    "border": 0,
+                    "image": "win94/color_button",
+                    "border": 6,
                     "color": "white",
                     "textColor": "0 0 0 255",
                     "font": "normal"
