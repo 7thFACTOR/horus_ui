@@ -142,6 +142,7 @@ struct LevelEditorState
 
 	std::vector<LogEntry> log;
 	hui::Point logScroll = 0;
+	f32 logRowHeight = 0.0f;
 	bool logShowInfo = true;
 	bool logShowWarning = true;
 	bool logShowError = true;
@@ -167,6 +168,7 @@ struct LevelEditorState
 	std::vector<bool> assetSelected;
 	u32 selectedFolder = 0;
 	i32 assetJumpIndex = -1;
+	i32 assetJumpFrames = 0;
 	i32 assetSelectionAnchor = -1;
 	char assetFilter[128] = { 0 };
 	hui::Point assetFolderScroll = 0;
@@ -266,6 +268,11 @@ struct LevelEditorState
 	hui::HImage thumbSettings = 0;
 	hui::HImage thumbData = 0;
 	hui::HImage thumbStacks = 0;
+	hui::HImage thumbMaterialDefault = 0;
+	hui::HImage thumbMaterialGlass = 0;
+	hui::HImage thumbMaterialAsphalt = 0;
+	hui::HImage thumbMaterialMetal = 0;
+	hui::HImage thumbMaterialCeramic = 0;
 	void* materialRef = nullptr;
 	bool materialModified = false;
 	bool focusAssetBrowser = false;
@@ -877,6 +884,13 @@ void loadThemeImages(LevelEditorState& state)
 	state.thumbSettings = materialIcon("settings");
 	state.thumbData = materialIcon("fact_check");
 	state.thumbStacks = materialIcon("layers");
+
+	// material preview spheres
+	state.thumbMaterialDefault = hui::loadThemeImage(theme, "../themes/default/mat_default.png");
+	state.thumbMaterialGlass = hui::loadThemeImage(theme, "../themes/default/mat_glass.png");
+	state.thumbMaterialAsphalt = hui::loadThemeImage(theme, "../themes/default/mat_asphalt.png");
+	state.thumbMaterialMetal = hui::loadThemeImage(theme, "../themes/default/mat_metal.png");
+	state.thumbMaterialCeramic = hui::loadThemeImage(theme, "../themes/default/mat_ceramic.png");
 }
 
 // add the ornate game button style at runtime, so it also exists in the
@@ -956,9 +970,11 @@ void buildDummyAssets(LevelEditorState& state)
 	add("SM_Building_B.fbx", "Mesh", 8, state.thumbStacks);
 	add("SM_StreetLamp.fbx", "Mesh", 8, state.thumbStacks);
 	add("SM_Bridge_LOD2.fbx", "Mesh", 1, state.thumbStacks);
-	add("M_Default.mat", "Material", 2, state.thumbSettings);
-	add("M_Glass.mat", "Material", 10, state.thumbSettings);
-	add("M_Asphalt.mat", "Material", 10, state.thumbSettings);
+	add("M_Default.mat", "Material", 2, state.thumbMaterialDefault);
+	add("M_Glass.mat", "Material", 2, state.thumbMaterialGlass);
+	add("M_Asphalt.mat", "Material", 2, state.thumbMaterialAsphalt);
+	add("M_Metal.mat", "Material", 2, state.thumbMaterialMetal);
+	add("M_Ceramic.mat", "Material", 2, state.thumbMaterialCeramic);
 	add("S_Ambient_01.wav", "Audio", 3, state.thumbData);
 	add("S_Footstep.wav", "Audio", 12, state.thumbData);
 	add("P_StreetLamp.prefab", "Prefab", 4, state.thumbFolder);
@@ -977,7 +993,20 @@ void refreshAssetThumbnails(LevelEditorState& state)
 		else if (strcmp(asset.type, "Mesh") == 0)
 			asset.thumb = state.thumbStacks;
 		else if (strcmp(asset.type, "Material") == 0)
-			asset.thumb = state.thumbSettings;
+		{
+			if (strcmp(asset.name.c_str(), "M_Default.mat") == 0)
+				asset.thumb = state.thumbMaterialDefault;
+			else if (strcmp(asset.name.c_str(), "M_Glass.mat") == 0)
+				asset.thumb = state.thumbMaterialGlass;
+			else if (strcmp(asset.name.c_str(), "M_Asphalt.mat") == 0)
+				asset.thumb = state.thumbMaterialAsphalt;
+			else if (strcmp(asset.name.c_str(), "M_Metal.mat") == 0)
+				asset.thumb = state.thumbMaterialMetal;
+			else if (strcmp(asset.name.c_str(), "M_Ceramic.mat") == 0)
+				asset.thumb = state.thumbMaterialCeramic;
+			else
+				asset.thumb = state.thumbSettings;
+		}
 		else if (strcmp(asset.type, "Audio") == 0)
 			asset.thumb = state.thumbData;
 		else if (strcmp(asset.type, "Prefab") == 0)
@@ -1544,8 +1573,13 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 	// match the icons to the real height of the row (the selectable/text box).
 	// tableCellGetRect() is in screen pixels, image() expects unscaled height.
 	f32 scale = hui::scaleGet();
-	f32 rowHeight = scale > 0.0f ? cellRect.height / scale : 16.0f;
-	f32 iconStep = rowHeight;
+	f32 iconSize = scale > 0.0f ? cellRect.height / scale : 0.0f;
+
+	if (iconSize <= 0.0f)
+		iconSize = hui::contextGetSettings().lineHeight > 0.0f ? hui::contextGetSettings().lineHeight : 16.0f;
+
+	// image() takes an unscaled size, while the icon gutter steps are in screen pixels
+	f32 iconStep = iconSize * scale;
 
 	// the whole row is hoverable, so the view/lock icons can appear anywhere on it
 	hui::Rect rowRect(cellRect.x, cellRect.y, cellRect.width, cellRect.height);
@@ -1576,8 +1610,8 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 
 	// A flag preview is dimmed while merely hovering the row, but becomes fully
 	// white when the pointer is over that particular icon (Unity-style).
-	hui::Rect viewIconRect(rowBasePos.x, rowBasePos.y, rowHeight, rowHeight);
-	hui::Rect lockIconRect(rowBasePos.x + iconStep, rowBasePos.y, rowHeight, rowHeight);
+	hui::Rect viewIconRect(rowBasePos.x, rowBasePos.y, iconStep, iconStep);
+	hui::Rect lockIconRect(rowBasePos.x + iconStep, rowBasePos.y, iconStep, iconStep);
 	const hui::Point mousePos = hui::mouseGetPosition();
 	bool viewIconHovered = layerActive && hui::windowIsMouseOver() && viewIconRect.contains(mousePos);
 	bool lockIconHovered = layerActive && hui::windowIsMouseOver() && lockIconRect.contains(mousePos);
@@ -1589,7 +1623,7 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 	{
 		hui::widgetPushPosition();
 		hui::widgetSetPosition(rowBasePos);
-		if (hui::image(viewIcon, rowHeight, hui::HAlignType::Left, hui::VAlignType::Center))
+		if (hui::image(viewIcon, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
 			obj->visible = !obj->visible;
 		hui::widgetPopPosition();
 	}
@@ -1598,7 +1632,7 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 	{
 		hui::widgetPushPosition();
 		hui::widgetSetPosition({ rowBasePos.x + iconStep, rowBasePos.y });
-		if (hui::image(lockIcon, rowHeight, hui::HAlignType::Left, hui::VAlignType::Center))
+		if (hui::image(lockIcon, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
 			obj->locked = !obj->locked;
 		hui::widgetPopPosition();
 	}
@@ -1611,12 +1645,12 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 	if (hasChildren)
 	{
 		hui::HImage arrow = obj->expanded ? state.iconArrowOpen : state.iconArrowClosed;
-		if (arrow && hui::image(arrow, rowHeight, hui::HAlignType::Left, hui::VAlignType::Center))
+		if (arrow && hui::image(arrow, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
 			obj->expanded = !obj->expanded;
 		hui::sameLine();
 	}
 
-	if (state.iconObject && hui::image(state.iconObject, rowHeight, hui::HAlignType::Left, hui::VAlignType::Center))
+	if (state.iconObject && hui::image(state.iconObject, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
 	{
 		state.selectedObject = obj;
 		state.sceneSelection.clear();
@@ -1648,7 +1682,7 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 			state.treeRenameJustStarted = false;
 		}
 
-		hui::widgetSetNextHeight(rowHeight);
+		hui::widgetSetNextHeight(iconSize);
 		hui::textInput(state.treeRenameId, state.treeRenameText, sizeof(state.treeRenameText), hui::TextInputFlags::AutoSelectAll);
 
 		if (!hui::widgetIsFocused())
@@ -1935,6 +1969,34 @@ void drawSceneTree(LevelEditorState& state)
 	state.treeScroll = hui::scrollViewEnd();
 }
 
+// select an asset and reveal its folder, used by the reference editor target button
+static void revealAssetInBrowser(LevelEditorState& state, u32 assetIndex)
+{
+	if (assetIndex >= state.assets.size())
+		return;
+
+	const AssetItem& asset = state.assets[assetIndex];
+
+	state.selectedFolder = asset.folder;
+	state.assetFilter[0] = 0;
+	std::fill(state.assetSelected.begin(), state.assetSelected.end(), false);
+
+	if (assetIndex < state.assetSelected.size())
+		state.assetSelected[assetIndex] = true;
+
+	state.assetSelectionAnchor = (i32)assetIndex;
+	state.assetJumpIndex = (i32)assetIndex;
+
+	// reveal the folder in the tree as well
+	i32 folderIndex = (i32)asset.folder;
+
+	while (folderIndex >= 0)
+	{
+		state.folderExpanded[folderIndex] = true;
+		folderIndex = state.folderParents[folderIndex];
+	}
+}
+
 template <typename EditorFn>
 static void propGridRow(const char* name, EditorFn&& editorFn)
 {
@@ -1995,16 +2057,20 @@ void drawInspector(LevelEditorState& state)
 			propGridRow("Material", [&]()
 			{
 				const char* materialName = "None";
+				hui::HImage materialIconImage = state.iconMaterial;
 
 				if (state.materialRef)
 				{
 					u32 materialIndex = (u32)(uintptr_t)state.materialRef;
 
 					if (materialIndex < state.assets.size())
+					{
 						materialName = state.assets[materialIndex].name.c_str();
+						materialIconImage = state.assets[materialIndex].thumb;
+					}
 				}
 
-				bool targetClicked = hui::objectRefEditor("##materialRef", state.iconTarget, state.iconClear, state.iconMaterial,
+				bool targetClicked = hui::objectRefEditor("##materialRef", state.iconTarget, state.iconClear, materialIconImage,
 					"Material", materialName, materialDragDropType, &state.materialRef, &state.materialModified);
 
 				if (targetClicked)
@@ -2015,7 +2081,10 @@ void drawInspector(LevelEditorState& state)
 
 					// jump to the assigned material and select it in the browser
 					if (state.materialRef)
-						state.assetJumpIndex = (i32)(uintptr_t)state.materialRef;
+					{
+						revealAssetInBrowser(state, (u32)(uintptr_t)state.materialRef);
+						state.assetJumpFrames = 2;
+					}
 				}
 
 				if (state.materialModified)
@@ -2616,28 +2685,8 @@ static void drawAssetFolderTree(LevelEditorState& state, i32 parent)
 void drawAssetBrowser(LevelEditorState& state)
 {
 	// reveal the asset the reference editor asked for and select it
-	if (state.assetJumpIndex >= 0 && (u32)state.assetJumpIndex < state.assets.size())
-	{
-		const AssetItem& jumpAsset = state.assets[(u32)state.assetJumpIndex];
-
-		state.selectedFolder = jumpAsset.folder;
-		state.assetFilter[0] = 0;
-		std::fill(state.assetSelected.begin(), state.assetSelected.end(), false);
-
-		if ((u32)state.assetJumpIndex < state.assetSelected.size())
-			state.assetSelected[(u32)state.assetJumpIndex] = true;
-
-		state.assetSelectionAnchor = state.assetJumpIndex;
-
-		// reveal the folder in the tree as well
-		i32 folderIndex = (i32)jumpAsset.folder;
-
-		while (folderIndex >= 0)
-		{
-			state.folderExpanded[folderIndex] = true;
-			folderIndex = state.folderParents[folderIndex];
-		}
-	}
+	if (state.assetJumpIndex >= 0)
+		revealAssetInBrowser(state, (u32)state.assetJumpIndex);
 
 	u32 selectedCount = 0;
 	i32 lastSelected = -1;
@@ -2768,7 +2817,13 @@ void drawAssetBrowser(LevelEditorState& state)
 			state.assetScroll.y = (std::max)(jumpScrollY, 0.0f);
 		}
 
-		state.assetJumpIndex = -1;
+		// apply the scroll for two frames: the first pass may be clamped by the
+		// previous folder's scroll range, the second uses the freshly measured one
+		if (state.assetJumpFrames > 0)
+			state.assetJumpFrames--;
+
+		if (state.assetJumpFrames <= 0)
+			state.assetJumpIndex = -1;
 	}
 
 	hui::Rect assetsPaneRect(rightX, cursor.y, rightWidth, paneHeight);
@@ -2892,12 +2947,28 @@ void drawAssetBrowser(LevelEditorState& state)
 			f32 cellX = contentStart.x + (f32)column * cellWidth;
 			f32 cellY = contentStart.y + (f32)row * rowHeight;
 
+			hui::Rect iconRect(cellX + (cellWidth - buttonSize) * 0.5f, cellY, buttonSize, buttonSize);
+			hui::Rect labelRect(iconRect.x, iconRect.y + buttonHeight, iconRect.width, labelHeight);
+
+			// no button body for assets, only a highlight behind the selected icon
+			if (selected)
+			{
+				hui::renderSetColor(hui::Color::fromU8(0, 140, 195, 72));
+				hui::renderDrawSolidRectangle(iconRect);
+				hui::renderSetLineStyle(hui::LineStyle(hui::Color::fromU8(0, 140, 195, 220), 1.5f * scale));
+				hui::renderDrawRectangle(iconRect);
+				hui::renderSetLineStyle(hui::LineStyle(hui::Color::white, 1.0f));
+				hui::renderSetColor(hui::Color::white);
+			}
+
 			hui::widgetPushPosition();
-			hui::widgetSetPosition({ cellX + (cellWidth - buttonSize) * 0.5f, cellY });
+			hui::widgetSetPosition({ iconRect.x, iconRect.y });
 
 			hui::idPush((u32)i);
 
-			if (hui::imageButton(asset.thumb, 72, 72, 0, selected))
+			hui::widgetSetNextWidth(72.0f);
+
+			if (hui::image(asset.thumb, 72.0f, hui::HAlignType::Center, hui::VAlignType::Center))
 				selectAsset(i, visibleIndex);
 
 			if (hui::dragDropWantsTo())
@@ -2909,34 +2980,16 @@ void drawAssetBrowser(LevelEditorState& state)
 			}
 
 			hui::tooltip(asset.name.c_str());
-
-			hui::Rect btnRect = hui::widgetGetRect();
 			hui::idPop();
 
-			hui::Rect labelRect(btnRect.x, btnRect.bottom(), btnRect.width, labelHeight);
-
-			if (selected)
-			{
-				hui::HImage white = hui::themeGetImage(hui::themeGet(), "__WHITEIMAGE__");
-				hui::renderSetColor(hui::Color::fromU8(0, 140, 195, 220));
-
-				if (white)
-					hui::renderDrawStretchedImage(white, labelRect);
-
-				hui::renderSetColor(hui::Color::white);
-			}
-			else
-			{
-				hui::renderSetColor(themeLabelTextColor());
-			}
-
+			hui::renderSetColor(themeLabelTextColor());
 			hui::renderDrawTextInBox(asset.name.c_str(), labelRect, hui::HAlignType::Center, hui::VAlignType::Top);
 
 			cellRects.push_back({
 				i,
 				visibleIndex,
 				hui::Rect(cellX, cellY, cellWidth, rowHeight),
-				hui::Rect(btnRect.x, btnRect.y, btnRect.width, buttonHeight + labelHeight),
+				hui::Rect(iconRect.x, iconRect.y, iconRect.width, buttonHeight + labelHeight),
 				labelRect
 			});
 			hui::widgetPopPosition();
@@ -3229,14 +3282,20 @@ void drawLogWindow(LevelEditorState& state)
 	hui::Color warningColor = lightText ? hui::Color::yellow : hui::Color::fromU8(150, 100, 0);
 	hui::Color errorColor = lightText ? hui::Color::red : hui::Color::fromU8(170, 0, 0);
 
-	if (hui::button("Clear"))
+	bool clearClicked = hui::button("Clear");
+	hui::Rect clearButtonRect = hui::widgetGetRect();
+
+	if (clearClicked)
 	{
 		state.log.clear();
 		state.logSelectionAnchor = -1;
 	}
 
 	hui::sameLine(0, 2);
-	hui::imageButton(materialIcon("arrow_drop_down"), 16, 16);
+
+	// match the clear button height so the dropdown arrow is not a tiny square
+	f32 clearArrowHeight = clearButtonRect.height / hui::scaleGet();
+	hui::imageButton(materialIcon("arrow_drop_down"), clearArrowHeight * 0.75f, clearArrowHeight);
 	hui::sameLine(0, 4);
 
 	if (hui::button("Collapse"))
@@ -3291,9 +3350,13 @@ void drawLogWindow(LevelEditorState& state)
 
 	f32 viewHeight = hui::layoutGetRemainingHeight();
 	if (viewHeight <= 0) viewHeight = 200.0f;
+	hui::Point logViewTop = hui::widgetGetPosition();
 	hui::scrollViewBegin("##logScroll", viewHeight, state.logScroll, hui::Point(0, 0), hui::ScrollViewFlags::NoBorder | hui::ScrollViewFlags::NoPadding | hui::ScrollViewFlags::NoHorizontalScroll);
 
 	hui::Point contentStart = hui::widgetGetPosition();
+	f32 logScale = hui::scaleGet();
+	f32 logViewHeight = hui::layoutGetSize().y;
+	f32 logScrollOffset = (std::max)(logViewTop.y - contentStart.y, 0.0f);
 
 	std::vector<u32> visibleLogIndices;
 	const LogEntry* lastVisibleEntry = nullptr;
@@ -3363,14 +3426,37 @@ void drawLogWindow(LevelEditorState& state)
 
 	std::string clickedLogLink;
 
+	// virtualize the rows: only the ones inside the viewport are submitted
+	f32 logRowHeight = state.logRowHeight > 0.0f
+		? state.logRowHeight
+		: (hui::contextGetSettings().lineHeight > 0.0f ? hui::contextGetSettings().lineHeight : 16.0f) * logScale;
+	u32 totalRows = (u32)visibleLogIndices.size();
+	u32 firstRow = totalRows > 0
+		? (u32)(std::max)(0.0f, std::floor(logScrollOffset / logRowHeight) - 1.0f)
+		: 0;
+	u32 lastRow = (u32)(std::min)((f32)totalRows, std::ceil((logScrollOffset + logViewHeight) / logRowHeight) + 1.0f);
+
+	if (firstRow > totalRows)
+		firstRow = totalRows;
+
+	if (lastRow < firstRow)
+		lastRow = firstRow;
+
+	hui::widgetSetPosition({ contentStart.x, contentStart.y + (f32)firstRow * logRowHeight });
+
+	f32 prevRowTop = 0.0f;
+	bool havePrevRowTop = false;
+	f32 tableTop = contentStart.y;
+
 	// rows table, same column setup as the header so the dividers line up
 	if (hui::tableBegin("##logTableBody", 2, 0, hui::TableFlags::BordersInner | hui::TableFlags::Stretch))
 	{
 		hui::tableColumnSetup(0, 80.0f, hui::TableColumnFlags::Fixed);
 		hui::tableColumnSetup(1, 0.0f, hui::TableColumnFlags::Stretch);
 		hui::tableCellPaddingPush(6.0f, 0.0f);
+		tableTop = hui::widgetGetPosition().y;
 
-		for (u32 visibleIndex = 0; visibleIndex < visibleLogIndices.size(); visibleIndex++)
+		for (u32 visibleIndex = firstRow; visibleIndex < lastRow; visibleIndex++)
 		{
 			u32 i = visibleLogIndices[visibleIndex];
 			LogEntry& entry = state.log[i];
@@ -3379,6 +3465,18 @@ void drawLogWindow(LevelEditorState& state)
 			hui::idPush((u32)i);
 
 			hui::Rect typeCellRect = hui::tableCellGetRect();
+			f32 rowTop = typeCellRect.y;
+
+			if (havePrevRowTop)
+			{
+				f32 rowPitch = rowTop - prevRowTop;
+
+				if (rowPitch > 1.0f)
+					state.logRowHeight = rowPitch;
+			}
+
+			prevRowTop = rowTop;
+			havePrevRowTop = true;
 
 			hui::Color highlight = hui::Color::fromU8(0, 140, 195, 255); // dark azure
 
@@ -3494,6 +3592,9 @@ void drawLogWindow(LevelEditorState& state)
 		hui::tableCellPaddingPop();
 	}
 
+	// report the full virtual height so the scrollbar covers every row
+	hui::widgetSetPosition({ contentStart.x, tableTop + (f32)(totalRows - firstRow) * logRowHeight });
+
 	hui::Point contentEnd = hui::widgetGetPosition();
 	state.logScroll = hui::scrollViewEnd();
 
@@ -3502,7 +3603,7 @@ void drawLogWindow(LevelEditorState& state)
 		appendLog(state, LogEntry::Level::Info, "Link clicked: " + clickedLogLink);
 
 	f32 contentHeight = contentEnd.y - contentStart.y;
-	f32 maxScroll = (std::max)(0.0f, contentHeight - viewHeight);
+	f32 maxScroll = (std::max)(0.0f, contentHeight - logViewHeight);
 	state.logAutoScroll = (state.logScroll.y >= maxScroll - 5.0f);
 }
 
@@ -3755,8 +3856,9 @@ int main(int argc, char** args)
 						theme = newTheme;
 						state.themeIndex = newThemeIndex;
 
-						// the new theme may use a different tree row height
+						// the new theme may use different row heights
 						state.treeRowHeight = 0.0f;
+						state.logRowHeight = 0.0f;
 
 						appendLog(state, LogEntry::Level::Info, (std::string("Theme changed to ") + editorThemeNames[newThemeIndex]).c_str());
 					}
@@ -3778,6 +3880,7 @@ int main(int argc, char** args)
 
 				// row heights are in scaled pixels, the old measurement is stale
 				state.treeRowHeight = 0.0f;
+				state.logRowHeight = 0.0f;
 
 				hui::themeGetWidgetElementInfo(
 					hui::WidgetElementId::MenuBarBody,
