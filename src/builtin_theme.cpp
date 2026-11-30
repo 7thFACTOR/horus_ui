@@ -77,6 +77,26 @@ static void drawAALine(Image* img, f32 x0, f32 y0, f32 x1, f32 y1, f32 thickness
 	}
 }
 
+static void drawAADashedLine(Image* img, f32 x0, f32 y0, f32 x1, f32 y1, f32 thickness, f32 dashLength, f32 gapLength, Color color)
+{
+	f32 dx = x1 - x0;
+	f32 dy = y1 - y0;
+	f32 len = std::sqrt(dx * dx + dy * dy);
+
+	if (len <= 0.0f)
+		return;
+
+	f32 ux = dx / len;
+	f32 uy = dy / len;
+	f32 step = dashLength + gapLength;
+
+	for (f32 t = 0.0f; t < len; t += step)
+	{
+		f32 dashEnd = std::min(t + dashLength, len);
+		drawAALine(img, x0 + ux * t, y0 + uy * t, x0 + ux * dashEnd, y0 + uy * dashEnd, thickness, color);
+	}
+}
+
 static void drawAACircle(Image* img, f32 cx, f32 cy, f32 r, f32 thickness, bool fill, Color color)
 {
 	int xmin = std::max(0, (int)std::floor(cx - r - thickness - 1));
@@ -282,9 +302,20 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	Image* imgPixel = createProceduralImage(theme, "flat/pixel", 1, 1);
 	drawPixel(imgPixel, 0, 0, Color::white.getRgba());
 
-	// docking location overlay boxes, tinted per state
-	Image* imgDockGuide = createProceduralImage(theme, "flat/window_dock_guide", 64, 64);
-	drawAARoundRect(imgDockGuide, 10.0f, Color::white);
+	// docking location overlay boxes, tinted per state; the split variants get a
+	// dashed line through the middle so they match the shipped themes
+	Color dockGuideFill = Color::fromU8(150, 150, 150);
+
+	Image* imgDockGuideVerticalSplit = createProceduralImage(theme, "flat/window_dock_guide_vertical_split", 64, 64);
+	drawAARoundRect(imgDockGuideVerticalSplit, 10.0f, dockGuideFill);
+	drawAADashedLine(imgDockGuideVerticalSplit, 32, 10, 32, 54, 2.0f, 5.0f, 4.0f, Color::white);
+
+	Image* imgDockGuideHorizontalSplit = createProceduralImage(theme, "flat/window_dock_guide_horizontal_split", 64, 64);
+	drawAARoundRect(imgDockGuideHorizontalSplit, 10.0f, dockGuideFill);
+	drawAADashedLine(imgDockGuideHorizontalSplit, 10, 32, 54, 32, 2.0f, 5.0f, 4.0f, Color::white);
+
+	Image* imgDockGuideAsTab = createProceduralImage(theme, "flat/window_dock_guide_as_tab", 64, 64);
+	drawAARoundRect(imgDockGuideAsTab, 10.0f, dockGuideFill);
 
 	// the white grip dots of the overlay toolbar handle, tinted by the element color
 	Image* imgGrip = createProceduralImage(theme, "flat/grip", 16, 16);
@@ -533,15 +564,15 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	Color dockGuideHovered = Color::fromU8(78, 155, 220, 220);
 
 	setSize(WidgetElementId::WindowDockGuideVerticalSplit, 64, 64, 0);
-	setElementImage(WidgetElementId::WindowDockGuideVerticalSplit, imgDockGuide);
+	setElementImage(WidgetElementId::WindowDockGuideVerticalSplit, imgDockGuideVerticalSplit);
 	setElementColors(WidgetElementId::WindowDockGuideVerticalSplit, dockGuideNormal, dockGuideHovered, dockGuideHovered, dockGuideHovered, Color::transparent);
 
 	setSize(WidgetElementId::WindowDockGuideHorizontalSplit, 64, 64, 0);
-	setElementImage(WidgetElementId::WindowDockGuideHorizontalSplit, imgDockGuide);
+	setElementImage(WidgetElementId::WindowDockGuideHorizontalSplit, imgDockGuideHorizontalSplit);
 	setElementColors(WidgetElementId::WindowDockGuideHorizontalSplit, dockGuideNormal, dockGuideHovered, dockGuideHovered, dockGuideHovered, Color::transparent);
 
 	setSize(WidgetElementId::WindowDockGuideAsTab, 64, 64, 0);
-	setElementImage(WidgetElementId::WindowDockGuideAsTab, imgDockGuide);
+	setElementImage(WidgetElementId::WindowDockGuideAsTab, imgDockGuideAsTab);
 	setElementColors(WidgetElementId::WindowDockGuideAsTab, dockGuideNormal, dockGuideHovered, dockGuideHovered, dockGuideHovered, Color::transparent);
 
 	setSize(WidgetElementId::MenuBody, 0, 0, 0);

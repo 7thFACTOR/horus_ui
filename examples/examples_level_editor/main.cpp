@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <fstream>
+#include <random>
 
 #include <json/json.h>
 #include <json/reader.h>
@@ -37,15 +38,17 @@
 static std::vector<std::string> materialIconNames;
 
 // separate from the asset drag type so tree drags never look like asset drops
+static const u32 assetDragDropType = 100;
 static const u32 sceneTreeDragDropType = 101;
+static const u32 materialDragDropType = 102;
 static const u32 levelEditorLayoutVersion = 3;
 
 static const f32 treeDragStartDistance = 4.0f;
 static const f32 uiScaleSteps[] = { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 
-static const char* editorThemeNames[] = { "Builtin", "Default", "Flat", "Roundflat", "Win94" };
-static const char* editorThemePaths[] = { nullptr, "../themes/default.theme.json", "../themes/flat.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
-static constexpr u32 editorThemeCount = 5;
+static const char* editorThemeNames[] = { "Builtin", "Default", "Roundflat", "Win94" };
+static const char* editorThemePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
+static constexpr u32 editorThemeCount = 4;
 
 // a dummy object in the edited scene graph, purely for the example
 struct SceneObject
@@ -70,6 +73,13 @@ struct SceneObject
 	i32 meshIndex = 0;
 };
 
+// a flattened visible scene tree row, used by the virtualized tree
+struct SceneTreeRow
+{
+	SceneObject* object = nullptr;
+	u32 depth = 0;
+};
+
 // a dummy log line
 struct LogEntry
 {
@@ -82,6 +92,7 @@ struct LogEntry
 
 	Level level = Level::Info;
 	std::string text;
+	std::vector<std::string> links;
 	bool selected = false;
 };
 
@@ -124,6 +135,8 @@ struct LevelEditorState
 	SceneObject* selectedObject = nullptr;
 	u32 newObjectCounter = 0;
 	hui::Point treeScroll = 0;
+	std::vector<SceneTreeRow> treeRows;
+	f32 treeRowHeight = 0.0f;
 	hui::Point inspectorScroll = 0;
 	char objectSearch[128] = { 0 };
 
@@ -153,6 +166,7 @@ struct LevelEditorState
 	std::vector<AssetItem> assets;
 	std::vector<bool> assetSelected;
 	u32 selectedFolder = 0;
+	i32 assetJumpIndex = -1;
 	i32 assetSelectionAnchor = -1;
 	char assetFilter[128] = { 0 };
 	hui::Point assetFolderScroll = 0;
@@ -241,6 +255,9 @@ struct LevelEditorState
 	hui::HImage iconObject = 0;
 	hui::HImage iconArrowClosed = 0;
 	hui::HImage iconArrowOpen = 0;
+	hui::HImage iconTarget = 0;
+	hui::HImage iconClear = 0;
+	hui::HImage iconMaterial = 0;
 	f32 iconButtonSize = 48;
 	f32 toolbarButtonSpacing = 2;
 	f32 toolbarGroupSpacing = 8;
@@ -251,6 +268,7 @@ struct LevelEditorState
 	hui::HImage thumbStacks = 0;
 	void* materialRef = nullptr;
 	bool materialModified = false;
+	bool focusAssetBrowser = false;
 };
 
 static bool isObjectSelected(const LevelEditorState& state, const SceneObject* obj)
@@ -280,7 +298,7 @@ static u32 sceneSelectionCount(const LevelEditorState& state)
 	return count;
 }
 
-void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text);
+void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text, std::vector<std::string> links = {});
 
 // true when 'ancestor' is 'obj' or lies above it in the hierarchy
 static bool isAncestorOf(SceneObject* ancestor, SceneObject* obj)
@@ -552,10 +570,57 @@ void buildDummyScene(LevelEditorState& state)
 	sun->position[2] = -80;
 	sun->color = hui::Color::orange;
 
+	// stress test the scene tree with a thousand rows spread over random nested
+	// folders; the objects stay hidden so the viewport is not flooded
+	SceneObject* stressTest = createObject(state, "StressTest", "Group", world);
+	stressTest->color = hui::Color::gray;
+	stressTest->visible = false;
+
+	const char* stressFolderNames[] = { "Group", "Zone", "Props", "Lights", "Env", "Batch", "Cluster" };
+	constexpr u32 stressFolderNameCount = sizeof(stressFolderNames) / sizeof(stressFolderNames[0]);
+	constexpr u32 stressFolderLimit = 80;
+	constexpr u32 stressFolderDepthLimit = 4;
+
+	std::mt19937 rng(20240607);
+	std::vector<SceneTreeRow> stressFolders;
+	stressFolders.push_back({ stressTest, 0 });
+
+	u32 stressFolderCounter = 1;
+	u32 stressObjectCounter = 0;
+
+	for (u32 i = 0; i < 1000; i++)
+	{
+		const SceneTreeRow parentRow = stressFolders[rng() % stressFolders.size()];
+		bool makeFolder = parentRow.depth < stressFolderDepthLimit
+			&& stressFolderCounter < stressFolderLimit
+			&& (rng() % 100) < 35;
+
+		char name[64];
+
+		if (makeFolder)
+		{
+			snprintf(name, sizeof(name), "%s_%03u",
+				stressFolderNames[rng() % stressFolderNameCount], stressFolderCounter++);
+		}
+		else
+		{
+			snprintf(name, sizeof(name), "SceneObject_%04u", ++stressObjectCounter);
+		}
+
+		SceneObject* obj = createObject(state, name, makeFolder ? "Group" : "Entity", parentRow.object);
+		obj->position[0] = (f32)(rng() % 2000) * 0.5f - 500.0f;
+		obj->position[2] = (f32)(rng() % 2000) * 0.5f - 500.0f;
+		obj->color = hui::Color::fromU8(120, 130, 160);
+		obj->visible = false;
+
+		if (makeFolder)
+			stressFolders.push_back({ obj, parentRow.depth + 1 });
+	}
+
 	state.selectedObject = city;
 }
 
-void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text)
+void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text, std::vector<std::string> links)
 {
 	if (state.log.size() >= 200)
 	{
@@ -570,6 +635,7 @@ void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string
 	LogEntry entry;
 	entry.level = level;
 	entry.text = text;
+	entry.links = links;
 	entry.selected = false;
 	state.log.push_back(entry);
 
@@ -673,6 +739,18 @@ void appendNextDummyLog(LevelEditorState& state)
 		"ERROR: Failed to load mesh 'SM_Bridge_LOD2'",
 		"Saved scene to /Content/Levels/Blockout.level",
 	};
+	static const char* linkPool[] = {
+		"Blockout.level",
+		"main.cpp",
+		"Project Settings",
+		"Inspector",
+		"SunLight",
+		"CityBlock",
+		"Building_A",
+		"SM_Bridge_LOD2",
+		"M_Glass",
+		"T_CityWall_D",
+	};
 	static const LogEntry::Level levels[] = {
 		LogEntry::Level::Info,
 		LogEntry::Level::Info,
@@ -685,9 +763,37 @@ void appendNextDummyLog(LevelEditorState& state)
 	};
 
 	constexpr u32 count = sizeof(messages) / sizeof(messages[0]);
+	constexpr u32 linkPoolCount = sizeof(linkPool) / sizeof(linkPool[0]);
 	u32 index = state.logMessageIndex % count;
 
-	appendLog(state, levels[index], messages[index]);
+	// periodic messages get a random set of links too, not just the startup ones
+	std::mt19937 rng(state.logMessageIndex * 2654435761u + 1013904223u);
+	std::uniform_int_distribution<u32> linkCountDist(0, 2);
+	std::uniform_int_distribution<u32> linkDist(0, linkPoolCount - 1);
+
+	std::vector<std::string> links;
+	u32 linkCount = linkCountDist(rng);
+	links.reserve(linkCount);
+
+	while (links.size() < linkCount)
+	{
+		const char* candidate = linkPool[linkDist(rng)];
+		bool duplicate = false;
+
+		for (const std::string& link : links)
+		{
+			if (link == candidate)
+			{
+				duplicate = true;
+				break;
+			}
+		}
+
+		if (!duplicate)
+			links.push_back(candidate);
+	}
+
+	appendLog(state, levels[index], messages[index], links);
 	state.logMessageIndex++;
 }
 
@@ -762,6 +868,9 @@ void loadThemeImages(LevelEditorState& state)
 	state.iconObject = hui::loadThemeImage(theme, "../themes/default/cube_3d.png");
 	state.iconArrowClosed = materialIcon("chevron_right");
 	state.iconArrowOpen = materialIcon("expand_more");
+	state.iconTarget = materialIcon("my_location");
+	state.iconClear = materialIcon("close");
+	state.iconMaterial = materialIcon("palette");
 
 	state.thumbLena = hui::loadThemeImage(theme, "../themes/default/lena.png");
 	state.thumbFolder = materialIcon("folder_open");
@@ -1419,12 +1528,15 @@ void drawMainToolbar(LevelEditorState& state)
 	}
 }
 
-void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth)
+void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32* rowTopOut = nullptr)
 {
 	hui::idPush((void*)obj);
 	hui::tableRowNext();
 
 	hui::Rect cellRect = hui::tableCellGetRect();
+
+	if (rowTopOut)
+		*rowTopOut = cellRect.y;
 	hui::Point rowBasePos = hui::widgetGetPosition();
 
 	bool hasChildren = !obj->children.empty();
@@ -1554,7 +1666,22 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth)
 	}
 	else
 	{
-		hui::label(obj->name);
+		if (rowSelected)
+		{
+			// keep the name readable on the selection color (dark blue in most
+			// themes, orange in the builtin one)
+			hui::Color selectedColor = hui::themeGetUserWidgetElementParameterColor(
+				hui::themeGet(), "sceneTreeRow", "default", "selectedColor",
+				hui::Color::fromU8(38, 118, 185));
+			f32 luma = selectedColor.r * 0.299f + selectedColor.g * 0.587f + selectedColor.b * 0.114f;
+
+			hui::labelCustomColor(obj->name, luma > 0.6f ? hui::Color::black : hui::Color::white, hui::HAlignType::Left);
+		}
+		else
+		{
+			hui::label(obj->name);
+		}
+
 		labelRect = hui::widgetGetRect();
 	}
 
@@ -1625,12 +1752,6 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth)
 		}
 
 		hui::renderSetLineStyle(hui::LineStyle(hui::Color::white, 1.0f));
-	}
-
-	if (hasChildren && obj->expanded)
-	{
-		for (SceneObject* child : obj->children)
-			drawSceneTreeNode(state, child, depth + 1);
 	}
 
 	hui::idPop();
@@ -1732,19 +1853,84 @@ void drawSceneTree(LevelEditorState& state)
 
 	hui::line();
 
+	// flatten the expanded hierarchy so only the rows inside the viewport are
+	// submitted; a thousand rows would otherwise flood the widget and draw lists
+	state.treeRows.clear();
+
+	auto collectVisibleRows = [&state](auto&& self, SceneObject* obj, u32 depth) -> void
+	{
+		state.treeRows.push_back({ obj, depth });
+
+		if (obj->expanded)
+		{
+			for (SceneObject* child : obj->children)
+				self(self, child, depth + 1);
+		}
+	};
+
+	for (SceneObject* root : state.roots)
+		collectVisibleRows(collectVisibleRows, root, 0);
+
 	// a single borderless column is used only for stable row positioning; the
 	// hierarchy itself is drawn manually as indented labels with icons
 	hui::scrollViewBegin("##treeScroll", hui::layoutGetRemainingHeight(), state.treeScroll, hui::Point(0, 0), hui::ScrollViewFlags::NoHorizontalScroll);
 
+	hui::Point contentStart = hui::widgetGetPosition();
+	f32 scale = hui::scaleGet();
+	f32 rowHeight = state.treeRowHeight > 0.0f
+		? state.treeRowHeight
+		: hui::contextGetSettings().lineHeight * scale + 4.0f;
+	f32 scrollOffset = (std::max)(state.treeScroll.y, 0.0f);
+	f32 viewHeight = hui::layoutGetSize().y;
+	u32 totalRows = (u32)state.treeRows.size();
+	u32 firstRow = totalRows > 0
+		? (u32)(std::max)(0.0f, std::floor(scrollOffset / rowHeight) - 1.0f)
+		: 0;
+	u32 lastRow = (u32)(std::min)((f32)totalRows, std::ceil((scrollOffset + viewHeight) / rowHeight) + 1.0f);
+
+	if (firstRow > totalRows)
+		firstRow = totalRows;
+
+	if (lastRow < firstRow)
+		lastRow = firstRow;
+
+	// start the table at the first row that can be visible
+	hui::widgetSetPosition({ contentStart.x, contentStart.y + (f32)firstRow * rowHeight });
+
+	// every row has the same height; the pitch between the first two drawn rows
+	// is the exact value used to position the whole virtual list
+	f32 prevRowTop = 0.0f;
+	bool havePrevRowTop = false;
+	f32 tableTop = contentStart.y;
+
 	if (hui::tableBegin("##sceneTreeTable", 1, 0, hui::TableFlags::Stretch))
 	{
 		hui::tableColumnSetup(0, 0.0f, hui::TableColumnFlags::Stretch);
+		tableTop = hui::widgetGetPosition().y;
 
-		for (SceneObject* root : state.roots)
-			drawSceneTreeNode(state, root, 0);
+		for (u32 i = firstRow; i < lastRow; i++)
+		{
+			const SceneTreeRow& row = state.treeRows[i];
+			f32 rowTop = 0.0f;
+			drawSceneTreeNode(state, row.object, row.depth, &rowTop);
+
+			if (havePrevRowTop)
+			{
+				f32 rowPitch = rowTop - prevRowTop;
+
+				if (rowPitch > 1.0f)
+					state.treeRowHeight = rowPitch;
+			}
+
+			prevRowTop = rowTop;
+			havePrevRowTop = true;
+		}
 
 		hui::tableEnd();
 	}
+
+	// report the full virtual height so the scrollbar covers every row
+	hui::widgetSetPosition({ contentStart.x, tableTop + (f32)(totalRows - firstRow) * rowHeight });
 
 	state.treeScroll = hui::scrollViewEnd();
 }
@@ -1806,7 +1992,50 @@ void drawInspector(LevelEditorState& state)
 		if (renderingOpen)
 		{
 			propGridRow("Mesh", [&]() { hui::dropdown("##meshSelect", obj->meshIndex, meshItems, 6); });
-			propGridRow("Material", [&]() { hui::objectRefEditor("##materialRef", state.iconInspector, state.iconAssets, state.iconInspector, "Material", "M_Default", 1, &state.materialRef, &state.materialModified); });
+			propGridRow("Material", [&]()
+			{
+				const char* materialName = "None";
+
+				if (state.materialRef)
+				{
+					u32 materialIndex = (u32)(uintptr_t)state.materialRef;
+
+					if (materialIndex < state.assets.size())
+						materialName = state.assets[materialIndex].name.c_str();
+				}
+
+				bool targetClicked = hui::objectRefEditor("##materialRef", state.iconTarget, state.iconClear, state.iconMaterial,
+					"Material", materialName, materialDragDropType, &state.materialRef, &state.materialModified);
+
+				if (targetClicked)
+				{
+					// reveal and focus the asset browser so the user can pick a material
+					hui::windowSetVisible("asset_browser", true);
+					state.focusAssetBrowser = true;
+
+					// jump to the assigned material and select it in the browser
+					if (state.materialRef)
+						state.assetJumpIndex = (i32)(uintptr_t)state.materialRef;
+				}
+
+				if (state.materialModified)
+				{
+					state.materialModified = false;
+
+					// resolve the new reference after the drop
+					std::string newMaterialName = "None";
+
+					if (state.materialRef)
+					{
+						u32 materialIndex = (u32)(uintptr_t)state.materialRef;
+
+						if (materialIndex < state.assets.size())
+							newMaterialName = state.assets[materialIndex].name;
+					}
+
+					appendLog(state, LogEntry::Level::Info, "Material set to '" + newMaterialName + "'");
+				}
+			});
 			propGridRow("Tint Color", [&]() { hui::colorPickerPopup("##tintColor", &obj->color, hui::ColorPickerFlags::ShowPalette); });
 
 			propGridRow("Visible", [&]() {
@@ -1852,8 +2081,6 @@ void drawInspector(LevelEditorState& state)
 
 	state.inspectorScroll = hui::scrollViewEnd();
 }
-
-static const u32 assetDragDropType = 100;
 
 static hui::Point sceneWorldToView(const hui::Rect& vp, f32 zoom, const hui::Point& pan, f32 x, f32 z)
 {
@@ -2388,6 +2615,30 @@ static void drawAssetFolderTree(LevelEditorState& state, i32 parent)
 
 void drawAssetBrowser(LevelEditorState& state)
 {
+	// reveal the asset the reference editor asked for and select it
+	if (state.assetJumpIndex >= 0 && (u32)state.assetJumpIndex < state.assets.size())
+	{
+		const AssetItem& jumpAsset = state.assets[(u32)state.assetJumpIndex];
+
+		state.selectedFolder = jumpAsset.folder;
+		state.assetFilter[0] = 0;
+		std::fill(state.assetSelected.begin(), state.assetSelected.end(), false);
+
+		if ((u32)state.assetJumpIndex < state.assetSelected.size())
+			state.assetSelected[(u32)state.assetJumpIndex] = true;
+
+		state.assetSelectionAnchor = state.assetJumpIndex;
+
+		// reveal the folder in the tree as well
+		i32 folderIndex = (i32)jumpAsset.folder;
+
+		while (folderIndex >= 0)
+		{
+			state.folderExpanded[folderIndex] = true;
+			folderIndex = state.folderParents[folderIndex];
+		}
+	}
+
 	u32 selectedCount = 0;
 	i32 lastSelected = -1;
 
@@ -2493,6 +2744,31 @@ void drawAssetBrowser(LevelEditorState& state)
 			continue;
 
 		visibleAssets.push_back(i);
+	}
+
+	// scroll the grid so the jumped-to asset becomes visible
+	if (state.assetJumpIndex >= 0)
+	{
+		auto jumpIter = std::find(visibleAssets.begin(), visibleAssets.end(), (u32)state.assetJumpIndex);
+
+		if (jumpIter != visibleAssets.end())
+		{
+			f32 jumpScale = hui::scaleGet();
+			f32 jumpSpacing = hui::sameLineSpacingGet() * jumpScale;
+			f32 jumpButtonSize = 72.0f * jumpScale;
+			f32 jumpCellWidth = jumpButtonSize + 18.0f * jumpScale;
+			f32 jumpRowHeight = (72.0f + hui::widgetGetPadding().y * 2.0f) * jumpScale + 30.0f * jumpScale + jumpSpacing;
+			f32 jumpAvailableWidth = (std::max)(rightWidth - 16.0f * jumpScale, 1.0f);
+			u32 jumpColumns = (u32)(std::max)(1.0f, std::floor((jumpAvailableWidth + jumpSpacing) / (jumpCellWidth + jumpSpacing)));
+			jumpColumns = (std::min)(jumpColumns, 4u);
+
+			u32 jumpVisibleIndex = (u32)(jumpIter - visibleAssets.begin());
+			u32 jumpRow = jumpVisibleIndex / jumpColumns;
+			f32 jumpScrollY = (f32)jumpRow * jumpRowHeight - (paneHeight - jumpRowHeight) * 0.5f;
+			state.assetScroll.y = (std::max)(jumpScrollY, 0.0f);
+		}
+
+		state.assetJumpIndex = -1;
 	}
 
 	hui::Rect assetsPaneRect(rightX, cursor.y, rightWidth, paneHeight);
@@ -2624,8 +2900,13 @@ void drawAssetBrowser(LevelEditorState& state)
 			if (hui::imageButton(asset.thumb, 72, 72, 0, selected))
 				selectAsset(i, visibleIndex);
 
-			if ((strcmp(asset.type, "Mesh") == 0 || strcmp(asset.type, "Prefab") == 0) && hui::dragDropWantsTo())
-				hui::dragDropBegin(assetDragDropType, (void*)(uintptr_t)i);
+			if (hui::dragDropWantsTo())
+			{
+				if (strcmp(asset.type, "Mesh") == 0 || strcmp(asset.type, "Prefab") == 0)
+					hui::dragDropBegin(assetDragDropType, (void*)(uintptr_t)i);
+				else if (strcmp(asset.type, "Material") == 0)
+					hui::dragDropBegin(materialDragDropType, (void*)(uintptr_t)i);
+			}
 
 			hui::tooltip(asset.name.c_str());
 
@@ -3030,8 +3311,21 @@ void drawLogWindow(LevelEditorState& state)
 		if (entry.level == LogEntry::Level::Error && !state.logShowError)
 			continue;
 
-		if (state.logSearch[0] && !containsInsensitive(entry.text, state.logSearch))
-			continue;
+		if (state.logSearch[0])
+		{
+			bool matches = containsInsensitive(entry.text, state.logSearch);
+
+			for (const std::string& link : entry.links)
+			{
+				if (matches)
+					break;
+
+				matches = containsInsensitive(link, state.logSearch);
+			}
+
+			if (!matches)
+				continue;
+		}
 
 		if (state.logCollapse && lastVisibleEntry
 			&& lastVisibleEntry->level == entry.level
@@ -3067,8 +3361,10 @@ void drawLogWindow(LevelEditorState& state)
 		}
 	};
 
+	std::string clickedLogLink;
+
 	// rows table, same column setup as the header so the dividers line up
-	if (hui::tableBegin("##logTableBody", 2, 0, hui::TableFlags::Borders | hui::TableFlags::Stretch))
+	if (hui::tableBegin("##logTableBody", 2, 0, hui::TableFlags::BordersInner | hui::TableFlags::Stretch))
 	{
 		hui::tableColumnSetup(0, 80.0f, hui::TableColumnFlags::Fixed);
 		hui::tableColumnSetup(1, 0.0f, hui::TableColumnFlags::Stretch);
@@ -3120,10 +3416,58 @@ void drawLogWindow(LevelEditorState& state)
 				hui::tableCellSetColor(highlight);
 
 			hui::Rect msgCellRect = hui::tableCellGetRect();
-			hui::widgetSetNextWidth((msgCellRect.width - 2.0f * hui::scaleGet()) / hui::scaleGet());
-			hui::labelCustomColor(entry.text.c_str(), labelTextColor);
-			bool msgClicked = hui::widgetIsClicked();
-			bool msgHovered = hui::widgetIsHovered();
+			const hui::Point mousePos = hui::mouseGetPosition();
+			const hui::InputEvent& mouseEv = hui::inputEventGet();
+			bool msgClicked = false;
+			bool msgHovered = false;
+			bool linkHovered = false;
+
+			if (entry.links.empty())
+			{
+				// force the label to span the whole cell so clicks anywhere on the row register
+				hui::widgetSetNextWidth((msgCellRect.width - 2.0f * hui::scaleGet()) / hui::scaleGet());
+				hui::labelCustomColor(entry.text.c_str(), labelTextColor);
+				msgClicked = hui::widgetIsClicked();
+				msgHovered = hui::widgetIsHovered();
+			}
+			else
+			{
+				// use the natural width so the links can follow the message on the same line
+				hui::labelCustomColor(entry.text.c_str(), labelTextColor);
+				msgClicked = hui::widgetIsClicked();
+				msgHovered = hui::widgetIsHovered();
+
+				hui::Rect labelRect = hui::widgetGetRect();
+				hui::Point linkPos = { labelRect.right() + 6.0f * hui::scaleGet(), labelRect.y };
+
+				for (u32 linkIndex = 0; linkIndex < (u32)entry.links.size(); linkIndex++)
+				{
+					const std::string& linkText = entry.links[linkIndex];
+
+					hui::widgetPushPosition();
+					hui::widgetSetPosition(linkPos);
+					hui::widgetSetNextHeight(labelRect.height / hui::scaleGet());
+					hui::idPush(linkIndex);
+
+					if (hui::link(linkText.c_str()))
+						clickedLogLink = linkText;
+
+					hui::Rect linkRect = hui::widgetGetRect();
+					linkHovered = linkHovered || linkRect.contains(mousePos);
+					linkPos.x = linkRect.right() + 8.0f * hui::scaleGet();
+
+					hui::idPop();
+					hui::widgetPopPosition();
+				}
+
+				// links are narrow widgets, keep the rest of the message cell selectable
+				msgClicked = msgClicked || (!linkHovered
+					&& mouseEv.type == hui::InputEvent::Type::MouseDown
+					&& mouseEv.mouse.button == hui::MouseButton::Left
+					&& msgCellRect.contains(mousePos));
+				msgHovered = msgHovered || msgCellRect.contains(mousePos);
+			}
+
 			drawLogContextMenu();
 
 			const hui::InputEvent& ev = hui::inputEventGet();
@@ -3152,6 +3496,10 @@ void drawLogWindow(LevelEditorState& state)
 
 	hui::Point contentEnd = hui::widgetGetPosition();
 	state.logScroll = hui::scrollViewEnd();
+
+	// append after the rows are submitted so the log vector is not modified mid-draw
+	if (!clickedLogLink.empty())
+		appendLog(state, LogEntry::Level::Info, "Link clicked: " + clickedLogLink);
 
 	f32 contentHeight = contentEnd.y - contentStart.y;
 	f32 maxScroll = (std::max)(0.0f, contentHeight - viewHeight);
@@ -3303,7 +3651,10 @@ int main(int argc, char** args)
 	buildDummyAssets(state);
 
 	appendLog(state, LogEntry::Level::Info, "Level editor started");
-	appendLog(state, LogEntry::Level::Info, "Loaded scene /Content/Levels/Blockout.level");
+	appendLog(state, LogEntry::Level::Info, "Loaded scene:", { "Blockout.level" });
+	appendLog(state, LogEntry::Level::Info, "Open tool:", { "Project Settings" });
+	appendLog(state, LogEntry::Level::Info, "Selected object:", { "SunLight" });
+	appendLog(state, LogEntry::Level::Info, "Jump to:", { "main.cpp", "Inspector", "CityBlock" });
 	appendLog(state, LogEntry::Level::Warning, "WARNING: 3 objects use deprecated LOD settings");
 
 	// restore the docking layout saved in the previous session, if there is one
@@ -3404,6 +3755,9 @@ int main(int argc, char** args)
 						theme = newTheme;
 						state.themeIndex = newThemeIndex;
 
+						// the new theme may use a different tree row height
+						state.treeRowHeight = 0.0f;
+
 						appendLog(state, LogEntry::Level::Info, (std::string("Theme changed to ") + editorThemeNames[newThemeIndex]).c_str());
 					}
 					else
@@ -3421,6 +3775,9 @@ int main(int argc, char** args)
 				hui::scaleSet(state.uiScale);
 				hui::themeBuild(theme);
 				uploadThemeAtlas();
+
+				// row heights are in scaled pixels, the old measurement is stale
+				state.treeRowHeight = 0.0f;
 
 				hui::themeGetWidgetElementInfo(
 					hui::WidgetElementId::MenuBarBody,
@@ -3489,6 +3846,13 @@ int main(int argc, char** args)
 			{
 				drawGameButtonsWindow(state);
 				hui::windowEnd();
+			}
+
+			if (state.focusAssetBrowser)
+			{
+				state.focusAssetBrowser = false;
+				hui::windowSetFocus("asset_browser");
+				hui::forceRepaint();
 			}
 
 			hui::frameEnd();
