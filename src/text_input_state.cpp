@@ -47,6 +47,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 			composing = false;
 			compositionText.clear();
 			ctx->settings.services.stopTextInput();
+			windowReleaseCapture();
 			return false;
 		}
 

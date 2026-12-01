@@ -119,6 +119,23 @@ TabIndex tabGroupEnd()
 	return ctx->selectedTabIndex;
 }
 
+f32 tabMeasureWidth(const char* label, HImage img)
+{
+	auto& tabActiveElem = ctx->theme->getElement(WidgetElementId::TabBodyActive);
+	auto& tabElemState = tabActiveElem.normalState();
+	auto& padding = widgetGetPadding();
+	f32 tabPaddingX = tabActiveElem.currentStyle->getParameter("paddingX", padding.x);
+
+	Utf32String uniStr;
+	ctx->settings.services.utf8To32(label, uniStr);
+	FontTextSize fsize = tabElemState.font->computeTextSize(uniStr);
+	Image* image = (Image*)img;
+	f32 imageWidth = image ? image->rect.width : 0.0f;
+	f32 textAndImageWidth = (fsize.width + imageWidth * 2.0f + ctx->settings.dockTabImageTextSpacing) * ctx->scale;
+
+	return textAndImageWidth + (tabElemState.border + tabPaddingX) * 2.0f * ctx->scale;
+}
+
 void tab(const char* label, HImage img)
 {
 	ctx->setLabelAndId(label);

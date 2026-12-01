@@ -76,7 +76,7 @@ Third-party `examples/libs` excluded. "Dead" = only its own declaration/definiti
 - `renderer.h`: methods `cmdSetTextUnderline`, `cmdSetTextBackfill`, `cmdSetTextBackfillColor`, `cmdDrawQuad`
 - `font.h`: member `ellipsisSize`; methods `precacheGlyphs` (both overloads)
 - `docking.h`: `dockNodeRootDelete`, `dockNodeRootGet`, `windowDeleteInternal`, `windowCloseInternal`
-- `undo.h`: `UndoStack::current`, `UndoStack::clear`, `UndoStack::historySize`, `UndoStack::maxHistory()`, private `npos`
+- `text_undo.h`: `TextUndoStack::current`, `TextUndoStack::clear`, `TextUndoStack::historySize`, `TextUndoStack::maxHistory()`, private `npos`
 - `theme.h` / `atlas.h` / `util.h`: none found
 - `renderer.cpp`: static `clipLineToRect`
 

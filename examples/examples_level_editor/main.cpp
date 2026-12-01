@@ -15,9 +15,13 @@
 #include <initializer_list>
 #include <fstream>
 #include <random>
+#include <unordered_set>
+#include <unordered_map>
+#include <utility>
 
 #include <json/json.h>
 #include <json/reader.h>
+#include <json/writer.h>
 
 // backends
 #include "sdl3_input.h"
@@ -46,6 +50,10 @@ static const u32 levelEditorLayoutVersion = 3;
 static const f32 treeDragStartDistance = 4.0f;
 static const f32 uiScaleSteps[] = { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 
+static const char* appStateFilename = "app_state.json";
+static const char* translationFolderPath = "../themes/translations";
+static const char* japaneseFontPath = "../themes/fonts/NotoSansJP.ttf";
+static const u32 menuFontFaceSize = 15;
 static const char* editorThemeNames[] = { "Builtin", "Default", "Roundflat", "Win94" };
 static const char* editorThemePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
 static constexpr u32 editorThemeCount = 4;
@@ -53,6 +61,7 @@ static constexpr u32 editorThemeCount = 4;
 // a dummy object in the edited scene graph, purely for the example
 struct SceneObject
 {
+	u64 id = 0;
 	char name[64] = { 0 };
 	const char* type = "Entity";
 	SceneObject* parent = nullptr;
@@ -71,6 +80,26 @@ struct SceneObject
 	bool renderingExpanded = true;
 	bool physicsExpanded = false;
 	i32 meshIndex = 0;
+};
+
+// a saved copy of an object and its hierarchy links, used by the undo history
+struct SceneObjectSnapshot
+{
+	SceneObject data;
+	u64 id = 0;
+	u64 parentId = 0;
+	std::vector<u64> childrenIds;
+};
+
+// the state of the scene at a point in time, all history entries store whole scenes
+struct SceneSnapshot
+{
+	std::vector<SceneObjectSnapshot> objects;
+	std::vector<u64> rootIds;
+	u64 selectedObjectId = 0;
+	std::vector<u64> selectionIds;
+	u32 newObjectCounter = 0;
+	u64 nextObjectId = 1;
 };
 
 // a flattened visible scene tree row, used by the virtualized tree
@@ -134,6 +163,7 @@ struct LevelEditorState
 	std::vector<SceneObject*> roots;
 	SceneObject* selectedObject = nullptr;
 	u32 newObjectCounter = 0;
+	u64 nextObjectId = 1;
 	hui::Point treeScroll = 0;
 	std::vector<SceneTreeRow> treeRows;
 	f32 treeRowHeight = 0.0f;
@@ -186,6 +216,8 @@ struct LevelEditorState
 	f32 pendingUiScale = 0;
 	i32 themeIndex = 1;
 	i32 pendingThemeIndex = -1;
+	std::string languageCode = "en-us";
+	std::string pendingLanguageCode;
 	i32 toolIndex = 0;
 	bool gridVisible = true;
 	bool snapEnabled = true;
@@ -198,6 +230,8 @@ struct LevelEditorState
 	bool viewportDragging = false;
 	std::vector<ViewportDragItem> viewportDragItems;
 	hui::Point viewportDragStartMouse = 0;
+	SceneSnapshot viewportDragSnapshot;
+	bool viewportDragSnapshotValid = false;
 
 	bool viewportRectSelecting = false;
 	hui::Point viewportRectStart = 0;
@@ -278,6 +312,167 @@ struct LevelEditorState
 	bool focusAssetBrowser = false;
 };
 
+// capture the whole scene so an undo entry can restore it later
+static SceneSnapshot captureSceneSnapshot(LevelEditorState& state)
+{
+	SceneSnapshot snapshot;
+
+	snapshot.objects.reserve(state.objects.size());
+
+	for (auto& objectPtr : state.objects)
+	{
+		SceneObject* object = objectPtr.get();
+		SceneObjectSnapshot objectSnapshot;
+
+		objectSnapshot.data = *object;
+		objectSnapshot.id = object->id;
+		objectSnapshot.parentId = object->parent ? object->parent->id : 0;
+
+		for (SceneObject* child : object->children)
+			objectSnapshot.childrenIds.push_back(child->id);
+
+		objectSnapshot.data.parent = nullptr;
+		std::vector<SceneObject*>().swap(objectSnapshot.data.children);
+		snapshot.objects.push_back(std::move(objectSnapshot));
+	}
+
+	for (SceneObject* root : state.roots)
+		snapshot.rootIds.push_back(root->id);
+
+	snapshot.selectedObjectId = state.selectedObject ? state.selectedObject->id : 0;
+
+	for (SceneObject* selected : state.sceneSelection)
+		snapshot.selectionIds.push_back(selected->id);
+
+	snapshot.newObjectCounter = state.newObjectCounter;
+	snapshot.nextObjectId = state.nextObjectId;
+
+	return snapshot;
+}
+
+// clear transient interactions that reference scene objects
+static void resetSceneInteractions(LevelEditorState& state)
+{
+	state.selectedObject = nullptr;
+	state.sceneSelection.clear();
+	state.viewportDragging = false;
+	state.viewportDragItems.clear();
+	state.viewportDragSnapshot = SceneSnapshot();
+	state.viewportDragSnapshotValid = false;
+	state.viewportRectSelecting = false;
+	state.treeDragObject = nullptr;
+	state.treeDragging = false;
+	state.treeDragObjects.clear();
+	state.treeDropTarget = SceneTreeDropTarget();
+	state.treeRenameObject = nullptr;
+	state.treeRenameCancelled = false;
+	state.treeRenameJustStarted = false;
+	state.treeRows.clear();
+}
+
+// rebuild the scene from a snapshot and remap the hierarchy and selection links
+static void restoreSceneSnapshot(LevelEditorState& state, const SceneSnapshot& snapshot)
+{
+	resetSceneInteractions(state);
+
+	state.roots.clear();
+	state.objects.clear();
+
+	std::unordered_map<u64, SceneObject*> remap;
+
+	remap.reserve(snapshot.objects.size());
+
+	for (const SceneObjectSnapshot& objectSnapshot : snapshot.objects)
+	{
+		std::unique_ptr<SceneObject> object = std::make_unique<SceneObject>();
+
+		*object = objectSnapshot.data;
+		object->id = objectSnapshot.id;
+		object->parent = nullptr;
+		object->children.clear();
+		remap[objectSnapshot.id] = object.get();
+		state.objects.push_back(std::move(object));
+	}
+
+	for (const SceneObjectSnapshot& objectSnapshot : snapshot.objects)
+	{
+		SceneObject* object = remap[objectSnapshot.id];
+		auto parentIt = remap.find(objectSnapshot.parentId);
+
+		if (parentIt != remap.end())
+			object->parent = parentIt->second;
+
+		for (u64 childId : objectSnapshot.childrenIds)
+		{
+			auto childIt = remap.find(childId);
+
+			if (childIt != remap.end())
+				object->children.push_back(childIt->second);
+		}
+	}
+
+	for (u64 rootId : snapshot.rootIds)
+	{
+		auto rootIt = remap.find(rootId);
+
+		if (rootIt != remap.end())
+			state.roots.push_back(rootIt->second);
+	}
+
+	auto selectedIt = remap.find(snapshot.selectedObjectId);
+
+	if (selectedIt != remap.end())
+		state.selectedObject = selectedIt->second;
+
+	for (u64 selectedId : snapshot.selectionIds)
+	{
+		auto selectedObjectIt = remap.find(selectedId);
+
+		if (selectedObjectIt != remap.end())
+			state.sceneSelection.push_back(selectedObjectIt->second);
+	}
+
+	state.newObjectCounter = snapshot.newObjectCounter;
+	state.nextObjectId = snapshot.nextObjectId;
+}
+
+struct SceneHistoryOperation
+{
+	LevelEditorState* state = nullptr;
+	SceneSnapshot before;
+	SceneSnapshot after;
+};
+
+static void sceneHistoryUndo(void* userData)
+{
+	SceneHistoryOperation* operation = (SceneHistoryOperation*)userData;
+
+	restoreSceneSnapshot(*operation->state, operation->before);
+}
+
+static void sceneHistoryRedo(void* userData)
+{
+	SceneHistoryOperation* operation = (SceneHistoryOperation*)userData;
+
+	restoreSceneSnapshot(*operation->state, operation->after);
+}
+
+static void sceneHistoryDiscard(void* userData)
+{
+	delete (SceneHistoryOperation*)userData;
+}
+
+// push the current scene as the after state of an undoable operation
+static void pushSceneHistory(LevelEditorState& state, const char* name, SceneSnapshot&& before)
+{
+	SceneHistoryOperation* operation = new SceneHistoryOperation();
+
+	operation->state = &state;
+	operation->before = std::move(before);
+	operation->after = captureSceneSnapshot(state);
+	hui::historyPush(name, sceneHistoryUndo, sceneHistoryRedo, operation, sceneHistoryDiscard);
+}
+
 static bool isObjectSelected(const LevelEditorState& state, const SceneObject* obj)
 {
 	if (state.selectedObject == obj)
@@ -306,6 +501,40 @@ static u32 sceneSelectionCount(const LevelEditorState& state)
 }
 
 void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text, std::vector<std::string> links = {});
+
+// undo the last scene operation and log its action name
+static void undoSceneOperation(LevelEditorState& state)
+{
+	const char* actionName = hui::historyGetUndoName();
+
+	if (!actionName[0])
+	{
+		appendLog(state, LogEntry::Level::Info, "Nothing to undo");
+		return;
+	}
+
+	std::string action = actionName;
+
+	if (hui::historyUndo())
+		appendLog(state, LogEntry::Level::Info, "Undo: " + action);
+}
+
+// redo the last undone scene operation and log its action name
+static void redoSceneOperation(LevelEditorState& state)
+{
+	const char* actionName = hui::historyGetRedoName();
+
+	if (!actionName[0])
+	{
+		appendLog(state, LogEntry::Level::Info, "Nothing to redo");
+		return;
+	}
+
+	std::string action = actionName;
+
+	if (hui::historyRedo())
+		appendLog(state, LogEntry::Level::Info, "Redo: " + action);
+}
 
 // true when 'ancestor' is 'obj' or lies above it in the hierarchy
 static bool isAncestorOf(SceneObject* ancestor, SceneObject* obj)
@@ -370,6 +599,8 @@ static bool performSceneTreeDrop(LevelEditorState& state)
 			return false;
 	}
 
+	SceneSnapshot before = captureSceneSnapshot(state);
+
 	for (SceneObject* obj : state.treeDragObjects)
 	{
 		SceneObject* parent = target.mode == SceneTreeDropMode::Into ? target.object : target.parent;
@@ -410,6 +641,8 @@ static bool performSceneTreeDrop(LevelEditorState& state)
 	appendLog(state, LogEntry::Level::Info,
 		std::string("Moved '") + state.treeDragObjects.front()->name + "' " + where + " '" + target.object->name + "'");
 
+	pushSceneHistory(state, state.treeDragObjects.size() > 1 ? "Reparent Objects" : "Reparent Object", std::move(before));
+
 	return true;
 }
 
@@ -435,6 +668,7 @@ SceneObject* createObject(LevelEditorState& state, const char* name, const char*
 	state.objects.push_back(std::make_unique<SceneObject>());
 	SceneObject* obj = state.objects.back().get();
 
+	obj->id = state.nextObjectId++;
 	snprintf(obj->name, sizeof(obj->name), "%s", name);
 	obj->type = type;
 
@@ -519,6 +753,28 @@ void deleteSelection(LevelEditorState& state)
 
 	for (SceneObject* obj : objects)
 		deleteObject(state, obj);
+}
+
+// delete the current selection as a single undoable operation
+static void deleteSelectionUndoable(LevelEditorState& state)
+{
+	u32 selectionCount = sceneSelectionCount(state);
+
+	if (selectionCount == 0)
+		return;
+
+	SceneSnapshot before = captureSceneSnapshot(state);
+
+	deleteSelection(state);
+
+	char actionName[64];
+
+	if (selectionCount > 1)
+		snprintf(actionName, sizeof(actionName), "Delete %u Objects", selectionCount);
+	else
+		snprintf(actionName, sizeof(actionName), "Delete Object");
+
+	pushSceneHistory(state, actionName, std::move(before));
 }
 
 void buildDummyScene(LevelEditorState& state)
@@ -837,6 +1093,60 @@ static bool themeUsesLightText()
 	return (c.r + c.g + c.b) > 1.5f;
 }
 
+static bool languageUsesJapaneseFont(const std::string& languageCode)
+{
+	return languageCode == "jp" || languageCode == "ja" || languageCode == "ja-jp";
+}
+
+static void setWidgetElementFont(hui::HTheme theme, hui::WidgetElementId elementId, hui::HFont font)
+{
+	for (u32 i = 0; i < (u32)hui::WidgetStateType::Count; i++)
+	{
+		hui::WidgetElementInfo info;
+		hui::themeGetWidgetElementInfo(elementId, (hui::WidgetStateType)i, info);
+		info.font = font;
+		hui::themeSetWidgetElement(theme, elementId, (hui::WidgetStateType)i, info);
+	}
+}
+
+// japanese glyphs are not covered by the Latin theme fonts, so the menu uses a free
+// (SIL OFL) Noto Sans JP face when a japanese translation is active
+static void applyMenuLanguageFont(LevelEditorState& state, hui::HTheme theme)
+{
+	hui::HFont menuFont = hui::themeFontGetFromTheme(theme, "menu");
+
+	// the builtin theme has no dedicated menu font, its menu elements use the normal one
+	if (!menuFont)
+		menuFont = hui::themeFontGetFromTheme(theme, "normal");
+
+	if (languageUsesJapaneseFont(state.languageCode))
+	{
+		hui::HFont japaneseFont = hui::themeFontCreate(theme, "menu-jp", japaneseFontPath, menuFontFaceSize);
+
+		if (japaneseFont)
+			menuFont = japaneseFont;
+	}
+
+	if (!menuFont)
+		return;
+
+	setWidgetElementFont(theme, hui::WidgetElementId::MenuBarItem, menuFont);
+	setWidgetElementFont(theme, hui::WidgetElementId::MenuItemBody, menuFont);
+	setWidgetElementFont(theme, hui::WidgetElementId::MenuItemShortcut, menuFont);
+	hui::translationPrecacheLabels(menuFont);
+}
+
+static bool applyLanguage(LevelEditorState& state, hui::HTheme theme, const char* languageCode)
+{
+	if (!hui::translationSetLanguage(languageCode))
+		return false;
+
+	state.languageCode = hui::translationGetLanguageCode();
+	applyMenuLanguageFont(state, theme);
+
+	return true;
+}
+
 // the filter edit keeps 45% of the row, the label gets the rest and ellipsizes
 static void labelAndFilter(const char* label, const hui::Color& color, const char* inputId, char* text, u32 maxLength, const char* hint)
 {
@@ -1031,51 +1341,55 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 	if (!hui::menuBarBegin())
 		return;
 
-	if (hui::menuBegin("File"))
+	if (hui::menuBegin(hui::tr("menu.file")))
 	{
-		if (hui::menuItem("New Scene", "Ctrl+N"))
+		if (hui::menuItem(hui::tr("menu.file.new_scene"), "Ctrl+N"))
 			appendLog(state, LogEntry::Level::Info, "New scene created");
 
-		if (hui::menuItem("Open Scene...", "Ctrl+O"))
+		if (hui::menuItem(hui::tr("menu.file.open_scene"), "Ctrl+O"))
 			appendLog(state, LogEntry::Level::Info, "Open scene requested");
 
-		if (hui::menuItem("Save", "Ctrl+S"))
+		if (hui::menuItem(hui::tr("menu.file.save"), "Ctrl+S"))
 			appendLog(state, LogEntry::Level::Info, "Scene saved");
 
-		if (hui::menuItem("Save As...", "Ctrl+Shift+S"))
+		if (hui::menuItem(hui::tr("menu.file.save_as"), "Ctrl+Shift+S"))
 			appendLog(state, LogEntry::Level::Info, "Save scene as requested");
 
 		hui::menuSeparator();
 
-		if (hui::menuItem("Exit", "Alt+F4"))
+		if (hui::menuItem(hui::tr("menu.file.exit"), "Alt+F4"))
 			exitNow = true;
 
 		hui::menuEnd();
 	}
 
-	if (hui::menuBegin("Edit"))
+	if (hui::menuBegin(hui::tr("menu.edit")))
 	{
-		if (hui::menuItem("Undo", "Ctrl+Z"))
-			appendLog(state, LogEntry::Level::Info, "Undo");
+		hui::widgetPushDisabled(!hui::historyCanUndo());
+		if (hui::menuItem(hui::tr("menu.edit.undo"), "Ctrl+Z"))
+			undoSceneOperation(state);
+		hui::widgetPopDisabled();
 
-		if (hui::menuItem("Redo", "Ctrl+Y"))
-			appendLog(state, LogEntry::Level::Info, "Redo");
-
-		hui::menuSeparator();
-
-		hui::menuItem("Cut", "Ctrl+X");
-		hui::menuItem("Copy", "Ctrl+C");
-		hui::menuItem("Paste", "Ctrl+V");
+		hui::widgetPushDisabled(!hui::historyCanRedo());
+		if (hui::menuItem(hui::tr("menu.edit.redo"), "Ctrl+Y"))
+			redoSceneOperation(state);
+		hui::widgetPopDisabled();
 
 		hui::menuSeparator();
 
-		if (hui::menuItem("Delete", "Del"))
-			deleteSelection(state);
+		hui::menuItem(hui::tr("menu.edit.cut"), "Ctrl+X");
+		hui::menuItem(hui::tr("menu.edit.copy"), "Ctrl+C");
+		hui::menuItem(hui::tr("menu.edit.paste"), "Ctrl+V");
+
+		hui::menuSeparator();
+
+		if (hui::menuItem(hui::tr("menu.edit.delete"), "Del"))
+			deleteSelectionUndoable(state);
 
 		hui::menuEnd();
 	}
 
-	if (hui::menuBegin("View"))
+	if (hui::menuBegin(hui::tr("menu.view")))
 	{
 		auto toggle = [](bool& value, const char* windowId)
 		{
@@ -1083,25 +1397,25 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			hui::windowSetVisible(windowId, value);
 		};
 
-		if (hui::menuItem("Viewport", "", 0, state.showViewport ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.viewport"), "", 0, state.showViewport ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showViewport, "viewport");
 
-		if (hui::menuItem("Scene Tree", "", 0, state.showSceneTree ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.scene_tree"), "", 0, state.showSceneTree ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showSceneTree, "scene_tree");
 
-		if (hui::menuItem("Object Inspector", "", 0, state.showInspector ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.object_inspector"), "", 0, state.showInspector ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showInspector, "inspector");
 
-		if (hui::menuItem("Asset Browser", "", 0, state.showAssetBrowser ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.asset_browser"), "", 0, state.showAssetBrowser ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showAssetBrowser, "asset_browser");
 
-		if (hui::menuItem("Icon Browser", "", 0, state.showIconBrowser ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.icon_browser"), "", 0, state.showIconBrowser ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showIconBrowser, "icon_browser");
 
-		if (hui::menuItem("Game Buttons", "", 0, state.showGameButtons ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.game_buttons"), "", 0, state.showGameButtons ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showGameButtons, "game_buttons");
 
-		if (hui::menuItem("Log", "", 0, state.showLog ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+		if (hui::menuItem(hui::tr("menu.view.log"), "", 0, state.showLog ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showLog, "log");
 
 		bool dockSlotsEnabled = hui::contextGetSettings().dockingStyle == hui::DockingGuidesStyle::InsideNativeWindows;
@@ -1109,7 +1423,7 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			? hui::SelectableFlags::Checkable | hui::SelectableFlags::Checked
 			: hui::SelectableFlags::Checkable;
 
-		if (hui::menuItem("Docking Slots", "", 0, dockSlotsFlags))
+		if (hui::menuItem(hui::tr("menu.view.docking_slots"), "", 0, dockSlotsFlags))
 		{
 			hui::contextGetSettings().dockingStyle = dockSlotsEnabled
 				? hui::DockingGuidesStyle::NativeWindows
@@ -1123,7 +1437,7 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			? hui::SelectableFlags::Checkable | hui::SelectableFlags::Checked
 			: hui::SelectableFlags::Checkable;
 
-		if (hui::menuItem("FPS Throttle", "", 0, throttleFlags))
+		if (hui::menuItem(hui::tr("menu.view.fps_throttle"), "", 0, throttleFlags))
 		{
 			hui::contextGetSettings().fpsThrottleEnable = !throttleEnabled;
 			hui::forceRepaint();
@@ -1131,7 +1445,7 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 
 		hui::menuSeparator();
 
-		if (hui::menuBegin("UI Scale"))
+		if (hui::menuBegin(hui::tr("menu.view.ui_scale")))
 		{
 			char label[16];
 
@@ -1149,7 +1463,7 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			hui::menuEnd();
 		}
 
-		if (hui::menuBegin("Theme"))
+		if (hui::menuBegin(hui::tr("menu.view.theme")))
 		{
 			for (u32 i = 0; i < editorThemeCount; i++)
 			{
@@ -1164,26 +1478,50 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			hui::menuEnd();
 		}
 
+		if (hui::menuBegin(hui::tr("menu.view.language")))
+		{
+			for (u32 i = 0; i < hui::translationGetLanguageCount(); i++)
+			{
+				const char* languageCode = hui::translationGetLanguageCodeAt(i);
+				std::string languageKey = std::string("language.") + languageCode;
+				const char* languageName = hui::tr(languageKey.c_str());
+
+				// fall back to the name stored in the translation file when the label is missing
+				if (!strcmp(languageName, languageKey.c_str()))
+					languageName = hui::translationGetLanguageNameAt(i);
+
+				auto flags = state.languageCode == languageCode
+					? hui::SelectableFlags::Checked
+					: hui::SelectableFlags::Normal;
+
+				if (hui::menuItem(languageName, "", 0, flags))
+					state.pendingLanguageCode = languageCode;
+			}
+
+			hui::menuEnd();
+		}
+
 		hui::menuSeparator();
 
-		if (hui::menuItem("Reset Layout"))
+		if (hui::menuItem(hui::tr("menu.view.reset_layout")))
 			state.resetLayoutRequested = true;
 
 		hui::menuSeparator();
 
-		if (hui::menuItem("Save Layout"))
+		if (hui::menuItem(hui::tr("menu.view.save_layout")))
 			state.saveLayoutRequested = true;
 
-		if (hui::menuItem("Load Layout"))
+		if (hui::menuItem(hui::tr("menu.view.load_layout")))
 			state.loadLayoutRequested = true;
 
 		hui::menuEnd();
 	}
 
-	if (hui::menuBegin("GameObject"))
+	if (hui::menuBegin(hui::tr("menu.gameobject")))
 	{
 		auto create = [&state](const char* name, const char* type)
 		{
+			SceneSnapshot before = captureSceneSnapshot(state);
 			SceneObject* parent = state.selectedObject ? state.selectedObject : (state.roots.empty() ? nullptr : state.roots[0]);
 			SceneObject* obj = createObject(state, name, type, parent);
 
@@ -1193,30 +1531,35 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			state.selectedObject = obj;
 
 			appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
+
+			char actionName[64];
+
+			snprintf(actionName, sizeof(actionName), "Create '%s'", name);
+			pushSceneHistory(state, actionName, std::move(before));
 		};
 
-		if (hui::menuItem("Create Empty"))
+		if (hui::menuItem(hui::tr("menu.gameobject.create_empty")))
 			create("GameObject", "Entity");
 
-		if (hui::menuItem("Create Cube"))
+		if (hui::menuItem(hui::tr("menu.gameobject.create_cube")))
 			create("Cube", "Entity");
 
-		if (hui::menuItem("Create Sphere"))
+		if (hui::menuItem(hui::tr("menu.gameobject.create_sphere")))
 			create("Sphere", "Entity");
 
-		if (hui::menuItem("Create Light"))
+		if (hui::menuItem(hui::tr("menu.gameobject.create_light")))
 			create("PointLight", "Light");
 
-		if (hui::menuItem("Create Camera"))
+		if (hui::menuItem(hui::tr("menu.gameobject.create_camera")))
 			create("Camera", "Camera");
 
 		hui::menuEnd();
 	}
 
-	if (hui::menuBegin("Help"))
+	if (hui::menuBegin(hui::tr("menu.help")))
 	{
-		hui::menuItem("Documentation", "F1");
-		hui::menuItem("About Level Editor");
+		hui::menuItem(hui::tr("menu.help.documentation"), "F1");
+		hui::menuItem(hui::tr("menu.help.about"));
 		hui::menuEnd();
 	}
 
@@ -1224,8 +1567,9 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 	hui::themeGetWidgetElementInfo(hui::WidgetElementId::MenuBarBody, hui::WidgetStateType::Normal, menuBarBodyInfo);
 	f32 menuBarHeight = menuBarBodyInfo.height * hui::scaleGet();
 	hui::Rect client = hui::windowGetClientRect();
-	char frameTimeText[32];
-	snprintf(frameTimeText, sizeof(frameTimeText), "Frame Avg %.2f ms", hui::frameTimeGetAvgMs());
+	char frameTimeValue[32];
+	snprintf(frameTimeValue, sizeof(frameTimeValue), "%.2f", hui::frameTimeGetAvgMs());
+	const char* frameTimeText = hui::tr("menu.frame_average", { { "ms", frameTimeValue } });
 	hui::renderSetColor(themeLabelTextColor());
 	hui::renderDrawTextInBox(
 		frameTimeText,
@@ -1248,6 +1592,8 @@ static const char* editorWindowTitle(const char* windowId)
 	if (!strcmp(windowId, "inspector")) return "Object Inspector";
 	if (!strcmp(windowId, "viewport")) return "Viewport";
 	if (!strcmp(windowId, "asset_browser")) return "Asset Browser";
+	if (!strcmp(windowId, "icon_browser")) return "Icon Browser";
+	if (!strcmp(windowId, "game_buttons")) return "Game Buttons";
 	if (!strcmp(windowId, "log")) return "Log";
 
 	return windowId;
@@ -1328,7 +1674,7 @@ hui::WindowsDockingState buildDefaultLayoutState()
 	addNode(2, hui::DockNodeType::Horizontal, hui::Rect(201, 71, 799, 929), {});
 	addNode(4, hui::DockNodeType::Vertical, hui::Rect(201, 71, 600, 929), {});
 	addNode(5, hui::DockNodeType::Tabs, hui::Rect(201, 71, 600, 650), { "viewport" });
-	addNode(5, hui::DockNodeType::Tabs, hui::Rect(201, 721, 600, 279), { "asset_browser", "log" });
+	addNode(5, hui::DockNodeType::Tabs, hui::Rect(201, 721, 600, 279), { "asset_browser", "log", "game_buttons", "icon_browser" });
 	addNode(4, hui::DockNodeType::Tabs, hui::Rect(803, 71, 197, 929), { "inspector" });
 
 	// the chrome window is pinned, mark it with the same flags the app sets every frame
@@ -1391,15 +1737,37 @@ void drawMainToolbar(LevelEditorState& state)
 
 	hui::sameLine(0, state.toolbarButtonSpacing);
 
+	hui::widgetPushDisabled(!hui::historyCanUndo());
 	if (hui::imageButton(state.iconUndo, state.iconButtonSize, state.iconButtonSize))
-		appendLog(state, LogEntry::Level::Info, "Toolbar: Undo");
-	hui::tooltip("Undo");
+		undoSceneOperation(state);
+	hui::widgetPopDisabled();
+
+	char undoTooltip[128];
+	const char* undoName = hui::historyGetUndoName();
+
+	if (undoName[0])
+		snprintf(undoTooltip, sizeof(undoTooltip), "Undo: %s", undoName);
+	else
+		snprintf(undoTooltip, sizeof(undoTooltip), "Nothing to undo");
+
+	hui::tooltip(undoTooltip);
 
 	hui::sameLine(0, state.toolbarButtonSpacing);
 
+	hui::widgetPushDisabled(!hui::historyCanRedo());
 	if (hui::imageButton(state.iconRedo, state.iconButtonSize, state.iconButtonSize))
-		appendLog(state, LogEntry::Level::Info, "Toolbar: Redo");
-	hui::tooltip("Redo");
+		redoSceneOperation(state);
+	hui::widgetPopDisabled();
+
+	char redoTooltip[128];
+	const char* redoName = hui::historyGetRedoName();
+
+	if (redoName[0])
+		snprintf(redoTooltip, sizeof(redoTooltip), "Redo: %s", redoName);
+	else
+		snprintf(redoTooltip, sizeof(redoTooltip), "Nothing to redo");
+
+	hui::tooltip(redoTooltip);
 
 	hui::sameLine();
 	hui::space(state.toolbarGroupSpacing);
@@ -1425,6 +1793,7 @@ void drawMainToolbar(LevelEditorState& state)
 
 		auto createFromPopup = [&](const char* type)
 		{
+			SceneSnapshot before = captureSceneSnapshot(state);
 			char name[64];
 			snprintf(name, sizeof(name), "%s_%u", type, state.newObjectCounter++);
 
@@ -1433,6 +1802,11 @@ void drawMainToolbar(LevelEditorState& state)
 			state.selectedObject = obj;
 
 			appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
+
+			char actionName[64];
+
+			snprintf(actionName, sizeof(actionName), "Create '%s'", name);
+			pushSceneHistory(state, actionName, std::move(before));
 		};
 
 		bool chosen = false;
@@ -1624,7 +1998,12 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 		hui::widgetPushPosition();
 		hui::widgetSetPosition(rowBasePos);
 		if (hui::image(viewIcon, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
+		{
+			SceneSnapshot before = captureSceneSnapshot(state);
+
 			obj->visible = !obj->visible;
+			pushSceneHistory(state, obj->visible ? "Show Object" : "Hide Object", std::move(before));
+		}
 		hui::widgetPopPosition();
 	}
 
@@ -1633,7 +2012,12 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 		hui::widgetPushPosition();
 		hui::widgetSetPosition({ rowBasePos.x + iconStep, rowBasePos.y });
 		if (hui::image(lockIcon, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
+		{
+			SceneSnapshot before = captureSceneSnapshot(state);
+
 			obj->locked = !obj->locked;
+			pushSceneHistory(state, obj->locked ? "Lock Object" : "Unlock Object", std::move(before));
+		}
 		hui::widgetPopPosition();
 	}
 
@@ -1687,10 +2071,13 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 
 		if (!hui::widgetIsFocused())
 		{
-			if (!state.treeRenameCancelled && state.treeRenameText[0])
+			if (!state.treeRenameCancelled && state.treeRenameText[0] && strcmp(obj->name, state.treeRenameText) != 0)
 			{
+				SceneSnapshot before = captureSceneSnapshot(state);
+
 				snprintf(obj->name, sizeof(obj->name), "%s", state.treeRenameText);
 				appendLog(state, LogEntry::Level::Info, std::string("Renamed object to '") + obj->name + "'");
+				pushSceneHistory(state, "Rename Object", std::move(before));
 			}
 
 			state.treeRenameObject = nullptr;
@@ -1802,7 +2189,7 @@ void drawSceneTree(LevelEditorState& state)
 		&& ev.key.code == hui::KeyCode::Delete
 		&& state.selectedObject)
 	{
-		deleteSelection(state);
+		deleteSelectionUndoable(state);
 	}
 
 	const hui::Point treeMouse = hui::mouseGetPosition();
@@ -1867,6 +2254,7 @@ void drawSceneTree(LevelEditorState& state)
 
 	if (hui::button("+ New"))
 	{
+		SceneSnapshot before = captureSceneSnapshot(state);
 		SceneObject* parent = state.selectedObject ? state.selectedObject : (state.roots.empty() ? nullptr : state.roots[0]);
 		char name[64];
 		snprintf(name, sizeof(name), "GameObject_%u", state.newObjectCounter++);
@@ -1876,6 +2264,11 @@ void drawSceneTree(LevelEditorState& state)
 		state.selectedObject = obj;
 
 		appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
+
+		char actionName[64];
+
+		snprintf(actionName, sizeof(actionName), "Create '%s'", name);
+		pushSceneHistory(state, actionName, std::move(before));
 	}
 
 	hui::sameLine();
@@ -1883,27 +2276,71 @@ void drawSceneTree(LevelEditorState& state)
 	hui::widgetSetNextWidth(0.21f);
 
 	if (hui::button("Delete"))
-		deleteSelection(state);
+		deleteSelectionUndoable(state);
 
 	hui::line();
 
-	// flatten the expanded hierarchy so only the rows inside the viewport are
+	// flatten the visible hierarchy so only the rows inside the viewport are
 	// submitted; a thousand rows would otherwise flood the widget and draw lists
 	state.treeRows.clear();
 
-	auto collectVisibleRows = [&state](auto&& self, SceneObject* obj, u32 depth) -> void
+	if (state.objectSearch[0])
 	{
-		state.treeRows.push_back({ obj, depth });
+		// when filtering, show the matches, their ancestors and the whole subtree
+		// of a matching folder, so the tree reads like a filtered hierarchy
+		std::unordered_set<SceneObject*> matchingSubtrees;
 
-		if (obj->expanded)
+		auto collectMatchingSubtrees = [&](auto&& self, SceneObject* obj) -> bool
 		{
-			for (SceneObject* child : obj->children)
-				self(self, child, depth + 1);
-		}
-	};
+			bool matches = containsInsensitive(obj->name, state.objectSearch);
 
-	for (SceneObject* root : state.roots)
-		collectVisibleRows(collectVisibleRows, root, 0);
+			for (SceneObject* child : obj->children)
+				matches = self(self, child) || matches;
+
+			if (matches)
+				matchingSubtrees.insert(obj);
+
+			return matches;
+		};
+
+		for (SceneObject* root : state.roots)
+			collectMatchingSubtrees(collectMatchingSubtrees, root);
+
+		auto collectFilteredRows = [&](auto&& self, SceneObject* obj, u32 depth, bool ancestorMatches) -> void
+		{
+			bool selfMatches = containsInsensitive(obj->name, state.objectSearch);
+			bool subtreeMatches = matchingSubtrees.count(obj) > 0;
+
+			if (!ancestorMatches && !selfMatches && !subtreeMatches)
+				return;
+
+			state.treeRows.push_back({ obj, depth });
+
+			bool childrenAncestorMatches = ancestorMatches || selfMatches;
+
+			for (SceneObject* child : obj->children)
+				self(self, child, depth + 1, childrenAncestorMatches);
+		};
+
+		for (SceneObject* root : state.roots)
+			collectFilteredRows(collectFilteredRows, root, 0, false);
+	}
+	else
+	{
+		auto collectVisibleRows = [&state](auto&& self, SceneObject* obj, u32 depth) -> void
+		{
+			state.treeRows.push_back({ obj, depth });
+
+			if (obj->expanded)
+			{
+				for (SceneObject* child : obj->children)
+					self(self, child, depth + 1);
+			}
+		};
+
+		for (SceneObject* root : state.roots)
+			collectVisibleRows(collectVisibleRows, root, 0);
+	}
 
 	// a single borderless column is used only for stable row positioning; the
 	// hierarchy itself is drawn manually as indented labels with icons
@@ -2266,6 +2703,8 @@ static SceneObject* createObjectFromAsset(LevelEditorState& state, u32 assetInde
 	SceneObject* parent = state.selectedObject ? state.selectedObject : (state.roots.empty() ? nullptr : state.roots[0]);
 	SceneObject* obj = nullptr;
 
+	SceneSnapshot before = captureSceneSnapshot(state);
+
 	if (strcmp(asset.type, "Prefab") == 0)
 	{
 		obj = createObject(state, asset.name.c_str(), "Prefab", parent);
@@ -2283,6 +2722,10 @@ static SceneObject* createObjectFromAsset(LevelEditorState& state, u32 assetInde
 	state.selectedObject = obj;
 
 	appendLog(state, LogEntry::Level::Info, std::string("Dropped '") + asset.name + "' into scene");
+
+	std::string actionName = std::string("Create '") + asset.name + "'";
+
+	pushSceneHistory(state, actionName.c_str(), std::move(before));
 
 	return obj;
 }
@@ -2455,6 +2898,12 @@ void drawViewport(LevelEditorState& state)
 			}
 
 			state.viewportDragging = !state.viewportDragItems.empty();
+
+			if (state.viewportDragging)
+			{
+				state.viewportDragSnapshot = captureSceneSnapshot(state);
+				state.viewportDragSnapshotValid = true;
+			}
 		}
 		else if (!picked && state.toolIndex == 0)
 		{
@@ -2469,6 +2918,24 @@ void drawViewport(LevelEditorState& state)
 	{
 		if (!mouseDownNow)
 		{
+			bool moved = false;
+
+			for (const ViewportDragItem& item : state.viewportDragItems)
+			{
+				if (item.object->position[0] != item.startPos[0]
+					|| item.object->position[1] != item.startPos[1]
+					|| item.object->position[2] != item.startPos[2])
+				{
+					moved = true;
+					break;
+				}
+			}
+
+			if (moved && state.viewportDragSnapshotValid)
+				pushSceneHistory(state, state.viewportDragItems.size() > 1 ? "Move Objects" : "Move Object", std::move(state.viewportDragSnapshot));
+
+			state.viewportDragSnapshotValid = false;
+			state.viewportDragSnapshot = SceneSnapshot();
 			state.viewportDragging = false;
 			state.viewportDragItems.clear();
 		}
@@ -2644,10 +3111,22 @@ static void drawAssetFolderTree(LevelEditorState& state, i32 parent)
 
 		hui::idPush((void*)(uintptr_t)(i + 1));
 
+		bool hasChildren = false;
+
+		for (u32 j = 0; j < LevelEditorState::folderCount; j++)
+		{
+			if (state.folderParents[j] == (i32)i)
+			{
+				hasChildren = true;
+				break;
+			}
+		}
+
 		bool expanded = hui::treeNodeBegin(
 			label,
 			&state.folderExpanded[i],
-			i == state.selectedFolder ? hui::SelectableFlags::Selected : hui::SelectableFlags::Normal);
+			i == state.selectedFolder ? hui::SelectableFlags::Selected : hui::SelectableFlags::Normal,
+			hasChildren ? hui::TreeNodeFlags::Normal : hui::TreeNodeFlags::NoArrow);
 
 		hui::Rect labelRect = hui::widgetGetRect();
 		f32 iconSize = 14.0f * scale;
@@ -3607,6 +4086,94 @@ void drawLogWindow(LevelEditorState& state)
 	state.logAutoScroll = (state.logScroll.y >= maxScroll - 5.0f);
 }
 
+static bool loadAppState(LevelEditorState& state)
+{
+	std::ifstream file(appStateFilename, std::ios::binary);
+
+	if (!file)
+		return false;
+
+	Json::Value root;
+	Json::CharReaderBuilder builder;
+	std::string errors;
+
+	if (!Json::parseFromStream(builder, file, &root, &errors))
+		return false;
+
+	state.themeIndex = root.get("themeIndex", state.themeIndex).asInt();
+	state.uiScale = root.get("uiScale", (double)state.uiScale).asFloat();
+	state.viewZoom = root.get("viewZoom", (double)state.viewZoom).asFloat();
+	state.viewPan.x = root.get("viewPanX", (double)state.viewPan.x).asFloat();
+	state.viewPan.y = root.get("viewPanY", (double)state.viewPan.y).asFloat();
+	state.toolIndex = root.get("toolIndex", state.toolIndex).asInt();
+	state.gridVisible = root.get("gridVisible", state.gridVisible).asBool();
+	state.snapEnabled = root.get("snapEnabled", state.snapEnabled).asBool();
+	state.assetFolderWidth = root.get("assetFolderWidth", (double)state.assetFolderWidth).asFloat();
+	state.logShowInfo = root.get("logShowInfo", state.logShowInfo).asBool();
+	state.logShowWarning = root.get("logShowWarning", state.logShowWarning).asBool();
+	state.logShowError = root.get("logShowError", state.logShowError).asBool();
+	state.logCollapse = root.get("logCollapse", state.logCollapse).asBool();
+	state.logErrorPause = root.get("logErrorPause", state.logErrorPause).asBool();
+	state.languageCode = root.get("language", state.languageCode).asString();
+
+	if (root.isMember("dockingSlots"))
+	{
+		hui::contextGetSettings().dockingStyle = root["dockingSlots"].asBool()
+			? hui::DockingGuidesStyle::InsideNativeWindows
+			: hui::DockingGuidesStyle::NativeWindows;
+	}
+
+	if (root.isMember("fpsThrottle"))
+		hui::contextGetSettings().fpsThrottleEnable = root["fpsThrottle"].asBool();
+
+	if (state.themeIndex < 0)
+		state.themeIndex = 0;
+	else if (state.themeIndex >= (i32)editorThemeCount)
+		state.themeIndex = (i32)editorThemeCount - 1;
+
+	if (state.uiScale <= 0.0f)
+		state.uiScale = 1.0f;
+
+	if (state.viewZoom <= 0.0f)
+		state.viewZoom = 1.0f;
+
+	if (state.toolIndex < 0 || state.toolIndex > 3)
+		state.toolIndex = 0;
+
+	return true;
+}
+
+static void saveAppState(const LevelEditorState& state)
+{
+	Json::Value root;
+	root["themeIndex"] = state.themeIndex;
+	root["uiScale"] = (double)state.uiScale;
+	root["viewZoom"] = (double)state.viewZoom;
+	root["viewPanX"] = (double)state.viewPan.x;
+	root["viewPanY"] = (double)state.viewPan.y;
+	root["toolIndex"] = state.toolIndex;
+	root["gridVisible"] = state.gridVisible;
+	root["snapEnabled"] = state.snapEnabled;
+	root["assetFolderWidth"] = (double)state.assetFolderWidth;
+	root["dockingSlots"] = hui::contextGetSettings().dockingStyle == hui::DockingGuidesStyle::InsideNativeWindows;
+	root["fpsThrottle"] = hui::contextGetSettings().fpsThrottleEnable;
+	root["logShowInfo"] = state.logShowInfo;
+	root["logShowWarning"] = state.logShowWarning;
+	root["logShowError"] = state.logShowError;
+	root["logCollapse"] = state.logCollapse;
+	root["logErrorPause"] = state.logErrorPause;
+	root["language"] = state.languageCode;
+
+	Json::StreamWriterBuilder builder;
+	builder["indentation"] = "  ";
+
+	std::string text = Json::writeString(builder, root);
+	std::ofstream file(appStateFilename, std::ios::binary);
+
+	if (file)
+		file.write(text.c_str(), (std::streamsize)text.size());
+}
+
 int main(int argc, char** args)
 {
 	horusExamples::makeProcessDpiAware();
@@ -3626,6 +4193,7 @@ int main(int argc, char** args)
 	settings.dockNodeSpacing = 3;
 	settings.dockNodeResizeSplitterHitSize = 8;
 	settings.fpsThrottleEnable = true;
+	settings.historyMaxEntries = 50; // whole-scene snapshots are kept per object operation
 
 	hui::initStdioFileIO(settings.services);
 	hui::initFreetype(settings.services);
@@ -3670,6 +4238,10 @@ int main(int argc, char** args)
 	LevelEditorState state;
 	state.gameButtonsDocked = true; // the default layout already places it
 
+	// restore per-session editor state (theme, scale, zoom, docking slots, ...)
+	bool appStateLoaded = loadAppState(state);
+	hui::scaleSet(state.uiScale);
+
 	// load a theme
 	const u32 errSize = 2048;
 	char err[errSize] = { 0 };
@@ -3707,7 +4279,16 @@ int main(int argc, char** args)
 	loadThemeImages(state);
 	setupGameButtonStyle();
 
-	// build the theme into the atlas after all images were added
+	// load the translation files, then select the saved language or the first available one
+	hui::translationLoadFolder(translationFolderPath);
+
+	if (!applyLanguage(state, theme, state.languageCode.c_str()) && hui::translationGetLanguageCount() > 0)
+	{
+		state.languageCode = hui::translationGetLanguageCodeAt(0);
+		applyLanguage(state, theme, state.languageCode.c_str());
+	}
+
+	// build the theme into the atlas after all images and language glyphs were added
 	hui::themeBuild(theme);
 
 	// the main menu window must be exactly as tall as the menu bar drawn inside it
@@ -3748,6 +4329,9 @@ int main(int argc, char** args)
 
 	uploadThemeAtlas();
 
+	if (appStateLoaded)
+		hui::dockNodeLayoutRecalculate();
+
 	buildDummyScene(state);
 	buildDummyAssets(state);
 
@@ -3757,6 +4341,9 @@ int main(int argc, char** args)
 	appendLog(state, LogEntry::Level::Info, "Selected object:", { "SunLight" });
 	appendLog(state, LogEntry::Level::Info, "Jump to:", { "main.cpp", "Inspector", "CityBlock" });
 	appendLog(state, LogEntry::Level::Warning, "WARNING: 3 objects use deprecated LOD settings");
+
+	if (appStateLoaded)
+		appendLog(state, LogEntry::Level::Info, "App state restored");
 
 	// restore the docking layout saved in the previous session, if there is one
 	const char* layoutFilename = "docking_state.json";
@@ -3839,6 +4426,7 @@ int main(int argc, char** args)
 						loadMaterialIconAtlas("../themes/icons/material_icons.png", "../themes/icons/material_icons.json", &materialIconNames);
 						loadThemeImages(state);
 						setupGameButtonStyle();
+						applyLanguage(state, newTheme, state.languageCode.c_str());
 						hui::themeBuild(newTheme);
 						uploadThemeAtlas();
 
@@ -3866,6 +4454,32 @@ int main(int argc, char** args)
 					{
 						appendLog(state, LogEntry::Level::Warning, "Failed to load the selected theme");
 					}
+				}
+			}
+
+			if (!state.pendingLanguageCode.empty())
+			{
+				std::string newLanguageCode = state.pendingLanguageCode;
+				state.pendingLanguageCode.clear();
+
+				if (applyLanguage(state, theme, newLanguageCode.c_str()))
+				{
+					// the menu font may have changed, so the new glyphs must be packed into the atlas
+					hui::themeBuild(theme);
+					uploadThemeAtlas();
+
+					state.treeRowHeight = 0.0f;
+					state.logRowHeight = 0.0f;
+
+					hui::themeGetWidgetElementInfo(
+						hui::WidgetElementId::MenuBarBody,
+						hui::WidgetStateType::Normal,
+						menuBarInfo);
+
+					hui::dockNodeLayoutRecalculate();
+					hui::forceRepaint();
+
+					appendLog(state, LogEntry::Level::Info, (std::string("Language changed to ") + newLanguageCode).c_str());
 				}
 			}
 
@@ -4018,7 +4632,7 @@ int main(int argc, char** args)
 			{
 				state.resetLayoutRequested = false;
 
-				static const char* layoutWindows[] = { "main_menu", "scene_tree", "inspector", "viewport", "asset_browser", "icon_browser", "log" };
+				static const char* layoutWindows[] = { "main_menu", "scene_tree", "inspector", "viewport", "asset_browser", "icon_browser", "game_buttons", "log" };
 
 				// show all the windows again, then apply the default layout state
 				for (auto windowId : layoutWindows)
@@ -4026,10 +4640,16 @@ int main(int argc, char** args)
 
 				if (hui::dockingStateLoadFromMemory(buildDefaultLayoutState()))
 				{
+					// the default state already places both windows in the bottom
+					// tab group, prevent the one-time docking pass from moving them
+					state.iconBrowserDocked = true;
+					state.gameButtonsDocked = true;
+
 					state.showSceneTree = true;
 					state.showInspector = true;
 					state.showAssetBrowser = true;
 					state.showIconBrowser = true;
+					state.showGameButtons = true;
 					state.showLog = true;
 					state.showViewport = true;
 
@@ -4065,6 +4685,10 @@ int main(int argc, char** args)
 					// copy selected log lines to clipboard
 					if (ev.key.code == hui::KeyCode::C && hui::has(ev.key.modifiers, hui::KeyModifiers::Control))
 						copySelectedLogEntries(state);
+					else if (ev.key.code == hui::KeyCode::Z && hui::has(ev.key.modifiers, hui::KeyModifiers::Control))
+						undoSceneOperation(state);
+					else if (ev.key.code == hui::KeyCode::Y && hui::has(ev.key.modifiers, hui::KeyModifiers::Control))
+						redoSceneOperation(state);
 				}
 
 				doFrame(i == eventCount - 1);
@@ -4080,6 +4704,8 @@ int main(int argc, char** args)
 	// with the OS close button, in which case it was saved before the teardown
 	if (!layoutSavedOnClose)
 		hui::dockingStateSaveToFile(layoutFilename, levelEditorLayoutVersion);
+
+	saveAppState(state);
 
 	hui::contextDestroy(huiContext);
 

@@ -1913,6 +1913,92 @@
                     }
                 }
             }
+        },
+        "flowgraph": {
+            "flowGraphBody": {
+                "backgroundColor": "160 160 160 255",
+                "gridColor": "0 0 0 24",
+                "gridStrongColor": "0 0 0 48",
+                "connectionColor": "0 0 0 200",
+                "connectionHighlightColor": "0 0 255 255",
+                "selectionColor": "200 0 0 255",
+                "invalidConnectionColor": "200 0 0 255",
+                "normal": {
+                    "color": "160 160 160 255",
+                    "textColor": "black",
+                    "font": "normal"
+                }
+            },
+            "flowGraphNodeBody": {
+                "paddingX": "10",
+                "paddingY": "8",
+                "dimTextColor": "48 48 48 255",
+                "normal": {
+                    "image": "win94/box",
+                    "border": 3,
+                    "color": "192 192 192 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                },
+                "hovered": {
+                    "color": "208 208 208 255"
+                },
+                "pressed": {
+                    "color": "176 176 176 255"
+                },
+                "focused": {
+                    "color": "200 200 200 255",
+                    "textColor": "0 0 0 255"
+                },
+                "disabled": {
+                    "color": "176 176 176 200",
+                    "textColor": "128 128 128 255"
+                }
+            },
+            "flowGraphNodeHeader": {
+                "height": 24,
+                "normal": {
+                    "image": "win94/box",
+                    "border": 3,
+                    "color": "0 0 128 255",
+                    "textColor": "255 255 255 255",
+                    "font": "normal-bold"
+                },
+                "hovered": {
+                    "color": "0 0 160 255"
+                },
+                "pressed": {
+                    "color": "0 0 100 255"
+                },
+                "focused": {
+                    "color": "160 0 0 255",
+                    "textColor": "255 255 255 255"
+                }
+            },
+            "flowGraphInputSlot": {
+                "width": 10,
+                "height": 10,
+                "normal": {
+                    "color": "0 0 160 255",
+                    "textColor": "0 0 160 255"
+                },
+                "hovered": {
+                    "color": "0 0 255 255",
+                    "textColor": "0 0 255 255"
+                }
+            },
+            "flowGraphOutputSlot": {
+                "width": 10,
+                "height": 10,
+                "normal": {
+                    "color": "160 0 0 255",
+                    "textColor": "160 0 0 255"
+                },
+                "hovered": {
+                    "color": "220 0 0 255",
+                    "textColor": "220 0 0 255"
+                }
+            }
         }
     }
 }

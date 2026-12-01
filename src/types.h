@@ -227,6 +227,24 @@ struct TextLineState
 	u32 length = 0;
 };
 
+struct TranslationLanguage
+{
+	std::string code;
+	std::string name;
+	std::unordered_map<std::string, std::string> labels;
+};
+
+struct TranslationState
+{
+	static const u32 resultBufferCount = 8;
+
+	std::string folder;
+	std::vector<TranslationLanguage> languages;
+	i32 currentLanguageIndex = -1;
+	u32 resultBufferIndex = 0;
+	std::string resultBuffers[resultBufferCount];
+};
+
 struct SameLineState
 {
 	bool enabled = false;
@@ -962,6 +980,51 @@ struct SequencerWidgetState
 	f32 pushAppliedDelta = 0;
 	std::vector<SequencerSegmentDragItem> dragItems;
 	std::vector<SequencerSegmentDragItem> rippleItems;
+};
+
+struct FlowGraphNodeDragItem
+{
+	i32 node = -1;
+	Point position;
+};
+
+struct FlowGraphWidgetState
+{
+	enum class DragType
+	{
+		None,
+		Node,
+		Pan,
+		Link,
+		BoxSelect,
+		GroupResize,
+	};
+
+	DragType dragType = DragType::None;
+	i32 dragNode = -1;
+	i32 resizeNode = -1;
+	Point resizeStartMouse;
+	Point resizeStartSize;
+	i32 linkNode = -1;
+	i32 linkSlot = -1;
+	bool linkFromInput = false;
+	FlowGraphLinkStyle linkStyle = FlowGraphLinkStyle::Curve;
+	bool createMenuOpen = false;
+	bool createMenuJustOpened = false;
+	Point createMenuPosition;
+	Rect createMenuRect;
+	Point createMenuScroll;
+	char createMenuFilter[128] = { 0 };
+	Point dragStartMouse;
+	Point panStart;
+	Point boxStart;
+	Point boxEnd;
+	i32 editingNode = -1;
+	bool renameJustStarted = false;
+	bool renameCancelled = false;
+	char renameText[128] = { 0 };
+	std::vector<i32> drawOrder;
+	std::vector<FlowGraphNodeDragItem> dragNodes;
 };
 
 struct CustomFileDialogState

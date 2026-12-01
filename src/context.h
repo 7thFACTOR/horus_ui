@@ -3,6 +3,7 @@
 #include "types.h"
 #include "text_input_state.h"
 #include "multiline_text_input_state.h"
+#include "history.h"
 #include "renderer.h"
 #include "atlas.h"
 
@@ -19,6 +20,7 @@ struct Context
 
 	Settings settings;
 	Renderer renderer;
+	TranslationState translations;
 
 	// Global general state
 	f32 totalTime = 0;
@@ -54,6 +56,9 @@ struct Context
 	std::vector<TextLineState> textLines;
 	std::vector<WidgetId> idStack;
 	std::unordered_map<WidgetId, WidgetBoolState> widgetBools;
+
+	// Generic undo / redo history
+	History history;
 
 	// Same line
 	SameLineState sameLine;
@@ -164,6 +169,9 @@ struct Context
 
 	// Sequencer
 	std::unordered_map<WidgetId, SequencerWidgetState> sequencerStates;
+
+	// Flowgraph
+	std::unordered_map<WidgetId, FlowGraphWidgetState> flowGraphStates;
 
 	// Input
 	InputEvent event;

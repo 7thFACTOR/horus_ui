@@ -3125,8 +3125,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 					color.a = 0.85f;
 
 				f32 lineWidth = animationEditorSettings.curveLineWidth * scale;
+				LineStyle curveStyle(color, lineWidth);
 
-				ctx->renderer.cmdSetLineStyle(LineStyle(color, lineWidth));
+				curveStyle.useAntiAliasing = true;
+				ctx->renderer.cmdSetLineStyle(curveStyle);
 				ctx->renderer.cmdDrawPolyLine(points.data(), (u32)points.size(), false);
 			}
 		}
@@ -3177,7 +3179,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 							&& hoveredTangent.component == component
 							&& hoveredTangent.outgoing == outgoing;
 
-						ctx->renderer.cmdSetLineStyle(LineStyle(hovered ? color : lineColor, (hovered ? 1.5f : 1.0f) * scale));
+						LineStyle tangentStyle(hovered ? color : lineColor, (hovered ? 1.5f : 1.0f) * scale);
+
+						tangentStyle.useAntiAliasing = true;
+						ctx->renderer.cmdSetLineStyle(tangentStyle);
 						ctx->renderer.cmdDrawLine(componentPoint, handle);
 
 						if (hovered)
@@ -3234,7 +3239,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 				Color lineColor = channelColor;
 				lineColor.a = 0.45f;
 
-				ctx->renderer.cmdSetLineStyle(LineStyle(lineColor, animationEditorSettings.keyframeLineWidth * scale));
+				LineStyle keyframeStyle(lineColor, animationEditorSettings.keyframeLineWidth * scale);
+
+				keyframeStyle.useAntiAliasing = true;
+				ctx->renderer.cmdSetLineStyle(keyframeStyle);
 				ctx->renderer.cmdDrawLine(
 					{ animationEditorTimeToX(*state, plotRect, channel.keys[firstKeyIndex].time), centerY },
 					{ animationEditorTimeToX(*state, plotRect, channel.keys[lastKeyIndex].time), centerY });
@@ -3364,7 +3372,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 					Color ghostColor = animationEditorSettings.dimTextColor;
 
 					ghostColor.a = 0.25f;
-					ctx->renderer.cmdSetLineStyle(LineStyle(ghostColor, animationEditorSettings.curveLineWidth * scale));
+					LineStyle ghostStyle(ghostColor, animationEditorSettings.curveLineWidth * scale);
+
+					ghostStyle.useAntiAliasing = true;
+					ctx->renderer.cmdSetLineStyle(ghostStyle);
 
 					i32 sampleCount = std::max(2, (i32)ceilf((repeatEndX - repeatStartX) / (2.0f * scale)));
 

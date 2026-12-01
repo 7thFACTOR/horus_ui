@@ -78,6 +78,7 @@ HContext contextCreate(const Settings& settings)
 
 	HUI_ASSERT(context);
 	context->settings = settings;
+	context->history.setMaxEntries(settings.historyMaxEntries);
 
 	if (context->settings.dockingStyle == DockingGuidesStyle::Auto)
 	{
@@ -1332,6 +1333,13 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 	case WidgetType::Link:
 		ctx->theme->elements[(u32)WidgetElementId::LinkBody].setStyle(styleName);
 		break;
+	case WidgetType::FlowGraph:
+		ctx->theme->elements[(u32)WidgetElementId::FlowGraphBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::FlowGraphNodeBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::FlowGraphNodeHeader].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::FlowGraphInputSlot].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::FlowGraphOutputSlot].setStyle(styleName);
+		break;
 	}
 }
 
@@ -1717,6 +1725,17 @@ HFont themeFontGetFromTheme(HTheme theme, const char* themeFontName)
 HFont themeFontGet(const char* themeFontName)
 {
 	return themeFontGetFromTheme(themeGet(), themeFontName);
+}
+
+void fontPrecacheText(HFont font, const char* text)
+{
+	if (!font || !text || !*text || !ctx->settings.services.utf8To32)
+		return;
+
+	Utf32String glyphCodes;
+
+	if (ctx->settings.services.utf8To32(text, glyphCodes))
+		((Font*)font)->precacheGlyphs(glyphCodes);
 }
 
 Point fontGetTextSize(HFont font, const char* text)

@@ -26,6 +26,11 @@ struct DockNode
 	size_t selectedTabIndex = 0;
 	size_t dockingTabSpaceIndex = 0;
 	f32 dockingTabSpaceWidth = 0;
+	f32 tabsScrollOffset = 0.0f;
+	size_t tabsScrollSelectedIndex = ~0;
+	bool tabsScrollArrowsVisible = false;
+	Rect tabsScrollLeftRect;
+	Rect tabsScrollRightRect;
 
 	DockNode();
 	void copyFrom(DockNode* other);
@@ -66,6 +71,7 @@ bool dockNodeHasChromeWindow(DockNode* node);
 DockNode* dockNodeGetDefaultDockTarget();
 bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u32 tabIndex = 0, const Point* undockedWindowPos = nullptr);
 void dockNodeTabs(DockNode* node);
+f32 tabMeasureWidth(const char* label, HImage img);
 void drawDockingOverlay(HNativeWindow window, const Rect& windowRect);
 void updateDockingSystem();
 void handleDockNodeEvents(DockNode* node);

@@ -4,6 +4,7 @@
 #include <math.h>
 #include <vector>
 #include <string>
+#include <initializer_list>
 
 /*
 ------------------------------------------------------------------------------
@@ -249,6 +250,7 @@ enum class WidgetType
 	ColorPicker,
 	Table,
 	Link,
+	FlowGraph,
 
 	Count
 };
@@ -345,6 +347,11 @@ enum class WidgetElementId
 	TableHeaderBodyLeft,
 	TableHeaderBodyRight,
 	LinkBody,
+	FlowGraphBody,
+	FlowGraphNodeBody,
+	FlowGraphNodeHeader,
+	FlowGraphInputSlot,
+	FlowGraphOutputSlot,
 
 	Count
 };
@@ -481,7 +488,8 @@ HUI_ENUM_AS_FLAGS(SelectableFlags);
 enum class TreeNodeFlags : u32
 {
 	Normal = HUI_BIT(0),
-	ToggleOnSelect = HUI_BIT(1)
+	ToggleOnSelect = HUI_BIT(1),
+	NoArrow = HUI_BIT(2) /// reserve the arrow space but do not draw or react to it, for leaf nodes
 };
 HUI_ENUM_AS_FLAGS(TreeNodeFlags);
 
@@ -1728,6 +1736,7 @@ struct LineStyle
 	Color color = Color::white;
 	f32 width = 1.0f;
 	bool useStipple = false;
+	bool useAntiAliasing = false; /// force anti-aliasing for this line even when Settings::lineAntiAliasing is off
 	f32 stipplePattern[stipplePatternMaxCount] = {5, 5}; /// first value is the dash size, second is empty space size and so on, toggle
 	u32 stipplePatternCount = 2;
 	f32 stipplePhase = 0.0f;
@@ -2411,6 +2420,141 @@ struct SequencerSettings
 	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled sequencer
 };
 
+/// The shape of a flowgraph connection
+enum class FlowGraphLinkStyle
+{
+	Curve, /// smooth cubic curve with horizontal tangents at both slots
+	RightAngle, /// orthogonal segments with right angle corners
+	Diagonal, /// short straight stubs at the slots joined by a diagonal line
+};
+
+/// A type compatibility rule for flowgraph slots, used to validate new connections
+struct FlowGraphConnectionRule
+{
+	u32 outputType = 0; /// the output slot type this rule matches
+	u32 inputType = 0; /// the input slot type this rule matches
+};
+
+/// A slot (pin) of a flowgraph node
+struct FlowGraphSlot
+{
+	std::string name; /// the slot label drawn next to the slot
+	u32 type = 0; /// user defined slot type, matched against FlowGraphState::connectionRules
+};
+
+struct FlowGraphNode;
+
+/// Draws the custom preview of a flowgraph node, called while the flowgraph is drawn
+/// \param node the node being drawn
+/// \param rect the preview rectangle in window coordinates, draw with the render API
+typedef void (*FlowGraphNodePreviewCallback)(const FlowGraphNode& node, const Rect& rect);
+
+/// A node of a flowgraph widget
+struct FlowGraphNode
+{
+	std::string title; /// the node title, renamed in place by double clicking it
+	Point position; /// the node position in graph coordinates
+	bool isGroup = false; /// if true this is a background group node that visually groups the nodes over it
+	Point groupSize = { 320, 220 }; /// the size of a group node in graph coordinates at 100% UI scale, ignored for normal nodes
+	f32 previewHeight = 0; /// height of the preview area in pixels at 100% UI scale, 0 hides it
+	FlowGraphNodePreviewCallback drawPreview = nullptr; /// optional callback that draws the node preview
+	void* userData = nullptr; /// user data not touched by the widget
+	std::vector<FlowGraphSlot> inputs; /// input slots, drawn on the left
+	std::vector<FlowGraphSlot> outputs; /// output slots, drawn on the right
+};
+
+/// A node available in the flowgraph create popup, grouped by category
+struct FlowGraphNodeTemplate
+{
+	std::string name; /// the node name shown in the popup
+	std::string category; /// the popup category group
+	FlowGraphNode node; /// the node prototype, its position is ignored
+};
+
+/// A connection between an output slot and an input slot of two flowgraph nodes
+struct FlowGraphLink
+{
+	i32 fromNode = -1; /// the index of the source node in FlowGraphState::nodes
+	i32 fromSlot = 0; /// the index of the source output slot
+	i32 toNode = -1; /// the index of the target node in FlowGraphState::nodes
+	i32 toSlot = 0; /// the index of the target input slot
+	FlowGraphLinkStyle style = FlowGraphLinkStyle::Curve; /// the connection shape
+};
+
+/// A color assigned to all slots of a flowgraph slot type
+struct FlowGraphSlotTypeColor
+{
+	u32 type = 0; /// the slot type
+	Color color = Color::white; /// the color of the slots with this type
+};
+
+/// The state of a flowgraph widget, owned by the caller and passed to the flowgraph() function
+struct FlowGraphState
+{
+	std::vector<FlowGraphNode> nodes; /// the graph nodes
+	std::vector<FlowGraphLink> links; /// the node connections
+	Point pan = { 0, 0 }; /// the view pan in screen pixels
+	f32 zoom = 1.0f; /// the view zoom
+	Rect viewRect; /// the last widget rect in window coordinates, filled by the widget for flowgraphFitAll
+	i32 selectedNode = -1; /// the primary selected node index, -1 if none
+	std::vector<i32> selectedNodes; /// all selected node indices, used by rectangle selection and multi drag
+	std::vector<FlowGraphConnectionRule> connectionRules; /// allowed output/input slot type pairs, empty allows any connection
+	std::vector<FlowGraphSlotTypeColor> slotTypeColors; /// slot colors by slot type, missing types use the theme element colors
+	std::vector<FlowGraphNodeTemplate> nodeTemplates; /// nodes shown in the create popup when a connection is dropped on empty space
+	bool flowAnimationPlaying = false; /// true while the flow animation travels from the selected node down the connections
+	f32 flowAnimationTime = 0.0f; /// the flow animation time in seconds, advanced by the widget while playing
+};
+
+/// Settings for the flowgraph widget
+struct FlowGraphSettings
+{
+	bool useThemeColors = true; /// if true the colors are read from the flowgraph theme elements
+	f32 defaultHeight = 420; /// the default widget height when no height is provided
+	f32 minZoom = 0.25f; /// the minimum view zoom
+	f32 maxZoom = 2.0f; /// the maximum view zoom
+	f32 zoomStep = 1.15f; /// the zoom multiplier for a single wheel step
+	f32 gridSpacing = 32; /// the graph space spacing of the minor grid
+	u32 gridStrongEvery = 4; /// every N minor grid lines is a stronger line
+	f32 minGridScreenSpacing = 8; /// the adaptive grid keeps at least this many screen pixels between lines
+	f32 nodeMinWidth = 150; /// the minimum node width at 100% UI scale
+	f32 nodePaddingX = 10; /// the horizontal node padding at 100% UI scale
+	f32 nodePaddingY = 8; /// the vertical node padding at 100% UI scale
+	f32 headerHeight = 24; /// the node title bar height at 100% UI scale
+	f32 slotSize = 10; /// the slot marker size at 100% UI scale
+	f32 slotSpacing = 24; /// the vertical distance between slot rows at 100% UI scale
+	f32 slotLabelGap = 6; /// the horizontal gap between a slot and its label at 100% UI scale
+	f32 slotLabelMinScale = 0.55f; /// slot labels are hidden when the text scale is below this
+	f32 slotHitSize = 4; /// extra mouse hit size around a slot at 100% UI scale
+	f32 unconnectedSlotAlpha = 0.35f; /// the alpha multiplier of a slot that has no connection
+	f32 groupBodyAlpha = 0.45f; /// the alpha multiplier of a group node body
+	f32 groupHeaderAlpha = 0.85f; /// the alpha multiplier of a group node title bar
+	f32 groupMinWidth = 100; /// the minimum width of a group node at 100% UI scale
+	f32 groupMinHeight = 80; /// the minimum height of a group node at 100% UI scale
+	f32 groupResizeHandleSize = 12; /// the size of the bottom-right group resize handle at 100% UI scale
+	f32 connectionWidth = 2.0f; /// the connection line width at 100% UI scale
+	f32 connectionStub = 18; /// the horizontal stub length of right angle and diagonal connections at 100% UI scale
+	FlowGraphLinkStyle defaultLinkStyle = FlowGraphLinkStyle::Curve; /// the style of newly created connections
+	Color backgroundColor = Color::fromU8(18, 20, 24); /// the canvas background color
+	Color gridColor = Color::fromU8(255, 255, 255, 12); /// the minor grid color
+	Color gridStrongColor = Color::fromU8(255, 255, 255, 24); /// the major grid color
+	Color connectionColor = Color::fromU8(200, 205, 215); /// the connection color
+	Color connectionHighlightColor = Color::fromU8(255, 220, 120); /// the color of connections touching the hovered slot
+	Color flowAnimationColor = Color::fromU8(255, 160, 60); /// the color of the animated flow pulse and dots
+	f32 flowAnimationSpeed = 1.0f; /// the flow animation speed multiplier
+	f32 flowAnimationCycle = 1.4f; /// the duration of one flow pulse in seconds
+	f32 flowAnimationDepthDelay = 0.18f; /// the delay per connection chain depth in seconds
+	f32 flowAnimationWidth = 1.5f; /// extra line width of a fully bright flow pulse at 100% UI scale
+	u32 flowAnimationDotCount = 2; /// the number of moving dots on each animated connection
+	f32 flowAnimationDotRadius = 3.0f; /// the radius of a moving flow dot at 100% UI scale
+	f32 flowAnimationDotSpeed = 120.0f; /// the dot speed along the connection in screen pixels per second at 100% UI scale
+	Color textColor = Color::fromU8(220, 224, 230); /// the node title and slot label color
+	Color dimTextColor = Color::fromU8(140, 146, 156); /// the slot label color
+	Color selectionColor = Color::fromU8(240, 150, 60); /// the selected node outline and marquee border color
+	Color selectionFillColor = Color::fromU8(240, 150, 60, 35); /// the marquee selection fill color
+	Color invalidConnectionColor = Color::fromU8(220, 80, 70); /// the color of an invalid connection preview
+	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled flowgraph
+};
+
 /// Various HorusUI per-context global settings
 struct Settings
 {
@@ -2422,6 +2566,7 @@ struct Settings
 	OverlayToolbarSettings overlayToolbars; /// settings for overlay toolbars
 	AnimationEditorSettings animationEditor; /// settings for the Animation editor widget
 	SequencerSettings sequencer; /// settings for the sequencer widget
+	FlowGraphSettings flowgraph; /// settings for the flowgraph widget
 	Point defaultLayoutPadding = {10, 10};
 	Point defaultScrollViewPadding = { 10, 10 };
 	Point defaultWidgetPadding = { 0, 0 };
@@ -2460,6 +2605,7 @@ struct Settings
 	f32 defaultButtonGroupLabelSideSpacing = 6; /// horizontal spacing between text and segment border in button groups, might get overriden by the theme settings
 	f32 defaultCircularSliderLabelSpacing = 4; /// space between the circular slider circle and the label under it, might get overriden by the theme settings
 	u32 tabSize = 4; /// tab size in spaces
+	u32 historyMaxEntries = 200; /// maximum number of undoable entries kept in the history at context creation, zero means unlimited, use historySetMaxEntries to change it at runtime
 	bool fpsThrottleEnable = false; /// if true, the UI will throttle the FPS when there is no activity
 	u32 fpsThrottleMinFps = 10; /// the minimum FPS to throttle to when idle
 	u32 fpsThrottleMaxFps = 60; /// the maximum FPS to run at when there is activity
@@ -2810,6 +2956,74 @@ HUI_API void presentNativeWindow(HNativeWindow nativeWnd);
 /// Shut down the library
 HUI_API void shutdown();
 
+///////////////////////////////////////////////////////////////////////////////
+// Translations
+///////////////////////////////////////////////////////////////////////////////
+
+/// A named value substituted in a translated text at runtime, where the text contains {{name}} tokens.
+/// The value can be a string or any common numeric type.
+struct HUI_STRUCT_API TranslationVar
+{
+	TranslationVar(const char* name, const char* value);
+	TranslationVar(const char* name, const std::string& value);
+	TranslationVar(const char* name, bool value);
+	TranslationVar(const char* name, i32 value);
+	TranslationVar(const char* name, u32 value);
+	TranslationVar(const char* name, i64 value);
+	TranslationVar(const char* name, u64 value);
+	TranslationVar(const char* name, f32 value);
+	TranslationVar(const char* name, f64 value);
+
+	std::string name;
+	std::string value;
+};
+
+/// Load all translation files from a folder. Every .json file is loaded as one language,
+/// the language code is the file name without extension (for example en-us.json).
+/// The previously loaded languages are replaced. If no language is selected, en-us is
+/// selected when present, otherwise the first language found.
+/// \param folderPath the folder containing the translation json files
+/// \return true if at least one valid translation file was loaded
+HUI_API bool translationLoadFolder(const char* folderPath);
+
+/// Load or replace a single translation json file. The language code is read from the
+/// optional "code" field, otherwise it is taken from the file name without extension.
+/// \param filePath the translation json file
+/// \return true if the file was loaded
+HUI_API bool translationLoadFile(const char* filePath);
+
+/// Set the current translation language.
+/// \param code the language code (en-us, ro, jp, ...) or the language display name
+/// \return true if the language exists and was selected
+HUI_API bool translationSetLanguage(const char* code);
+
+/// \return the current language code, empty string when no language is loaded
+HUI_API const char* translationGetLanguageCode();
+
+/// \return the current language display name, empty string when no language is loaded
+HUI_API const char* translationGetLanguageName();
+
+/// \return the loaded language count
+HUI_API u32 translationGetLanguageCount();
+
+/// \return the code of the language at the given index, empty string when out of range
+HUI_API const char* translationGetLanguageCodeAt(u32 index);
+
+/// \return the display name of the language at the given index, empty string when out of range
+HUI_API const char* translationGetLanguageNameAt(u32 index);
+
+/// Translate a label key with optional inline variables. Missing labels return the key itself.
+/// Example: tr("score_message", { {"score", 100}, {"type", "gold"} })
+/// \param labelKey the label key from the translation files
+/// \param vars named values replacing the {{name}} tokens in the translated text
+/// \return the translated text, valid until the next few tr calls, copy it if you need to keep it
+HUI_API const char* tr(const char* labelKey, std::initializer_list<TranslationVar> vars = {});
+
+/// Precache the glyphs of all labels in the current language on a font, usually called after
+/// switching the language and before rebuilding the theme atlas, so the new glyphs get packed
+/// \param font the font to cache the glyphs on
+HUI_API void translationPrecacheLabels(HFont font);
+
 //////////////////////////////////////////////////////////////////////////
 // Themes
 //////////////////////////////////////////////////////////////////////////
@@ -3016,6 +3230,12 @@ HUI_API HFont themeFontGet(const char* themeFontName);
 
 /// \return the font by name, from the specified theme
 HUI_API HFont themeFontGetFromTheme(HTheme theme, const char* themeFontName);
+
+/// Precache all the glyphs of a UTF8 text on a font. The glyphs are packed into the theme atlas
+/// the next time the theme atlas is rebuilt.
+/// \param font the font to cache the glyphs on
+/// \param text the UTF8 text
+HUI_API void fontPrecacheText(HFont font, const char* text);
 
 /// \return the pixel size of the given text when rendered with the given font
 HUI_API Point fontGetTextSize(HFont font, const char* text);
@@ -3644,6 +3864,24 @@ enum class SequencerAction
 /// \return true if the state changed
 HUI_API bool sequencerAction(SequencerState* state, SequencerAction action, f32 viewWidth = 0.0f);
 
+/// Draw a flowgraph node editor widget. Nodes are moved with the left mouse button and
+/// clicking one brings it to the front. Output slots can be dragged to compatible input
+/// slots to create connections; dragging a connected input slot detaches that link so it
+/// can be dropped on another input. The right mouse button pans the view, the mouse wheel
+/// zooms around the cursor, and double clicking a node title renames it in place. Grid, node, slot and title bar
+/// visuals come from the flowgraph theme elements; slot labels are hidden when the
+/// text becomes too small. Connections are validated with the state connection rules.
+/// \param id unique widget id
+/// \param state the flowgraph state, owned by the caller and passed to the widget every frame
+/// \param height the widget height, if zero it takes the remaining layout height or the settings default
+/// \return true if the flowgraph state changed (nodes moved, selection changed, links added/removed, etc.)
+HUI_API bool flowgraph(const char* id, FlowGraphState* state, f32 height = 0.0f);
+
+/// Fit all flowgraph nodes in the last visible widget rect recorded in FlowGraphState::viewRect
+/// \param state the flowgraph state
+/// \return true if the view was changed
+HUI_API bool flowgraphFitAll(FlowGraphState* state);
+
 /// Draw a selectable label
 /// \param label the selectable's text
 /// \param stateFlags the state of the selectable widget
@@ -3792,6 +4030,75 @@ HUI_API Point mouseGetPosition();
 /// Set the mouse position in screen coordinates
 /// \param pos the position to set
 HUI_API void mouseSetPosition(const Point& pos);
+
+//////////////////////////////////////////////////////////////////////////
+// Undo / redo history
+//////////////////////////////////////////////////////////////////////////
+
+/// Callback used by the undo history to revert or reapply an entry
+/// \param userData the user data provided to historyPush
+typedef void (*HistoryCallback)(void* userData);
+
+/// Callback used by the undo history to release the user data of an entry that is discarded
+/// Called when an entry is cleared, replaced by a newer action or removed by the history limit
+/// \param userData the user data provided to historyPush
+typedef void (*HistoryDiscardCallback)(void* userData);
+
+/// Add an undoable action to the history, clearing all redoable entries
+/// \param name the action name, shown in custom history UIs
+/// \param undo callback that reverts the action, called by historyUndo
+/// \param redo callback that reapplies the action, called by historyRedo
+/// \param userData user data passed to the callbacks
+/// \param discard optional callback that releases userData when the entry is discarded
+HUI_API void historyPush(const char* name, HistoryCallback undo, HistoryCallback redo, void* userData, HistoryDiscardCallback discard = nullptr);
+
+/// Undo the last action
+/// \return true if an action was undone
+HUI_API bool historyUndo();
+
+/// Redo the last undone action
+/// \return true if an action was redone
+HUI_API bool historyRedo();
+
+/// \return true if there is an action to undo
+HUI_API bool historyCanUndo();
+
+/// \return true if there is an action to redo
+HUI_API bool historyCanRedo();
+
+/// Remove all history entries, discarding their user data
+HUI_API void historyClear();
+
+/// Set the maximum number of entries kept in the history, older entries are discarded
+/// \param maxEntries the maximum entry count, zero keeps an unlimited amount of entries
+HUI_API void historySetMaxEntries(u32 maxEntries);
+
+/// \return the maximum number of entries kept in the history, zero means unlimited
+HUI_API u32 historyGetMaxEntries();
+
+/// \return the number of undoable entries
+HUI_API u32 historyGetUndoCount();
+
+/// \return the number of redoable entries
+HUI_API u32 historyGetRedoCount();
+
+/// \return the total number of entries, undoable and redoable
+HUI_API u32 historyGetCount();
+
+/// \return the index of the current position in the history, entries before it are applied
+HUI_API u32 historyGetPosition();
+
+/// \return the name of the entry at index, the oldest entry has index zero, empty string on invalid index
+/// The returned string is valid until the history changes
+HUI_API const char* historyGetEntryName(u32 index);
+
+/// \return the name of the action that historyUndo will revert, empty string if none
+/// The returned string is valid until the history changes
+HUI_API const char* historyGetUndoName();
+
+/// \return the name of the action that historyRedo will reapply, empty string if none
+/// The returned string is valid until the history changes
+HUI_API const char* historyGetRedoName();
 
 //////////////////////////////////////////////////////////////////////////
 // Drag and drop logic support

@@ -687,6 +687,35 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	HUI_DEFAULT_STYLE(LinkBody).states[(u32)WidgetStateType::Hovered].textColor = Color::fromU8(250, 165, 80);
 	HUI_DEFAULT_STYLE(LinkBody).states[(u32)WidgetStateType::Disabled].textColor = Color::fromU8(130, 130, 135);
 
+	// --- Flowgraph ---
+	setSize(WidgetElementId::FlowGraphBody, 0, 0, 0);
+	setElementColors(WidgetElementId::FlowGraphBody, Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29));
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["backgroundColor"] = Color::fromU8(24, 25, 29);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["gridColor"] = Color::fromU8(255, 255, 255, 12);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["gridStrongColor"] = Color::fromU8(255, 255, 255, 24);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["connectionColor"] = Color::fromU8(200, 205, 215);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["connectionHighlightColor"] = Color::fromU8(255, 220, 120);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["selectionColor"] = cAccent;
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["invalidConnectionColor"] = Color::fromU8(220, 80, 70);
+
+	setSize(WidgetElementId::FlowGraphNodeBody, 0, 0, 4);
+	setElementImage(WidgetElementId::FlowGraphNodeBody, imgRoundRect);
+	setElementColors(WidgetElementId::FlowGraphNodeBody, Color::fromU8(47, 49, 56), Color::fromU8(60, 63, 72), Color::fromU8(40, 42, 48), Color::fromU8(58, 64, 76), Color::fromU8(38, 39, 44, 200));
+	HUI_DEFAULT_STYLE(FlowGraphNodeBody).cachedFloatParameters["paddingX"] = 10;
+	HUI_DEFAULT_STYLE(FlowGraphNodeBody).cachedFloatParameters["paddingY"] = 8;
+	HUI_DEFAULT_STYLE(FlowGraphNodeBody).cachedColorParameters["dimTextColor"] = Color::fromU8(150, 155, 165);
+
+	setSize(WidgetElementId::FlowGraphNodeHeader, 0, 24, 4);
+	setElementImage(WidgetElementId::FlowGraphNodeHeader, imgRoundRect);
+	setElementFont(WidgetElementId::FlowGraphNodeHeader, fontBold);
+	setElementColors(WidgetElementId::FlowGraphNodeHeader, Color::fromU8(62, 90, 120), Color::fromU8(76, 108, 143), Color::fromU8(52, 78, 104), cAccent, Color::fromU8(52, 60, 70, 200));
+
+	setSize(WidgetElementId::FlowGraphInputSlot, 10, 10, 0);
+	setElementColors(WidgetElementId::FlowGraphInputSlot, Color::fromU8(120, 190, 255), Color::fromU8(180, 220, 255), Color::fromU8(120, 190, 255), Color::fromU8(180, 220, 255), Color::fromU8(120, 190, 255, 128));
+
+	setSize(WidgetElementId::FlowGraphOutputSlot, 10, 10, 0);
+	setElementColors(WidgetElementId::FlowGraphOutputSlot, Color::fromU8(245, 170, 80), Color::fromU8(255, 205, 130), Color::fromU8(245, 170, 80), Color::fromU8(255, 205, 130), Color::fromU8(245, 170, 80, 128));
+
 	// Some specific widget text colors Overrides
 	HUI_DEFAULT_STYLE(TabBodyActive).states[(u32)WidgetStateType::Normal].textColor = Color::fromU8(220, 220, 222);
 	HUI_DEFAULT_STYLE(TabBodyInactive).states[(u32)WidgetStateType::Normal].textColor = Color::fromU8(150, 150, 155);

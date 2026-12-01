@@ -88,10 +88,12 @@ X11/Xext/Xi and OpenGL development headers are needed, use:
 - Theme hot-reloading possible (great for theme creation)
 - Widgets can have multiple full styles in the same theme (example: different button shapes/skins)
 - Font atlas with multiple fonts and font sizes
+- JSON translation system with one file per language, inline `{{variable}}` substitution and automatic atlas glyph precaching when the language changes
 - Widgets: text input and multiline text input (with hint text), tooltip, box, popup, messagebox, progress, button, icon button (with optional dropdown arrow), dropdown, menu, context menu, tab, tree node, table, radio, check, slider etc.
 - Dockable overlay toolbars with insertion hints, collapse, floating position and grid alignment
 - Compound Widgets: color picker, vector (max 4 components) editor, object reference editor (with dragdrop support)
 - Animation editor and sequencer widgets with keyframe/segment editing, snapping and playback
+- Flowgraph node editor with per-type slot colors and faded unconnected slots, user-defined connection rules, curved/right-angle/diagonal links, slot-hover connection highlighting, input/output link dragging, drag-to-create node popup with filtering and categories, play/stop downstream flow animation with travelling width/color pulses and glow dots, resizable background group nodes that move the nodes over them, RMB slot disconnect, marquee node selection, click-to-front nodes, in-place node rename, node previews, fit-all, zoom/pan and an adaptive themed grid
 - Widgets body/text color tinting override
 - Virtual list view support (huge number of items)
 - Automatic vertical layouting of widgets (no need to position them by hand)
@@ -102,6 +104,7 @@ X11/Xext/Xi and OpenGL development headers are needed, use:
 - Various example backends for rendering and window/input
 - Custom backends can be implemented
 - Custom user widgets API
+- General-purpose undo/redo history with named actions, callbacks and optional user data cleanup
 - 2D primitive drawing, lines, polylines, splines (hermite, bezier, centripetal catmull-rom, natural cubic, linear, basis), ellipses, rectangles, with thickness
 - Software AA (alpha skirting) for the lines
 - User viewport widget (rendering your scene/document view with the current rendering API)
@@ -111,13 +114,11 @@ X11/Xext/Xi and OpenGL development headers are needed, use:
 - C-like API (with simple C++ features)
 
 ## ROADMAP
-- General-purpose undo/redo system (currently only multiline text input has undo/redo)
 - Keyboard shortcuts system
 - OSX support
 - Custom in-UI IME candidate/suggestion box (composition preview and OS candidate window are already supported)
 - DPI theme elements based on current UI scale, choose the proper element bitmap size
 - Customizable Object Inspector
-- Customizable Node Editor
 
 ## QUICK SAMPLE (C++)
 ```C++
@@ -278,5 +279,27 @@ int main()
 ```
 
 The example apps also call ```horusExamples::makeProcessDpiAware()``` from ```examples/common/dpi_awareness.h``` at startup and embed a per-monitor DPI manifest, so they render 1:1 in physical pixels on high-DPI Windows displays.
+
+## TRANSLATIONS
+Every `.json` file in a translation folder is one language, named after its language code (`en-us.json`, `ro.json`, `jp.json`).
+The file contains the display name of the language and a flat labels map with the label keys and their translated values.
+```JSON
+{
+    "language": "Română",
+    "labels": {
+        "menu.file": "Fișier",
+        "score_message": "Socorul tău este {{score}} puncte {{type}}!"
+    }
+}
+```
+Load the folder once, select a language with its code and translate the UI with `tr`. Inline values are substituted into the `{{name}}` tokens.
+```C++
+hui::translationLoadFolder("../themes/translations");
+hui::translationSetLanguage("ro");
+
+hui::label(hui::tr("menu.file"));
+hui::label(hui::tr("score_message", { { "score", 100 }, { "type", "gold" } }));
+```
+When a language needs glyphs that the current theme fonts do not have, call `fontPrecacheText` or `translationPrecacheLabels`, then rebuild and upload the theme atlas, the same way the level editor example switches languages.
 
 ![HUI](docs/images/hui_sample_code.gif)
