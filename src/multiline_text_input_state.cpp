@@ -22,7 +22,7 @@ MultilineTextInputState::MultilineTextInputState()
 
 void MultilineTextInputState::pushUndoSnapshot()
 {
-	UndoStack::State snap;
+	TextUndoStack::State snap;
 	Utf32String joined;
 
 	// join lines with '\n'
@@ -42,7 +42,7 @@ void MultilineTextInputState::pushUndoSnapshot()
 	undoStack.push(std::move(snap));
 }
 
-void MultilineTextInputState::applyUndoSnapshot(const UndoStack::State& s)
+void MultilineTextInputState::applyUndoSnapshot(const TextUndoStack::State& s)
 {
 	Utf32String cur;
 
@@ -1851,6 +1851,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 			composing = false;
 			compositionText.clear();
 			ctx->settings.services.stopTextInput();
+			windowReleaseCapture();
 			return false;
 		}
 

@@ -162,6 +162,11 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 
 		wnd = ctx->docking.windows[id];
 		wnd->image = img;
+
+		// the caller owns the title every frame, so a layout saved with a stale
+		// title (for example the window id) is corrected on the next begin
+		if (title && wnd->title != title)
+			wnd->title = title;
 	}
 
 	auto oldFlags = wnd->flags;
@@ -423,6 +428,9 @@ void windowSetCapture()
 
 void windowReleaseCapture()
 {
+	// release both the OS capture and the widget capture, otherwise a widget that
+	// was not drawn on mouse up (e.g. a virtualized list row) keeps blocking input
+	ctx->widget.captureId = 0;
 	ctx->settings.services.releaseCapture();
 }
 

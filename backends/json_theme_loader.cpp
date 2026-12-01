@@ -162,6 +162,7 @@ static WidgetType getWidgetTypeFromName(std::string name)
 	if (name == "table") return WidgetType::Table;
 	if (name == "multilineTextInput") return WidgetType::MultilineTextInput;
 	if (name == "link") return WidgetType::Link;
+	if (name == "flowgraph") return WidgetType::FlowGraph;
 
 	return WidgetType::None;
 }
@@ -255,6 +256,11 @@ static WidgetElementId getWidgetElementFromName(std::string name)
 	if (name == "multilineTextInputCurrentLineHighlight") return WidgetElementId::MultilineTextInputCurrentLineHighlight;
 	if (name == "multilineTextInputWordWrap") return WidgetElementId::MultilineTextInputWordWrap;
 	if (name == "linkBody") return WidgetElementId::LinkBody;
+	if (name == "flowGraphBody") return WidgetElementId::FlowGraphBody;
+	if (name == "flowGraphNodeBody") return WidgetElementId::FlowGraphNodeBody;
+	if (name == "flowGraphNodeHeader") return WidgetElementId::FlowGraphNodeHeader;
+	if (name == "flowGraphInputSlot") return WidgetElementId::FlowGraphInputSlot;
+	if (name == "flowGraphOutputSlot") return WidgetElementId::FlowGraphOutputSlot;
 
 	return WidgetElementId::Custom;
 }

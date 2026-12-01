@@ -795,6 +795,53 @@
 				"hovered": { "textColor": "140 190 255 255" },
 				"disabled": { "textColor": "128 128 128 255", "textShadow": { "color": "255 255 255 255", "offsetX": 1, "offsetY": 1 } }
 			}
+		},
+		"flowgraph":
+		{
+			"flowGraphBody":
+			{
+				"backgroundColor": "18 20 24 255",
+				"gridColor": "255 255 255 12",
+				"gridStrongColor": "255 255 255 24",
+				"connectionColor": "200 205 215 230",
+				"connectionHighlightColor": "255 220 120 255",
+				"selectionColor": "240 150 60 255",
+				"invalidConnectionColor": "220 80 70 255",
+				"normal": { "color": "18 20 24 255", "textColor": "white", "font": "normal" }
+			},
+			"flowGraphNodeBody":
+			{
+				"paddingX": "10",
+				"paddingY": "8",
+				"dimTextColor": "150 155 165 255",
+				"normal": { "image": "default/box", "border": 3, "color": "47 49 56 255", "textColor": "220 224 230 255", "font": "normal" },
+				"hovered": { "color": "60 63 72 255" },
+				"pressed": { "color": "40 42 48 255" },
+				"focused": { "color": "58 64 76 255", "textColor": "255 255 255 255" },
+				"disabled": { "color": "38 39 44 200", "textColor": "128 128 128 255" }
+			},
+			"flowGraphNodeHeader":
+			{
+				"height": 24,
+				"normal": { "image": "default/box", "border": 3, "color": "62 90 120 255", "textColor": "255 255 255 255", "font": "normal-bold" },
+				"hovered": { "color": "76 108 143 255" },
+				"pressed": { "color": "52 78 104 255" },
+				"focused": { "color": "205 120 40 255", "textColor": "255 255 255 255" }
+			},
+			"flowGraphInputSlot":
+			{
+				"width": 10,
+				"height": 10,
+				"normal": { "color": "120 190 255 255", "textColor": "120 190 255 255" },
+				"hovered": { "color": "180 220 255 255", "textColor": "180 220 255 255" }
+			},
+			"flowGraphOutputSlot":
+			{
+				"width": 10,
+				"height": 10,
+				"normal": { "color": "245 170 80 255", "textColor": "245 170 80 255" },
+				"hovered": { "color": "255 205 130 255", "textColor": "255 205 130 255" }
+			}
 		}
 	}
 }

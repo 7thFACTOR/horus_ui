@@ -28,6 +28,11 @@ void DockNode::copyFrom(DockNode* other)
 	minSize = other->minSize;
 	rect = other->rect;
 	selectedTabIndex = other->selectedTabIndex;
+	tabsScrollOffset = other->tabsScrollOffset;
+	tabsScrollSelectedIndex = other->tabsScrollSelectedIndex;
+	tabsScrollArrowsVisible = other->tabsScrollArrowsVisible;
+	tabsScrollLeftRect = other->tabsScrollLeftRect;
+	tabsScrollRightRect = other->tabsScrollRightRect;
 }
 
 void DockNode::adoptChildren()
@@ -2505,14 +2510,59 @@ void dockNodeTabs(DockNode* node)
 		auto oldClipRect = ctx->renderer.getClipRect();
 		ctx->renderer.popClipRect();
 
-		if (ctx->layout.width <= (node->windows.size() * (ctx->tabGroup.tabWidth + ctx->tabGroup.sideSpacing)) * ctx->scale)
+		// measure the tabs so we can decide whether they fit and, if not, show
+		// scroll arrows at the end of the tab bar
+		f32 tabBarWidth = ctx->layout.width;
+		f32 tabBarHeight = ctx->theme->getElement(WidgetElementId::TabGroupBody).normalState().height * ctx->scale;
+		f32 arrowWidth = 22.0f * ctx->scale;
+		f32 arrowsWidth = arrowWidth * 2.0f;
+		f32 totalTabsWidth = 0.0f;
+		f32 selectedTabStart = 0.0f;
+		f32 selectedTabEnd = 0.0f;
+
+		for (auto i = 0; i < node->windows.size(); i++)
 		{
-			ctx->tabGroup.forceTabWidth = ctx->layout.width / (f32)node->windows.size();
-			ctx->tabGroup.forceSqueezeTabs = true;
+			f32 width = node->windows[i]->dockingNow
+				? node->windows[i]->tabRect.width
+				: tabMeasureWidth(node->windows[i]->title.c_str(), node->windows[i]->image);
+
+			if ((size_t)i == node->selectedTabIndex)
+			{
+				selectedTabStart = totalTabsWidth;
+				selectedTabEnd = totalTabsWidth + width;
+			}
+
+			totalTabsWidth += width;
+
+			if (node->dockingTabSpaceIndex == i)
+				totalTabsWidth += node->dockingTabSpaceWidth;
+		}
+
+		bool tabsOverflow = node->windows.size() > 1 && totalTabsWidth > tabBarWidth;
+		f32 tabAreaWidth = tabsOverflow ? (std::max)(tabBarWidth - arrowsWidth, 1.0f) : tabBarWidth;
+		f32 maxTabsScroll = (std::max)(0.0f, totalTabsWidth - tabAreaWidth);
+
+		if (!tabsOverflow)
+		{
+			node->tabsScrollOffset = 0.0f;
+			node->tabsScrollSelectedIndex = ~0;
 		}
 		else
 		{
-			ctx->tabGroup.forceSqueezeTabs = false;
+			node->tabsScrollOffset = std::clamp(node->tabsScrollOffset, 0.0f, maxTabsScroll);
+
+			// when the selected tab changes, bring it into view
+			if (node->tabsScrollSelectedIndex != node->selectedTabIndex)
+			{
+				node->tabsScrollSelectedIndex = node->selectedTabIndex;
+
+				if (selectedTabStart < node->tabsScrollOffset)
+					node->tabsScrollOffset = selectedTabStart;
+				else if (selectedTabEnd > node->tabsScrollOffset + tabAreaWidth)
+					node->tabsScrollOffset = selectedTabEnd - tabAreaWidth;
+
+				node->tabsScrollOffset = std::clamp(node->tabsScrollOffset, 0.0f, maxTabsScroll);
+			}
 		}
 
 		u32 closeTabIndex = ~0;
@@ -2526,6 +2576,12 @@ void dockNodeTabs(DockNode* node)
 		ctx->renderer.pushClipRect(rc, false);
 		ctx->docking.currentDockNode = node;
 		tabGroupBegin(node->selectedTabIndex);
+
+		// clip the tabs to the area left of the scroll arrows and apply the offset
+		f32 tabBarX = ctx->tabGroupWidgetRect.x;
+		f32 tabBarY = ctx->tabGroupWidgetRect.y;
+		ctx->renderer.pushClipRect({ tabBarX, tabBarY, tabAreaWidth, tabBarHeight }, false);
+		ctx->position.x -= node->tabsScrollOffset;
 
 		for (auto i = 0; i < node->windows.size(); i++)
 		{
@@ -2552,6 +2608,69 @@ void dockNodeTabs(DockNode* node)
 				closeTabIndex = i;
 				ctx->event.type = InputEvent::Type::None;
 				//TODO: issue some event on tab close ?
+			}
+		}
+
+		ctx->renderer.popClipRect();
+
+		node->tabsScrollArrowsVisible = tabsOverflow;
+		node->tabsScrollLeftRect = {};
+		node->tabsScrollRightRect = {};
+
+		if (tabsOverflow)
+		{
+			f32 barRight = tabBarX + tabBarWidth;
+			Rect leftRect = { barRight - arrowsWidth, tabBarY, arrowWidth, tabBarHeight };
+			Rect rightRect = { barRight - arrowWidth, tabBarY, arrowWidth, tabBarHeight };
+
+			node->tabsScrollLeftRect = leftRect;
+			node->tabsScrollRightRect = rightRect;
+
+			bool mouseOverLeft = ctx->hoveringThisWindow && leftRect.contains(ctx->mousePosition);
+			bool mouseOverRight = ctx->hoveringThisWindow && rightRect.contains(ctx->mousePosition);
+
+			bool canScrollLeft = node->tabsScrollOffset > 0.0f;
+			bool canScrollRight = node->tabsScrollOffset < maxTabsScroll;
+
+			auto& tabInactiveElem = ctx->theme->getElement(WidgetElementId::TabBodyInactive);
+			Color leftColor = mouseOverLeft ? tabInactiveElem.hoveredState().textColor : tabInactiveElem.normalState().textColor;
+			Color rightColor = mouseOverRight ? tabInactiveElem.hoveredState().textColor : tabInactiveElem.normalState().textColor;
+
+			if (!canScrollLeft)
+				leftColor.a *= 0.35f;
+
+			if (!canScrollRight)
+				rightColor.a *= 0.35f;
+
+			f32 glyph = 4.0f * ctx->scale;
+			Point leftCenter = leftRect.center();
+			Point rightCenter = rightRect.center();
+
+			renderSetColor(leftColor);
+			renderDrawSolidTriangle(
+				{ leftCenter.x + glyph, leftCenter.y - glyph },
+				{ leftCenter.x + glyph, leftCenter.y + glyph },
+				{ leftCenter.x - glyph, leftCenter.y });
+
+			renderSetColor(rightColor);
+			renderDrawSolidTriangle(
+				{ rightCenter.x - glyph, rightCenter.y - glyph },
+				{ rightCenter.x - glyph, rightCenter.y + glyph },
+				{ rightCenter.x + glyph, rightCenter.y });
+
+			if ((mouseOverLeft || mouseOverRight)
+				&& ctx->event.type == InputEvent::Type::MouseDown
+				&& ctx->event.mouse.button == MouseButton::Left)
+			{
+				f32 scrollStep = (std::max)(40.0f * ctx->scale, tabAreaWidth * 0.5f);
+
+				if (mouseOverLeft && canScrollLeft)
+					node->tabsScrollOffset = (std::max)(node->tabsScrollOffset - scrollStep, 0.0f);
+				else if (mouseOverRight && canScrollRight)
+					node->tabsScrollOffset = (std::min)(node->tabsScrollOffset + scrollStep, maxTabsScroll);
+
+				ctx->event.type = InputEvent::Type::None;
+				forceRepaint();
 			}
 		}
 
@@ -2672,6 +2791,10 @@ void handleDockingMouseDown(const InputEvent& event, DockNode* node)
 	if (event.mouse.button != MouseButton::Left)
 		return;
 
+	// a fresh press must not be blocked by a capture left on a widget that is no
+	// longer visible (virtualized list rows, closed popups, etc.)
+	ctx->widget.captureId = 0;
+
 	auto& ds = ctx->docking;
 	const Point& mousePos = ctx->mousePosition;
 
@@ -2692,6 +2815,12 @@ void handleDockingMouseDown(const InputEvent& event, DockNode* node)
 			continue;
 
 		if (wnd.second->dockNode->nativeWindow != event.window)
+			continue;
+
+		// do not start a window drag from the tab scroll arrows
+		if (wnd.second->dockNode->tabsScrollArrowsVisible
+			&& (wnd.second->dockNode->tabsScrollLeftRect.contains(mousePos)
+				|| wnd.second->dockNode->tabsScrollRightRect.contains(mousePos)))
 			continue;
 
 		if (wnd.second->clientRect.contains(mousePos) && wnd.second->dockNode->selectedTabIndex == wnd.second->dockNode->getWindowIndex(wnd.second))

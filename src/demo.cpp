@@ -162,6 +162,13 @@ struct DemoState
 	f32 sliderFloatVal = 0.5f;
 	f32 sliderFloatStepped = 0.0f;
 
+	// undo history demo
+	bool expandHistory = false;
+	bool disableHistory = false;
+	i32 historyValue = 25;
+	i32 historyEditStartValue = 25;
+	bool historyEditing = false;
+
 	// comboSlider
 	i32 comboSliderInt = 0;
 	i32 comboSliderIntRanged = 50;
@@ -384,6 +391,13 @@ struct DemoState
 	bool expandSequencer = false;
 	bool disableSequencer = false;
 
+	// Flowgraph
+	FlowGraphState flowGraphState;
+	bool flowGraphInitialized = false;
+	bool expandFlowGraph = false;
+	bool disableFlowGraph = false;
+	i32 flowGraphLinkStyle = 0;
+
 	// vec editors
 	f32 vec2x = 1.0f, vec2y = 2.0f;
 	f32 vec3x = 1.0f, vec3y = 2.0f, vec3z = 3.0f;
@@ -486,6 +500,42 @@ struct DemoState
 };
 
 static DemoState demo;
+
+struct DemoHistoryValue
+{
+	i32* target = nullptr;
+	i32 oldValue = 0;
+	i32 newValue = 0;
+};
+
+static void demoHistoryUndoValue(void* userData)
+{
+	DemoHistoryValue* data = (DemoHistoryValue*)userData;
+
+	*data->target = data->oldValue;
+}
+
+static void demoHistoryRedoValue(void* userData)
+{
+	DemoHistoryValue* data = (DemoHistoryValue*)userData;
+
+	*data->target = data->newValue;
+}
+
+static void demoHistoryDiscardValue(void* userData)
+{
+	delete (DemoHistoryValue*)userData;
+}
+
+static void demoHistoryPushValue(i32 oldValue, i32 newValue)
+{
+	DemoHistoryValue* data = new DemoHistoryValue();
+
+	data->target = &demo.historyValue;
+	data->oldValue = oldValue;
+	data->newValue = newValue;
+	historyPush("Change Value", demoHistoryUndoValue, demoHistoryRedoValue, data, demoHistoryDiscardValue);
+}
 
 static void demoOnToolbarNew()
 {
@@ -889,6 +939,279 @@ static void demoInitAnimationEditor(AnimationEditorState& state)
 	}
 }
 
+enum DemoFlowSlotType : u32
+{
+	DemoFlowSlotFloat = 1,
+	DemoFlowSlotVector,
+	DemoFlowSlotColor,
+	DemoFlowSlotTexture,
+};
+
+static FlowGraphSlot demoFlowSlot(const char* name, u32 type)
+{
+	FlowGraphSlot result;
+
+	result.name = name;
+	result.type = type;
+	return result;
+}
+
+static void demoFlowPreviewTextureA(const FlowGraphNode& node, const Rect& rect)
+{
+	(void)node;
+
+	renderSetFillStyle(Color::fromU8(24, 26, 30));
+	renderDrawSolidRectangle(rect);
+
+	const u32 columnCount = 4;
+	const u32 rowCount = 3;
+	f32 cellWidth = rect.width / (f32)columnCount;
+	f32 cellHeight = rect.height / (f32)rowCount;
+	const Color colors[] = {
+		Color::fromU8(40, 70, 110),
+		Color::fromU8(80, 120, 170),
+		Color::fromU8(150, 70, 70),
+		Color::fromU8(70, 150, 90),
+		Color::fromU8(190, 160, 80),
+		Color::fromU8(100, 70, 150),
+	};
+
+	for (u32 row = 0; row < rowCount; row++)
+	{
+		for (u32 column = 0; column < columnCount; column++)
+		{
+			Color color = colors[(row * columnCount + column) % (sizeof(colors) / sizeof(colors[0]))];
+			Rect cell = {
+				rect.x + (f32)column * cellWidth + 1.0f,
+				rect.y + (f32)row * cellHeight + 1.0f,
+				cellWidth - 2.0f,
+				cellHeight - 2.0f
+			};
+
+			renderSetFillStyle(color);
+			renderDrawSolidRectangle(cell);
+		}
+	}
+
+	renderSetLineStyle(LineStyle(Color::fromU8(90, 96, 108), 1.0f));
+	renderDrawRectangle(rect);
+}
+
+static void demoFlowPreviewTextureB(const FlowGraphNode& node, const Rect& rect)
+{
+	(void)node;
+
+	renderSetFillStyle(Color::fromU8(26, 30, 24));
+	renderDrawSolidRectangle(rect);
+
+	const u32 bandCount = 8;
+	f32 bandHeight = rect.height / (f32)bandCount;
+
+	for (u32 band = 0; band < bandCount; band++)
+	{
+		f32 t = (f32)band / (f32)(bandCount - 1);
+		Color color = {
+			0.35f + t * 0.5f,
+			0.55f + t * 0.35f,
+			0.20f + t * 0.15f,
+			1.0f
+		};
+		Rect bandRect = { rect.x + 1.0f, rect.y + (f32)band * bandHeight, rect.width - 2.0f, bandHeight };
+
+		renderSetFillStyle(color);
+		renderDrawSolidRectangle(bandRect);
+	}
+
+	renderSetLineStyle(LineStyle(Color::fromU8(90, 96, 80), 1.0f));
+	renderDrawRectangle(rect);
+}
+
+static void demoFlowPreviewColor(const FlowGraphNode& node, const Rect& rect)
+{
+	(void)node;
+
+	renderSetFillStyle(Color::fromU8(60, 110, 190));
+	renderDrawSolidRectangle(rect);
+
+	renderSetLineStyle(LineStyle(Color::fromU8(25, 35, 55), 1.0f));
+	renderDrawRectangle(rect);
+
+	renderSetLineStyle(LineStyle(Color::fromU8(150, 200, 255, 100), 1.0f));
+	renderDrawLine(rect.topLeft(), rect.bottomRight());
+	renderDrawLine(rect.topRight(), rect.bottomLeft());
+}
+
+static FlowGraphNode demoBuildFlowgraphNode(i32 nodeType)
+{
+	FlowGraphNode node;
+
+	switch (nodeType)
+	{
+	case 0:
+		node.title = "Add";
+		node.inputs = { demoFlowSlot("A", DemoFlowSlotFloat), demoFlowSlot("B", DemoFlowSlotFloat) };
+		node.outputs = { demoFlowSlot("Out", DemoFlowSlotFloat) };
+		break;
+	case 1:
+		node.title = "Multiply";
+		node.inputs = { demoFlowSlot("A", DemoFlowSlotFloat), demoFlowSlot("B", DemoFlowSlotFloat) };
+		node.outputs = { demoFlowSlot("Out", DemoFlowSlotFloat) };
+		break;
+	case 2:
+		node.title = "Texture Sample";
+		node.inputs = { demoFlowSlot("UVs", DemoFlowSlotVector), demoFlowSlot("Tex", DemoFlowSlotTexture), demoFlowSlot("View MipBias", DemoFlowSlotFloat) };
+		node.outputs = { demoFlowSlot("RGB", DemoFlowSlotColor), demoFlowSlot("R", DemoFlowSlotFloat), demoFlowSlot("G", DemoFlowSlotFloat), demoFlowSlot("B", DemoFlowSlotFloat), demoFlowSlot("A", DemoFlowSlotFloat) };
+		node.previewHeight = 70;
+		node.drawPreview = demoFlowPreviewTextureA;
+		break;
+	case 3:
+		node.title = "Constant";
+		node.outputs = { demoFlowSlot("Value", DemoFlowSlotFloat) };
+		break;
+	case 4:
+		node.title = "Material Output";
+		node.inputs = {
+			demoFlowSlot("Base Color", DemoFlowSlotColor),
+			demoFlowSlot("Metallic", DemoFlowSlotFloat),
+			demoFlowSlot("Roughness", DemoFlowSlotFloat),
+			demoFlowSlot("Emissive Color", DemoFlowSlotColor)
+		};
+		break;
+	case 5:
+		node.title = "Break Vector";
+		node.inputs = { demoFlowSlot("Vector", DemoFlowSlotVector) };
+		node.outputs = { demoFlowSlot("X", DemoFlowSlotFloat), demoFlowSlot("Y", DemoFlowSlotFloat), demoFlowSlot("Z", DemoFlowSlotFloat) };
+		break;
+	case 6:
+		node.title = "Preview";
+		node.previewHeight = 70;
+		node.drawPreview = demoFlowPreviewColor;
+		break;
+	}
+
+	return node;
+}
+
+static void demoAddFlowgraphNode(FlowGraphState& state)
+{
+	i32 nodeType = (i32)(state.nodes.size() % 7);
+	f32 column = (f32)(state.nodes.size() % 4);
+	f32 row = (f32)((state.nodes.size() / 4) % 3);
+	FlowGraphNode node = demoBuildFlowgraphNode(nodeType);
+
+	node.position = { 140.0f + column * 190.0f, 430.0f + row * 50.0f };
+	state.nodes.push_back(node);
+}
+
+static void demoBuildFlowgraphTemplates(FlowGraphState& state)
+{
+	static const char* categories[] = { "Math", "Math", "Texture", "Constants", "Output", "Vector", "Preview" };
+
+	for (i32 i = 0; i < 7; i++)
+	{
+		FlowGraphNodeTemplate nodeTemplate;
+		FlowGraphNode node = demoBuildFlowgraphNode(i);
+
+		nodeTemplate.name = node.title;
+		nodeTemplate.category = categories[i];
+		nodeTemplate.node = node;
+		state.nodeTemplates.push_back(nodeTemplate);
+	}
+}
+
+static void demoInitFlowgraph(FlowGraphState& state)
+{
+	state = FlowGraphState();
+	state.zoom = 1.0f;
+	state.pan = { 0, 0 };
+	state.selectedNode = -1;
+	demoBuildFlowgraphTemplates(state);
+
+	constexpr u32 slotFloat = DemoFlowSlotFloat;
+	constexpr u32 slotVector = DemoFlowSlotVector;
+	constexpr u32 slotColor = DemoFlowSlotColor;
+	constexpr u32 slotTexture = DemoFlowSlotTexture;
+
+	state.connectionRules.push_back({ slotFloat, slotFloat });
+	state.connectionRules.push_back({ slotFloat, slotVector });
+	state.connectionRules.push_back({ slotVector, slotVector });
+	state.connectionRules.push_back({ slotColor, slotColor });
+
+	state.slotTypeColors.push_back({ slotFloat, Color::fromU8(120, 190, 255) });
+	state.slotTypeColors.push_back({ slotVector, Color::fromU8(120, 220, 160) });
+	state.slotTypeColors.push_back({ slotColor, Color::fromU8(245, 170, 80) });
+	state.slotTypeColors.push_back({ slotTexture, Color::fromU8(210, 130, 250) });
+
+	auto addNode = [&state](const char* title, Point position)
+	{
+		FlowGraphNode node;
+
+		node.title = title;
+		node.position = position;
+		state.nodes.push_back(node);
+		return (i32)state.nodes.size() - 1;
+	};
+
+	i32 textureA = addNode("Texture Sample", { 20, 30 });
+	state.nodes[textureA].inputs = { demoFlowSlot("UVs", slotVector), demoFlowSlot("Tex", slotTexture), demoFlowSlot("View MipBias", slotFloat) };
+	state.nodes[textureA].outputs = { demoFlowSlot("RGB", slotColor), demoFlowSlot("R", slotFloat), demoFlowSlot("G", slotFloat), demoFlowSlot("B", slotFloat), demoFlowSlot("A", slotFloat) };
+	state.nodes[textureA].previewHeight = 92;
+	state.nodes[textureA].drawPreview = demoFlowPreviewTextureA;
+
+	i32 textureB = addNode("Texture Sample", { 20, 330 });
+	state.nodes[textureB].inputs = { demoFlowSlot("UVs", slotVector), demoFlowSlot("Tex", slotTexture), demoFlowSlot("View MipBias", slotFloat) };
+	state.nodes[textureB].outputs = { demoFlowSlot("RGB", slotColor), demoFlowSlot("R", slotFloat), demoFlowSlot("G", slotFloat), demoFlowSlot("B", slotFloat), demoFlowSlot("A", slotFloat) };
+	state.nodes[textureB].previewHeight = 92;
+	state.nodes[textureB].drawPreview = demoFlowPreviewTextureB;
+
+	i32 multiply = addNode("Multiply", { 360, 110 });
+	state.nodes[multiply].inputs = { demoFlowSlot("A", slotFloat), demoFlowSlot("B", slotFloat) };
+	state.nodes[multiply].outputs = { demoFlowSlot("Out", slotFloat) };
+
+	i32 power = addNode("Power", { 360, 300 });
+	state.nodes[power].inputs = { demoFlowSlot("Base", slotFloat), demoFlowSlot("Exp", slotFloat) };
+	state.nodes[power].outputs = { demoFlowSlot("Out", slotFloat) };
+
+	i32 material = addNode("Material Output", { 650, 30 });
+	state.nodes[material].inputs = {
+		demoFlowSlot("Base Color", slotColor),
+		demoFlowSlot("Metallic", slotFloat),
+		demoFlowSlot("Specular", slotFloat),
+		demoFlowSlot("Roughness", slotFloat),
+		demoFlowSlot("Emissive Color", slotColor),
+		demoFlowSlot("Opacity", slotFloat),
+		demoFlowSlot("Normal", slotVector)
+	};
+
+	auto addLink = [&state](i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot, FlowGraphLinkStyle style)
+	{
+		FlowGraphLink link;
+
+		link.fromNode = fromNode;
+		link.fromSlot = fromSlot;
+		link.toNode = toNode;
+		link.toSlot = toSlot;
+		link.style = style;
+		state.links.push_back(link);
+	};
+
+	addLink(textureA, 1, multiply, 0, FlowGraphLinkStyle::Curve);
+	addLink(textureB, 1, multiply, 1, FlowGraphLinkStyle::RightAngle);
+	addLink(multiply, 0, material, 3, FlowGraphLinkStyle::Diagonal);
+	addLink(textureA, 0, material, 0, FlowGraphLinkStyle::Curve);
+	addLink(textureB, 0, material, 4, FlowGraphLinkStyle::RightAngle);
+	addLink(textureB, 2, power, 0, FlowGraphLinkStyle::Diagonal);
+	addLink(power, 0, material, 1, FlowGraphLinkStyle::Curve);
+
+	FlowGraphNode groupNode;
+
+	groupNode.title = "Math";
+	groupNode.isGroup = true;
+	groupNode.position = { 330.0f, 80.0f };
+	groupNode.groupSize = { 420.0f, 340.0f };
+	state.nodes.push_back(groupNode);
+}
+
 static void demoInitSequencer(SequencerState& state)
 {
 	state.tracks.clear();
@@ -964,6 +1287,12 @@ void showDemo()
 	{
 		demo.sequencerInitialized = true;
 		demoInitSequencer(demo.sequencerState);
+	}
+
+	if (!demo.flowGraphInitialized)
+	{
+		demo.flowGraphInitialized = true;
+		demoInitFlowgraph(demo.flowGraphState);
 	}
 
 	// animate progress bars
@@ -1850,6 +2179,61 @@ void showDemo()
 			}
 			expandableEnd();
 		}
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// flowgraph
+	// ------------------------------------------------------------------
+	if (expandableBegin("Flowgraph", &demo.expandFlowGraph))
+	{
+		check("Disable##Flowgraph", &demo.disableFlowGraph);
+		widgetPushDisabled(demo.disableFlowGraph);
+
+		static const char* linkStyles[] = { "Curve", "Right Angle", "Diagonal" };
+
+		label("Drag nodes (clicking raises them), drag empty space to box select, drag slots to connect (connected inputs reconnect, empty inputs can drag to outputs), drop a link on empty space to create a node, group nodes resize from the bottom-right and carry the nodes inside them, RMB a slot disconnects it, RMB elsewhere pans, wheel zooms, double-click a title to rename.");
+		dropdown("##flowGraphLinkStyle", demo.flowGraphLinkStyle, linkStyles, 3);
+		contextGetSettings().flowgraph.defaultLinkStyle = (FlowGraphLinkStyle)demo.flowGraphLinkStyle;
+
+		if (button("Add Node##FlowGraph"))
+		{
+			demoAddFlowgraphNode(demo.flowGraphState);
+			forceRepaint();
+		}
+
+		sameLine();
+
+		if (button(demo.flowGraphState.flowAnimationPlaying ? "Stop Flow##FlowGraph" : "Play Flow##FlowGraph"))
+		{
+			bool start = !demo.flowGraphState.flowAnimationPlaying;
+
+			demo.flowGraphState.flowAnimationPlaying = start;
+
+			if (start)
+			{
+				if (demo.flowGraphState.selectedNode < 0)
+					demo.flowGraphState.selectedNode = 0;
+
+				demo.flowGraphState.flowAnimationTime = 0;
+			}
+
+			forceRepaint();
+		}
+
+		sameLine();
+
+		if (button("Fit All##FlowGraph"))
+			flowgraphFitAll(&demo.flowGraphState);
+
+		sameLine();
+
+		if (button("Reset##FlowGraph"))
+			demoInitFlowgraph(demo.flowGraphState);
+
+		flowgraph("##demoFlowGraph", &demo.flowGraphState, 560.0f);
+
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -3754,6 +4138,65 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		sliderFloat("##slFloatStep", 0.0f, 1.0f, demo.sliderFloatStepped, true, 0.1f);
 		snprintf(buf, sizeof(buf), "Value: %.3f", demo.sliderFloatStepped);
 		label(buf);
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// undo history
+	// ------------------------------------------------------------------
+	if (expandableBegin("Undo History", &demo.expandHistory))
+	{
+		check("Disable##History", &demo.disableHistory);
+		widgetPushDisabled(demo.disableHistory);
+
+		label("Drag the slider, then undo or redo the change:");
+		i32 oldHistoryValue = demo.historyValue;
+
+		sliderInt("##historyValue", 0, 100, demo.historyValue);
+
+		if (oldHistoryValue != demo.historyValue && !demo.historyEditing)
+		{
+			demo.historyEditing = true;
+			demo.historyEditStartValue = oldHistoryValue;
+		}
+
+		if (demo.historyEditing && widgetIsChangeEnded())
+		{
+			if (demo.historyEditStartValue != demo.historyValue)
+				demoHistoryPushValue(demo.historyEditStartValue, demo.historyValue);
+
+			demo.historyEditing = false;
+		}
+
+		char historyInfo[256];
+
+		snprintf(historyInfo, sizeof(historyInfo), "Value: %d, undo: %u, redo: %u", demo.historyValue, historyGetUndoCount(), historyGetRedoCount());
+		label(historyInfo);
+
+		if (historyCanUndo())
+		{
+			char undoLabel[128];
+
+			snprintf(undoLabel, sizeof(undoLabel), "Undo: %s##HistoryUndo", historyGetUndoName());
+
+			if (button(undoLabel))
+				historyUndo();
+		}
+
+		if (historyCanRedo())
+		{
+			char redoLabel[128];
+
+			snprintf(redoLabel, sizeof(redoLabel), "Redo: %s##HistoryRedo", historyGetRedoName());
+
+			if (button(redoLabel))
+				historyRedo();
+		}
+
+		if (historyGetCount() > 0 && button("Clear History"))
+			historyClear();
+
 		widgetPopDisabled();
 		expandableEnd();
 	}

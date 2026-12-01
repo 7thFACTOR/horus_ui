@@ -2387,7 +2387,7 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 	const auto uv12 = rcUv.topRight();
 	const auto uv22 = rcUv.bottomRight();
 	const auto uv21 = rcUv.bottomLeft();
-	const bool lineAA = ctx->settings.lineAntiAliasing;
+	const bool lineAA = ctx->settings.lineAntiAliasing || currentLineStyle.useAntiAliasing;
 	const f32 fringeWidth = lineAA ? ctx->settings.lineAntiAliasingSkirtWidthPixels : 0.0f;
 	const f32 half = currentLineStyle.width * 0.5f;
 

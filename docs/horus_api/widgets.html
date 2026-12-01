@@ -400,6 +400,24 @@
 		<p class="returns">Returns true if the state changed.</p>
 	</div>
 
+	<h2>Flowgraph</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowgraph</span>(<span class="prm">const char*</span> id, <span class="prm">FlowGraphState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
+		<p class="brief">Draw a node graph editor. Nodes have input slots on the left and output slots on the right, with labels next to each slot. Drag a node body with the left mouse button to move it; clicking a node brings it to the front. Drag an output slot onto a compatible input slot to create a connection; drag a connected input slot to detach that link and drop it on another input; drag an empty input slot to an output slot to create the connection in reverse. Dropping a connection on empty space opens a filterable, category grouped node create popup built from <code>nodeTemplates</code>. Dragging empty space draws a marquee that selects nodes, and a selected group moves together. Nodes with <code>isGroup</code> set are background group boxes: they stay behind links and normal nodes, only order among themselves, and resize from their bottom-right handle. Moving a group carries every node whose center is inside the group. Slots use the per-type <code>FlowGraphSlotTypeColor</code> palette and unconnected slots are faded; hovering a slot or its label highlights all connections touching it. Right clicking a slot deletes its connections, while right dragging empty space pans; the wheel zooms around the cursor. Double click a node title to rename it in place. Set <code>FlowGraphState::flowAnimationPlaying</code> to animate a width/color flow pulse and travelling glow dots from the selected node down its connections. Connections can be curves, right angle segments or straight stubs joined by a diagonal line. The theme provides the canvas, node body, title bar and slot elements; the node <code>drawPreview</code> callback draws arbitrary content in the node preview area. Slot labels are hidden when the zoomed text becomes too small, and new connections are validated against <code>FlowGraphState::connectionRules</code> (an empty rule list allows any type pair). The caller owns the <code>FlowGraphState</code> and passes it in every frame.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">state</span> the flowgraph state, owned by the caller and passed to the widget every frame</li>
+			<li><span class="pname">height</span> the widget height, if zero it takes the remaining layout height or the settings default</li>
+		</ul>
+		<p class="returns">Returns true if the flowgraph state changed (nodes moved, selection changed, links added/removed, titles renamed, view changed, etc.).</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowgraphFitAll</span>(<span class="prm">FlowGraphState*</span> state)</code></div>
+		<p class="brief">Zoom and pan the flowgraph so all nodes fit inside the last visible widget rect recorded in <code>FlowGraphState::viewRect</code>.</p>
+		<ul class="params"><li><span class="pname">state</span> the flowgraph state</li></ul>
+		<p class="returns">Returns true if the view was changed.</p>
+	</div>
+
 	<h2>Separators & spacing</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">line</span>()</code></div>

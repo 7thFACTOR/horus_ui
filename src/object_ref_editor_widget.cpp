@@ -188,7 +188,17 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 
 	if (targetImg)
 	{
-		returnValue = imageButton(targetImg, btnSize, btnSize);
+		bool clicked = imageButton(targetImg, btnSize, btnSize);
+		Rect targetRect = ctx->widget.rect;
+
+		// activate on press as well, so the first click works when another tab or
+		// window currently has focus and the release is consumed by the focus change
+		bool pressed = !ctx->widget.disabled
+			&& targetRect.contains(ctx->mousePosition)
+			&& ctx->event.type == InputEvent::Type::MouseDown
+			&& ctx->event.mouse.button == MouseButton::Left;
+
+		returnValue = clicked || pressed;
 		tooltip("Select reference");
 	}
 	else
@@ -252,7 +262,17 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		{
 			tintPush(Color::darkRed);
 
-			if (imageButton(clearImg, btnSize, btnSize))
+			bool clicked = imageButton(clearImg, btnSize, btnSize);
+			Rect clearRect = ctx->widget.rect;
+
+			// same as the target button: the first click should clear the
+			// reference even if it also moved focus to this dock window
+			bool pressed = !ctx->widget.disabled
+				&& clearRect.contains(ctx->mousePosition)
+				&& ctx->event.type == InputEvent::Type::MouseDown
+				&& ctx->event.mouse.button == MouseButton::Left;
+
+			if (clicked || pressed)
 			{
 				*outObject = nullptr;
 

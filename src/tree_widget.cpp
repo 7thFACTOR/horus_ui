@@ -39,6 +39,7 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 
 	f32 arrowWidth = arrowElemState->image ? arrowElemState->image->width : 22.0f;
 	f32 arrowHeight = arrowElemState->image ? arrowElemState->image->height : 22.0f;
+	bool showArrow = !(treeFlags & TreeNodeFlags::NoArrow);
 
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
 	Font* fnt = bodyElem.normalState().font;
@@ -54,11 +55,16 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 	ctx->widget.nextWidth = arrowWidth;
 	ctx->widget.hasNextWidth = true;
 	addWidget(labelHeight);
-	buttonBehavior();
 
-	bool arrowClicked = ctx->widget.clicked;
+	bool arrowClicked = false;
 
-	if (arrowElemState->image)
+	if (showArrow)
+	{
+		buttonBehavior();
+		arrowClicked = ctx->widget.clicked;
+	}
+
+	if (showArrow && arrowElemState->image)
 	{
 		ctx->renderer.cmdSetColor(tintApply(arrowElemState->color, TintColorType::Body));
 		ctx->renderer.cmdDrawImage(

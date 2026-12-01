@@ -1,6 +1,6 @@
 #pragma once
 #include "types.h"
-#include "undo.h"
+#include "text_undo.h"
 #include <vector>
 
 namespace hui
@@ -74,7 +74,7 @@ struct MultilineTextInputState
 	bool composing = false;
 
 	// undo/redo support (per-widget)
-	UndoStack undoStack;
+	TextUndoStack undoStack;
 
 	// Coalescing continuous typing on same logical line into a single undo step.
 	// When true, single-character inserts on the same line at the expected insertion
@@ -88,7 +88,7 @@ struct MultilineTextInputState
 
 	// Helpers for undo
 	void pushUndoSnapshot(); // push current state into undo stack
-	void applyUndoSnapshot(const UndoStack::State& s); // restore a snapshot and mark dirty
+	void applyUndoSnapshot(const TextUndoStack::State& s); // restore a snapshot and mark dirty
 
 	struct VisualSegment
 	{
