@@ -626,7 +626,7 @@ void Renderer::executeDrawCommands(HNativeWindow wnd)
 				break;
 			}
 			case DrawCommand::Type::DrawText:
-				computeSizeOrDrawText(cmd.data.drawText.text, cmd.data.drawText.rect, cmd.data.drawText.horizAlign, cmd.data.drawText.vertAlign, true, currentFont, cmd.data.drawText.singleLineEllipsis, cmd.data.drawText.noWordWrap);
+				computeSizeOrDrawText(cmd.data.drawText.text, cmd.data.drawText.rect, cmd.data.drawText.horizAlign, cmd.data.drawText.vertAlign, true, cmd.data.drawText.font ? cmd.data.drawText.font : currentFont, cmd.data.drawText.singleLineEllipsis, cmd.data.drawText.noWordWrap);
 				break;
 			case DrawCommand::Type::SetColor:
 				currentColor = cmd.data.color;
@@ -2885,6 +2885,9 @@ void Renderer::cmdDrawTextAt(
 	cmd.data.drawText.rect = Rect(position.x, position.y, 0, 0);
 	cmd.data.drawText.horizAlign = HAlignType::Left;
 	cmd.data.drawText.vertAlign = VAlignType::Top;
+	cmd.data.drawText.singleLineEllipsis = false;
+	cmd.data.drawText.noWordWrap = true;
+	cmd.data.drawText.font = currentFont;
 	cmd.data.drawText.text = addUtf8TextToBuffer(text, (u32)strlen(text));
 
 	if (cmd.data.drawText.text)
@@ -2909,6 +2912,7 @@ void Renderer::cmdDrawTextInBox(
 	cmd.data.drawText.text = addUtf8TextToBuffer(text, (u32)strlen(text));
 	cmd.data.drawText.singleLineEllipsis = singleLineEllipsis;
 	cmd.data.drawText.noWordWrap = noWordWrap;
+	cmd.data.drawText.font = currentFont;
 
 	if (cmd.data.drawText.text)
 	{

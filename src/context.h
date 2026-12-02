@@ -3,6 +3,7 @@
 #include "types.h"
 #include "text_input_state.h"
 #include "multiline_text_input_state.h"
+#include "md_render_widget.h"
 #include "history.h"
 #include "renderer.h"
 #include "atlas.h"
@@ -159,6 +160,7 @@ struct Context
 	CircularSliderState circularSlider;
 	SliderState slider;
 	ColorPickerState colorPickerState;
+	std::unordered_map<WidgetId, DateTimePickerState> dateTimePickerStates;
 	Rect tabGroupWidgetRect;
 
 	// Custom file dialog
@@ -172,6 +174,19 @@ struct Context
 
 	// Flowgraph
 	std::unordered_map<WidgetId, FlowGraphWidgetState> flowGraphStates;
+
+	// Plot
+	PlotBuildState plotBuild;
+	std::unordered_map<WidgetId, PlotWidgetState> plotStates;
+	WidgetId lastPlotId = 0;
+
+	// 3D plot
+	Plot3DBuildState plot3dBuild;
+	std::unordered_map<WidgetId, Plot3DWidgetState> plot3dStates;
+	WidgetId lastPlot3DId = 0;
+
+	// Markdown
+	std::unordered_map<WidgetId, MarkdownWidgetState> markdownStates;
 
 	// Input
 	InputEvent event;

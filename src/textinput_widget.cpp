@@ -34,7 +34,8 @@ bool textInput(
 	const char* defaultText,
 	HImage img,
 	bool password,
-	const char* passwordChar)
+	const char* passwordChar,
+	const Color* textColor)
 {
 	auto bodyElem = &ctx->theme->getElement(WidgetElementId::TextInputBody);
 	auto& bodyTextCaretElemState = ctx->theme->getElement(WidgetElementId::TextInputCaret).normalState();
@@ -282,6 +283,11 @@ bool textInput(
 		mouseCursorSetType(MouseCursorType::IBeam);
 	}
 
+	// a caller can override the text color, used to flag invalid values while
+	// they are being typed
+	Color drawTextColor = textColor ? *textColor : bodyElemState->textColor;
+	Color drawSelectedTextColor = textColor ? *textColor : bodyTextSelectedTextElemState.textColor;
+
 	ctx->renderer.cmdSetColor(bodyElemState->color);
 
 	Image* bodyImage = bodyElemState->image;
@@ -292,7 +298,7 @@ bool textInput(
 	}
 
 	ctx->renderer.cmdDrawImageBordered(bodyImage, bodyElemState->border, ctx->widget.rect, ctx->scale);
-	ctx->renderer.cmdSetColor(bodyElemState->textColor);
+	ctx->renderer.cmdSetColor(drawTextColor);
 	ctx->renderer.cmdSetFont(bodyElemState->font);
 	ctx->renderer.pushClipRect(clipRect);
 
@@ -408,7 +414,7 @@ bool textInput(
 	}
 	else
 	{
-		ctx->renderer.cmdSetColor(bodyElemState->textColor);
+		ctx->renderer.cmdSetColor(drawTextColor);
 	}
 
 	auto textRect = Rect(
@@ -459,12 +465,12 @@ bool textInput(
 
 		if (beforeUtf8[0] != 0)
 		{
-			ctx->renderer.cmdSetColor(bodyElemState->textColor);
+			ctx->renderer.cmdSetColor(drawTextColor);
 			ctx->renderer.cmdDrawTextInBox(beforeUtf8, Rect(startX, textRect.y, beforeSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
 		}
 
 		// composition preview, underlined
-		ctx->renderer.cmdSetColor(bodyElemState->textColor);
+		ctx->renderer.cmdSetColor(drawTextColor);
 		ctx->renderer.cmdSetTextUnderline(true);
 		ctx->renderer.cmdDrawTextInBox(compUtf8, Rect(startX + beforeSize.width, textRect.y, compSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
 		ctx->renderer.cmdSetTextUnderline(false);
@@ -484,7 +490,7 @@ bool textInput(
 
 		if (afterUtf8[0] != 0)
 		{
-			ctx->renderer.cmdSetColor(bodyElemState->textColor);
+			ctx->renderer.cmdSetColor(drawTextColor);
 			ctx->renderer.cmdDrawTextInBox(afterUtf8, Rect(startX + beforeSize.width + compSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
 		}
 	}
@@ -532,18 +538,18 @@ bool textInput(
 			// draw text before selection
 			if (beforeSelUtf8[0] != 0)
 			{
-				ctx->renderer.cmdSetColor(bodyElemState->textColor);
+				ctx->renderer.cmdSetColor(drawTextColor);
 				ctx->renderer.cmdDrawTextInBox(beforeSelUtf8, Rect(startX, textRect.y, beforeSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
 			}
 
 			// draw selected text
-			ctx->renderer.cmdSetColor(bodyTextSelectedTextElemState.textColor);
+			ctx->renderer.cmdSetColor(drawSelectedTextColor);
 			ctx->renderer.cmdDrawTextInBox(selectedUtf8, Rect(startX + beforeSize.width, textRect.y, selSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
 
 			// draw text after selection
 			if (afterSelUtf8[0] != 0)
 			{
-				ctx->renderer.cmdSetColor(bodyElemState->textColor);
+				ctx->renderer.cmdSetColor(drawTextColor);
 				ctx->renderer.cmdDrawTextInBox(afterSelUtf8, Rect(startX + beforeSize.width + selSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
 			}
 		}

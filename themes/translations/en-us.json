@@ -16,6 +16,7 @@
 		"menu.edit.delete": "Delete",
 		"menu.view": "View",
 		"menu.view.viewport": "Viewport",
+		"menu.view.flowgraph": "Flowgraph",
 		"menu.view.scene_tree": "Scene Tree",
 		"menu.view.object_inspector": "Object Inspector",
 		"menu.view.asset_browser": "Asset Browser",

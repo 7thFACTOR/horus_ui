@@ -16,6 +16,7 @@
 		"menu.edit.delete": "削除",
 		"menu.view": "表示",
 		"menu.view.viewport": "ビューポート",
+		"menu.view.flowgraph": "フローグラフ",
 		"menu.view.scene_tree": "シーンツリー",
 		"menu.view.object_inspector": "オブジェクトインスペクター",
 		"menu.view.asset_browser": "アセットブラウザー",

@@ -606,6 +606,12 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	setSize(WidgetElementId::ProgressFill, 0, 19, 0);
 	setElementColors(WidgetElementId::ProgressFill, cAccent, cAccent, cAccent, cAccent, Color::fromU8(235, 145, 55, 128));
 
+	setSize(WidgetElementId::SpinnerBody, 22, 22, 0);
+	setElementColors(WidgetElementId::SpinnerBody, cAccent, cAccent, cAccent, cAccent, Color::fromU8(235, 145, 55, 80));
+
+	setSize(WidgetElementId::SpinnerTrack, 22, 22, 0);
+	setElementColors(WidgetElementId::SpinnerTrack, Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 25));
+
 	setSize(WidgetElementId::TableHeaderBodyLeft, 0, 25, 0);
 	setElementColors(WidgetElementId::TableHeaderBodyLeft, cButtonNormal, cButtonNormal, cButtonNormal, cButtonNormal, cButtonNormal);
 	
@@ -687,6 +693,33 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	HUI_DEFAULT_STYLE(LinkBody).states[(u32)WidgetStateType::Hovered].textColor = Color::fromU8(250, 165, 80);
 	HUI_DEFAULT_STYLE(LinkBody).states[(u32)WidgetStateType::Disabled].textColor = Color::fromU8(130, 130, 135);
 
+	// --- Plot ---
+	setSize(WidgetElementId::PlotBody, 0, 0, 0);
+	setElementColors(WidgetElementId::PlotBody, Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29));
+	HUI_DEFAULT_STYLE(PlotBody).states[(u32)WidgetStateType::Normal].textColor = cText;
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["backgroundColor"] = Color::fromU8(24, 25, 29);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["plotBackgroundColor"] = Color::fromU8(18, 19, 22);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["gridColor"] = Color::fromU8(255, 255, 255, 12);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["gridStrongColor"] = Color::fromU8(255, 255, 255, 28);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["axisColor"] = Color::fromU8(90, 95, 105);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["dimTextColor"] = Color::fromU8(150, 155, 165);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["legendBackgroundColor"] = Color::fromU8(30, 32, 38, 210);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["legendBorderColor"] = Color::fromU8(255, 255, 255, 28);
+	HUI_DEFAULT_STYLE(PlotBody).cachedColorParameters["crosshairColor"] = Color::fromU8(255, 255, 255, 70);
+
+	// --- 3D plot ---
+	setSize(WidgetElementId::Plot3DBody, 0, 0, 0);
+	setElementColors(WidgetElementId::Plot3DBody, Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29));
+	HUI_DEFAULT_STYLE(Plot3DBody).states[(u32)WidgetStateType::Normal].textColor = cText;
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["backgroundColor"] = Color::fromU8(24, 25, 29);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["gridColor"] = Color::fromU8(255, 255, 255, 12);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["gridStrongColor"] = Color::fromU8(255, 255, 255, 28);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["axisColor"] = Color::fromU8(90, 95, 105);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["boxColor"] = Color::fromU8(70, 75, 85);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["dimTextColor"] = Color::fromU8(150, 155, 165);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["legendBackgroundColor"] = Color::fromU8(30, 32, 38, 210);
+	HUI_DEFAULT_STYLE(Plot3DBody).cachedColorParameters["legendBorderColor"] = Color::fromU8(255, 255, 255, 28);
+
 	// --- Flowgraph ---
 	setSize(WidgetElementId::FlowGraphBody, 0, 0, 0);
 	setElementColors(WidgetElementId::FlowGraphBody, Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29), Color::fromU8(24, 25, 29));
@@ -694,9 +727,12 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["gridColor"] = Color::fromU8(255, 255, 255, 12);
 	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["gridStrongColor"] = Color::fromU8(255, 255, 255, 24);
 	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["connectionColor"] = Color::fromU8(200, 205, 215);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["validConnectionColor"] = Color::fromU8(90, 200, 110);
 	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["connectionHighlightColor"] = Color::fromU8(255, 220, 120);
 	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["selectionColor"] = cAccent;
 	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["invalidConnectionColor"] = Color::fromU8(220, 80, 70);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["groupBodyColor"] = Color::fromU8(42, 52, 44);
+	HUI_DEFAULT_STYLE(FlowGraphBody).cachedColorParameters["groupHeaderColor"] = Color::fromU8(64, 88, 66);
 
 	setSize(WidgetElementId::FlowGraphNodeBody, 0, 0, 4);
 	setElementImage(WidgetElementId::FlowGraphNodeBody, imgRoundRect);

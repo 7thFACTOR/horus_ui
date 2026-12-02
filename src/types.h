@@ -132,6 +132,7 @@ struct DrawCommand
 		char* text = nullptr;
 		bool singleLineEllipsis = false;
 		bool noWordWrap = true;
+		struct Font* font = nullptr;
 	};
 
 	struct CmdDrawImageBordered
@@ -891,6 +892,18 @@ struct ColorPickerState
 	WidgetId currentEditingId = 0;
 };
 
+struct DateTimePickerState
+{
+	static const u32 yearItemCount = 201;
+
+	i32 viewYear = 0;
+	i32 viewMonth = 0;
+	i32 yearItemsFirst = 0;
+	bool yearItemsInitialized = false;
+	char yearItems[yearItemCount][5] = {};
+	DateTime popupValue;
+};
+
 struct AnimationEditorKeyDragItem
 {
 	i32 channel = -1;
@@ -1008,7 +1021,6 @@ struct FlowGraphWidgetState
 	i32 linkNode = -1;
 	i32 linkSlot = -1;
 	bool linkFromInput = false;
-	FlowGraphLinkStyle linkStyle = FlowGraphLinkStyle::Curve;
 	bool createMenuOpen = false;
 	bool createMenuJustOpened = false;
 	Point createMenuPosition;
@@ -1025,6 +1037,194 @@ struct FlowGraphWidgetState
 	char renameText[128] = { 0 };
 	std::vector<i32> drawOrder;
 	std::vector<FlowGraphNodeDragItem> dragNodes;
+};
+
+struct PlotSeries
+{
+	enum class Type
+	{
+		Line,
+		Scatter,
+		Stairs,
+		Shaded,
+		Bars,
+		BarGroups,
+		ErrorBars,
+		Stems,
+		InfiniteLines,
+		Heatmap,
+		Histogram,
+		Digital,
+		Text,
+		Dummy
+	};
+
+	Type type = Type::Line;
+	std::string label;
+	const f32* xs = nullptr;
+	const f32* ys = nullptr;
+	const f32* errNeg = nullptr;
+	const f32* errPos = nullptr;
+	const f32* values = nullptr;
+	const char* const* labels = nullptr;
+	u32 count = 0;
+	u32 itemCount = 0;
+	u32 groupCount = 0;
+	u32 rows = 0;
+	u32 cols = 0;
+	u32 bins = 0;
+	f32 yReference = 0.0f;
+	f32 barWidth = 0.67f;
+	f32 groupWidth = 0.67f;
+	f32 shift = 0.0f;
+	f32 scaleMin = 0.0f;
+	f32 scaleMax = 0.0f;
+	f32 lineWidth = 1.0f;
+	f32 markerSize = 0.0f;
+	Point textPosition;
+	std::string text;
+	Color color = Color::white;
+	bool horizontal = false;
+	bool cumulative = false;
+	bool hidden = false;
+};
+
+struct PlotWidgetState
+{
+	bool limitsInitialized = false;
+	f32 xMin = 0.0f, xMax = 1.0f, yMin = 0.0f, yMax = 1.0f;
+	bool autoFitX = true, autoFitY = true;
+	PlotFlags flags = PlotFlags::None;
+	PlotAxisFlags xFlags = PlotAxisFlags::None;
+	PlotAxisFlags yFlags = PlotAxisFlags::None;
+	std::string title, xLabel, yLabel;
+	bool legendSetup = false;
+	PlotLocation legendLocation = PlotLocation::NorthWest;
+	PlotLegendFlags legendFlags = PlotLegendFlags::None;
+	bool mouseTextSetup = false;
+	PlotLocation mouseTextLocation = PlotLocation::SouthEast;
+	std::unordered_map<std::string, bool> legendHidden;
+	bool dragging = false;
+	Point dragStartMouse;
+	f32 dragStartXMin = 0, dragStartXMax = 0, dragStartYMin = 0, dragStartYMax = 0;
+	bool hovered = false;
+	bool mouseInPlot = false;
+	Point mousePlotPosition;
+	Rect lastRect;
+};
+
+struct PlotBuildState
+{
+	bool active = false;
+	WidgetId id = 0;
+	Rect rect;
+	PlotFlags flags = PlotFlags::None;
+	PlotAxisFlags xFlags = PlotAxisFlags::None;
+	PlotAxisFlags yFlags = PlotAxisFlags::None;
+	std::string title, xLabel, yLabel;
+	bool hasLimits = false;
+	f32 xMin = 0.0f, xMax = 1.0f, yMin = 0.0f, yMax = 1.0f;
+	PlotLimitsCond limitsCond = PlotLimitsCond::Once;
+	bool legendSetup = false;
+	PlotLocation legendLocation = PlotLocation::NorthWest;
+	PlotLegendFlags legendFlags = PlotLegendFlags::None;
+	bool mouseTextSetup = false;
+	PlotLocation mouseTextLocation = PlotLocation::SouthEast;
+	std::vector<PlotSeries> series;
+};
+
+struct Plot3DSeries
+{
+	enum class Type
+	{
+		Line,
+		Scatter,
+		Bars,
+		Surface,
+		Mesh,
+		Text,
+		Dummy
+	};
+
+	Type type = Type::Line;
+	std::string label;
+	const Point3* points = nullptr;
+	const f32* heights = nullptr;
+	const u32* indices = nullptr;
+	u32 count = 0;
+	u32 vertexCount = 0;
+	u32 indexCount = 0;
+	u32 rows = 0;
+	u32 cols = 0;
+	f32 lineWidth = 1.0f;
+	f32 markerSize = 0.0f;
+	f32 barSize = 0.3f;
+	Point3 textPosition;
+	std::string text;
+	Color color = Color::white;
+	bool wireframe = false;
+	bool cullBackFaces = false;
+	bool hidden = false;
+};
+
+struct Plot3DWidgetState
+{
+	enum class DragMode
+	{
+		None,
+		Orbit,
+		Pan
+	};
+
+	bool limitsInitialized = false;
+	f32 xMin = -1, xMax = 1, yMin = -1, yMax = 1, zMin = -1, zMax = 1;
+	bool autoFitX = true, autoFitY = true, autoFitZ = true;
+	Plot3DFlags flags = Plot3DFlags::None;
+	Plot3DAxisFlags xFlags = Plot3DAxisFlags::None;
+	Plot3DAxisFlags yFlags = Plot3DAxisFlags::None;
+	Plot3DAxisFlags zFlags = Plot3DAxisFlags::None;
+	std::string title, xLabel, yLabel, zLabel;
+	bool legendSetup = false;
+	PlotLocation legendLocation = PlotLocation::NorthWest;
+	PlotLegendFlags legendFlags = PlotLegendFlags::None;
+	bool mouseTextSetup = false;
+	PlotLocation mouseTextLocation = PlotLocation::SouthEast;
+	std::unordered_map<std::string, bool> legendHidden;
+	f32 yaw = 0.7f;
+	f32 pitch = 0.45f;
+	f32 zoom = 1.0f;
+	Point pan = { 0, 0 };
+	DragMode dragMode = DragMode::None;
+	Point dragStartMouse;
+	f32 dragStartYaw = 0.0f;
+	f32 dragStartPitch = 0.0f;
+	Point dragStartPan;
+	bool hovered = false;
+	bool mouseInPlot = false;
+	bool mousePositionValid = false;
+	Point3 mousePlotPosition;
+	Rect lastRect;
+};
+
+struct Plot3DBuildState
+{
+	bool active = false;
+	WidgetId id = 0;
+	Rect rect;
+	Plot3DFlags flags = Plot3DFlags::None;
+	Plot3DAxisFlags xFlags = Plot3DAxisFlags::None;
+	Plot3DAxisFlags yFlags = Plot3DAxisFlags::None;
+	Plot3DAxisFlags zFlags = Plot3DAxisFlags::None;
+	std::string title, xLabel, yLabel, zLabel;
+	bool hasLimits = false;
+	f32 xMin = 0, xMax = 1, yMin = 0, yMax = 1, zMin = 0, zMax = 1;
+	PlotLimitsCond limitsCond = PlotLimitsCond::Once;
+	bool legendSetup = false;
+	PlotLocation legendLocation = PlotLocation::NorthWest;
+	PlotLegendFlags legendFlags = PlotLegendFlags::None;
+	bool mouseTextSetup = false;
+	PlotLocation mouseTextLocation = PlotLocation::SouthEast;
+	std::vector<Plot3DSeries> series;
 };
 
 struct CustomFileDialogState

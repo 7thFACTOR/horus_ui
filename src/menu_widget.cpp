@@ -58,6 +58,10 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 {
 	auto& menuBarItemElem = ctx->theme->getElement(WidgetElementId::MenuBarItem);
 	auto menuBarItemElemState = menuBarItemElem.normalState();
+	Font* menuBarItemFont = ctx->theme->getFont("menu");
+
+	if (!menuBarItemFont)
+		menuBarItemFont = menuBarItemElemState.font;
 	
 	widgetPushDisabled(widgetGetDisabled());
 
@@ -66,7 +70,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 	Utf32String uniStr;
 	
 	ctx->settings.services.utf8To32(ctx->widgetLabel.c_str(), uniStr);
-	FontTextSize fsize = menuBarItemElemState.font->computeTextSize(uniStr);
+	FontTextSize fsize = menuBarItemFont->computeTextSize(uniStr);
 	auto isMenuBarItem = ctx->menuDepth == 0;
 
 	if (isMenuBarItem || contextMenu)
@@ -76,7 +80,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 		//TODO: externalize this
 		const f32 leftIndent = 20;
 
-		f32 width = (leftIndent + std::fmaxf(fsize.width, menuBarItemElemState.width)) * ctx->scale;
+		f32 width = leftIndent * ctx->scale + std::fmaxf(fsize.width, menuBarItemElemState.width * ctx->scale);
 		f32 height = menuBarItemElemState.height * ctx->scale;
 
 		if (isMenuBarItem && !contextMenu)
@@ -157,7 +161,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 		{
 			ctx->renderer.cmdSetColor(menuBarItemElemState.color);
 			ctx->renderer.cmdDrawImageBordered(menuBarItemElemState.image, menuBarItemElemState.border, ctx->widget.rect, ctx->scale);
-			ctx->renderer.cmdSetFont(menuBarItemElemState.font);
+			ctx->renderer.cmdSetFont(menuBarItemFont);
 			ctx->renderer.cmdSetColor(menuBarItemElemState.textColor);
 			ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center);
 			ctx->position.x += width;

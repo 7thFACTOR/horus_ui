@@ -217,11 +217,18 @@
 				<td>Color of the flowgraph connections.</td>
 			</tr>
 			<tr>
+				<td><code>validConnectionColor</code></td>
+				<td><code>flowGraphBody</code></td>
+				<td>color</td>
+				<td><code>90 200 110 255</code></td>
+				<td>Color of a valid connection preview while dragging a link.</td>
+			</tr>
+			<tr>
 				<td><code>connectionHighlightColor</code></td>
 				<td><code>flowGraphBody</code></td>
 				<td>color</td>
 				<td><code>255 220 120 255</code></td>
-				<td>Color of the connections touching the hovered slot.</td>
+				<td>Color of hovered connections and connections touching the hovered slot.</td>
 			</tr>
 			<tr>
 				<td><code>selectionColor</code>, <code>invalidConnectionColor</code></td>
@@ -229,6 +236,83 @@
 				<td>color</td>
 				<td><code>240 150 60 255</code> / <code>220 80 70 255</code></td>
 				<td>Selected node outline and invalid connection preview colors.</td>
+			</tr>
+			<tr>
+				<td><code>groupBodyColor</code>, <code>groupHeaderColor</code></td>
+				<td><code>flowGraphBody</code></td>
+				<td>color</td>
+				<td><code>42 52 44 255</code> / <code>64 88 66 255</code></td>
+				<td>Body and title bar colors of background group nodes, kept distinct from normal nodes.</td>
+			</tr>
+			<tr>
+				<td><code>backgroundColor</code>, <code>plotBackgroundColor</code></td>
+				<td><code>plotBody</code></td>
+				<td>color</td>
+				<td><code>24 25 29 255</code> / <code>18 19 22 255</code></td>
+				<td>Outer plot background and inner plot area colors.</td>
+			</tr>
+			<tr>
+				<td><code>gridColor</code>, <code>gridStrongColor</code></td>
+				<td><code>plotBody</code></td>
+				<td>color</td>
+				<td><code>255 255 255 12</code> / <code>255 255 255 28</code></td>
+				<td>Minor and major plot grid line colors.</td>
+			</tr>
+			<tr>
+				<td><code>axisColor</code>, <code>dimTextColor</code></td>
+				<td><code>plotBody</code></td>
+				<td>color</td>
+				<td><code>90 95 105 255</code> / <code>150 155 165 255</code></td>
+				<td>Axis frame, tick mark and tick label colors.</td>
+			</tr>
+			<tr>
+				<td><code>legendBackgroundColor</code>, <code>legendBorderColor</code></td>
+				<td><code>plotBody</code></td>
+				<td>color</td>
+				<td><code>30 32 38 210</code> / <code>255 255 255 28</code></td>
+				<td>Plot legend and mouse text background and border colors.</td>
+			</tr>
+			<tr>
+				<td><code>crosshairColor</code></td>
+				<td><code>plotBody</code></td>
+				<td>color</td>
+				<td><code>255 255 255 70</code></td>
+				<td>Crosshair line color used with <code>PlotFlags::Crosshairs</code>.</td>
+			</tr>
+			<tr>
+				<td><code>backgroundColor</code></td>
+				<td><code>plot3DBody</code></td>
+				<td>color</td>
+				<td><code>24 25 29 255</code></td>
+				<td>3D plot background color.</td>
+			</tr>
+			<tr>
+				<td><code>gridColor</code>, <code>gridStrongColor</code></td>
+				<td><code>plot3DBody</code></td>
+				<td>color</td>
+				<td><code>255 255 255 12</code> / <code>255 255 255 28</code></td>
+				<td>Minor and major 3D wall grid line colors.</td>
+			</tr>
+			<tr>
+				<td><code>axisColor</code>, <code>boxColor</code></td>
+				<td><code>plot3DBody</code></td>
+				<td>color</td>
+				<td><code>90 95 105 255</code> / <code>70 75 85 255</code></td>
+				<td>Axis tick and bounding box edge colors.</td>
+			</tr>
+			<tr>
+				<td><code>dimTextColor</code></td>
+				<td><code>plot3DBody</code></td>
+				<td>color</td>
+				<td><code>150 155 165 255</code></td>
+				<td>Color of the 3D plot tick labels.</td>
+			</tr>
+			<tr>
+				<td><code>legendBackgroundColor</code>, <code>legendBorderColor</code></td>
+				<td><code>plot3DBody</code></td>
+				<td>color</td>
+				<td><code>30 32 38 210</code> / <code>255 255 255 28</code></td>
+				<td>3D plot legend and mouse text background and border colors.</td>
 			</tr>
 		</tbody>
 	</table>
@@ -261,6 +345,11 @@
 				<td><code>dockPreviewInsideWindowsColorTint</code></td>
 				<td><code>docking.cpp</code></td>
 				<td>Color string tinting the in-window dock preview guides.</td>
+			</tr>
+			<tr>
+				<td><code>comboSliderOutOfRangeTextColor</code></td>
+				<td><code>comboslider_widget.cpp</code></td>
+				<td>Color string for the edit text of a ranged combo slider while the typed value is out of range. Defaults to red when not set.</td>
 			</tr>
 		</tbody>
 	</table>

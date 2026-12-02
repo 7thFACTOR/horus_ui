@@ -97,6 +97,7 @@ struct SceneSnapshot
 	std::vector<SceneObjectSnapshot> objects;
 	std::vector<u64> rootIds;
 	u64 selectedObjectId = 0;
+	u64 treeSelectionAnchorId = 0;
 	std::vector<u64> selectionIds;
 	u32 newObjectCounter = 0;
 	u64 nextObjectId = 1;
@@ -244,6 +245,8 @@ struct LevelEditorState
 	std::vector<SceneObject*> treeDragObjects;
 	SceneTreeDropTarget treeDropTarget;
 
+	SceneObject* treeSelectionAnchor = nullptr;
+	SceneObject* treePendingClickCollapse = nullptr;
 	SceneObject* treeRenameObject = nullptr;
 	char treeRenameId[64] = { 0 };
 	char treeRenameText[64] = { 0 };
@@ -259,6 +262,10 @@ struct LevelEditorState
 	bool gameButtonsDocked = false;
 	bool showLog = true;
 	bool showViewport = true;
+	bool showFlowGraph = true;
+	bool flowGraphDocked = false;
+	hui::FlowGraphState flowGraphState;
+	bool flowGraphInitialized = false;
 
 	char iconFilter[128] = { 0 };
 	hui::Point iconBrowserScroll = 0;
@@ -340,6 +347,7 @@ static SceneSnapshot captureSceneSnapshot(LevelEditorState& state)
 		snapshot.rootIds.push_back(root->id);
 
 	snapshot.selectedObjectId = state.selectedObject ? state.selectedObject->id : 0;
+	snapshot.treeSelectionAnchorId = state.treeSelectionAnchor ? state.treeSelectionAnchor->id : 0;
 
 	for (SceneObject* selected : state.sceneSelection)
 		snapshot.selectionIds.push_back(selected->id);
@@ -355,6 +363,7 @@ static void resetSceneInteractions(LevelEditorState& state)
 {
 	state.selectedObject = nullptr;
 	state.sceneSelection.clear();
+	state.treeSelectionAnchor = nullptr;
 	state.viewportDragging = false;
 	state.viewportDragItems.clear();
 	state.viewportDragSnapshot = SceneSnapshot();
@@ -364,6 +373,7 @@ static void resetSceneInteractions(LevelEditorState& state)
 	state.treeDragging = false;
 	state.treeDragObjects.clear();
 	state.treeDropTarget = SceneTreeDropTarget();
+	state.treePendingClickCollapse = nullptr;
 	state.treeRenameObject = nullptr;
 	state.treeRenameCancelled = false;
 	state.treeRenameJustStarted = false;
@@ -432,6 +442,11 @@ static void restoreSceneSnapshot(LevelEditorState& state, const SceneSnapshot& s
 			state.sceneSelection.push_back(selectedObjectIt->second);
 	}
 
+	auto anchorIt = remap.find(snapshot.treeSelectionAnchorId);
+
+	if (anchorIt != remap.end())
+		state.treeSelectionAnchor = anchorIt->second;
+
 	state.newObjectCounter = snapshot.newObjectCounter;
 	state.nextObjectId = snapshot.nextObjectId;
 }
@@ -498,6 +513,122 @@ static u32 sceneSelectionCount(const LevelEditorState& state)
 	}
 
 	return count;
+}
+
+// returns the whole selection, primary object first, without duplicates
+static std::vector<SceneObject*> sceneSelectionList(const LevelEditorState& state)
+{
+	std::vector<SceneObject*> selection;
+
+	auto addObject = [&selection](SceneObject* obj)
+	{
+		if (obj && std::find(selection.begin(), selection.end(), obj) == selection.end())
+			selection.push_back(obj);
+	};
+
+	addObject(state.selectedObject);
+
+	for (SceneObject* selected : state.sceneSelection)
+		addObject(selected);
+
+	return selection;
+}
+
+// store a selection, keeping the primary object separate from the extra selected ones
+static void setSceneSelection(LevelEditorState& state, const std::vector<SceneObject*>& selection, SceneObject* primary = nullptr)
+{
+	std::vector<SceneObject*> uniqueSelection;
+
+	for (SceneObject* obj : selection)
+	{
+		if (obj && std::find(uniqueSelection.begin(), uniqueSelection.end(), obj) == uniqueSelection.end())
+			uniqueSelection.push_back(obj);
+	}
+
+	if (!primary || std::find(uniqueSelection.begin(), uniqueSelection.end(), primary) == uniqueSelection.end())
+		primary = uniqueSelection.empty() ? nullptr : uniqueSelection.back();
+
+	state.selectedObject = primary;
+	state.sceneSelection.clear();
+
+	for (SceneObject* obj : uniqueSelection)
+	{
+		if (obj != primary)
+			state.sceneSelection.push_back(obj);
+	}
+}
+
+static i32 sceneTreeRowIndex(const LevelEditorState& state, const SceneObject* obj)
+{
+	for (i32 i = 0; i < (i32)state.treeRows.size(); i++)
+	{
+		if (state.treeRows[i].object == obj)
+			return i;
+	}
+
+	return -1;
+}
+
+static void selectSceneTreeSingle(LevelEditorState& state, SceneObject* obj)
+{
+	setSceneSelection(state, { obj }, obj);
+	state.treeSelectionAnchor = obj;
+}
+
+static void toggleSceneTreeSelection(LevelEditorState& state, SceneObject* obj)
+{
+	std::vector<SceneObject*> selection = sceneSelectionList(state);
+	auto iter = std::find(selection.begin(), selection.end(), obj);
+
+	if (iter != selection.end())
+	{
+		bool wasPrimary = state.selectedObject == obj;
+
+		selection.erase(iter);
+		setSceneSelection(state, selection, wasPrimary ? nullptr : state.selectedObject);
+	}
+	else
+	{
+		selection.push_back(obj);
+		setSceneSelection(state, selection, obj);
+	}
+
+	state.treeSelectionAnchor = obj;
+}
+
+static void selectSceneTreeRange(LevelEditorState& state, SceneObject* obj, bool additive)
+{
+	i32 targetIndex = sceneTreeRowIndex(state, obj);
+	SceneObject* anchor = state.treeSelectionAnchor ? state.treeSelectionAnchor : state.selectedObject;
+	i32 anchorIndex = sceneTreeRowIndex(state, anchor);
+
+	if (!state.treeSelectionAnchor)
+		state.treeSelectionAnchor = anchor;
+
+	if (targetIndex < 0 || anchorIndex < 0)
+	{
+		// the anchor is not visible anymore, fall back to a normal click
+		selectSceneTreeSingle(state, obj);
+		return;
+	}
+
+	if (anchorIndex > targetIndex)
+		std::swap(anchorIndex, targetIndex);
+
+	std::vector<SceneObject*> selection;
+
+	if (additive)
+		selection = sceneSelectionList(state);
+
+	for (i32 i = anchorIndex; i <= targetIndex; i++)
+	{
+		SceneObject* rowObject = state.treeRows[i].object;
+
+		if (std::find(selection.begin(), selection.end(), rowObject) == selection.end())
+			selection.push_back(rowObject);
+	}
+
+	setSceneSelection(state, selection, obj);
 }
 
 void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text, std::vector<std::string> links = {});
@@ -712,6 +843,12 @@ void deleteObject(LevelEditorState& state, SceneObject* obj)
 	if (state.treeRenameObject == obj)
 		state.treeRenameObject = nullptr;
 
+	if (state.treeSelectionAnchor == obj)
+		state.treeSelectionAnchor = nullptr;
+
+	if (state.treePendingClickCollapse == obj)
+		state.treePendingClickCollapse = nullptr;
+
 	// keep the children alive, re-parent them to the deleted object's parent
 	for (SceneObject* child : obj->children)
 	{
@@ -881,6 +1018,7 @@ void buildDummyScene(LevelEditorState& state)
 	}
 
 	state.selectedObject = city;
+	state.treeSelectionAnchor = city;
 }
 
 void appendLog(LevelEditorState& state, LogEntry::Level level, const std::string& text, std::vector<std::string> links)
@@ -1329,6 +1467,7 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 	// keep the view toggles in sync with the windows, they can also be closed from
 	// the tab bar (middle click) or by a layout load/reset
 	state.showViewport = hui::windowIsVisible("viewport");
+	state.showFlowGraph = hui::windowIsVisible("flowgraph");
 	state.showSceneTree = hui::windowIsVisible("scene_tree");
 	state.showInspector = hui::windowIsVisible("inspector");
 	state.showAssetBrowser = hui::windowIsVisible("asset_browser");
@@ -1399,6 +1538,9 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 
 		if (hui::menuItem(hui::tr("menu.view.viewport"), "", 0, state.showViewport ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showViewport, "viewport");
+
+		if (hui::menuItem(hui::tr("menu.view.flowgraph"), "", 0, state.showFlowGraph ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
+			toggle(state.showFlowGraph, "flowgraph");
 
 		if (hui::menuItem(hui::tr("menu.view.scene_tree"), "", 0, state.showSceneTree ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showSceneTree, "scene_tree");
@@ -1528,7 +1670,7 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 			obj->position[0] = (f32)(state.newObjectCounter % 8) * 12.0f - 40.0f;
 			obj->position[2] = (f32)(state.newObjectCounter % 5) * 12.0f - 20.0f;
 			state.newObjectCounter++;
-			state.selectedObject = obj;
+			selectSceneTreeSingle(state, obj);
 
 			appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
 
@@ -1591,6 +1733,7 @@ static const char* editorWindowTitle(const char* windowId)
 	if (!strcmp(windowId, "scene_tree")) return "Scene Tree";
 	if (!strcmp(windowId, "inspector")) return "Object Inspector";
 	if (!strcmp(windowId, "viewport")) return "Viewport";
+	if (!strcmp(windowId, "flowgraph")) return "Flowgraph";
 	if (!strcmp(windowId, "asset_browser")) return "Asset Browser";
 	if (!strcmp(windowId, "icon_browser")) return "Icon Browser";
 	if (!strcmp(windowId, "game_buttons")) return "Game Buttons";
@@ -1673,7 +1816,7 @@ hui::WindowsDockingState buildDefaultLayoutState()
 	addNode(2, hui::DockNodeType::Tabs, hui::Rect(0, 71, 200, 929), { "scene_tree" });
 	addNode(2, hui::DockNodeType::Horizontal, hui::Rect(201, 71, 799, 929), {});
 	addNode(4, hui::DockNodeType::Vertical, hui::Rect(201, 71, 600, 929), {});
-	addNode(5, hui::DockNodeType::Tabs, hui::Rect(201, 71, 600, 650), { "viewport" });
+	addNode(5, hui::DockNodeType::Tabs, hui::Rect(201, 71, 600, 650), { "viewport", "flowgraph" });
 	addNode(5, hui::DockNodeType::Tabs, hui::Rect(201, 721, 600, 279), { "asset_browser", "log", "game_buttons", "icon_browser" });
 	addNode(4, hui::DockNodeType::Tabs, hui::Rect(803, 71, 197, 929), { "inspector" });
 
@@ -1705,9 +1848,10 @@ void buildDefaultLayout(hui::DockNodeId root)
 	hui::dockNodeSplit(n2, hui::DockNodeSplitType::Right, 0.75f, &n1, &n2);
 	hui::dockNodeSetWindow(n2, "inspector");
 
-	// center: viewport on top, asset browser and log as tabs at the bottom
+	// center: viewport and flowgraph on top, asset browser and log as tabs at the bottom
 	hui::dockNodeSplit(n1, hui::DockNodeSplitType::Top, 0.70f, &n1, &n2);
 	hui::dockNodeSetWindow(n1, "viewport");
+	hui::dockNodeSetWindow(n1, "flowgraph");
 	hui::dockNodeSetWindow(n2, "asset_browser");
 	hui::dockNodeSetWindow(n2, "log");
 	hui::dockNodeSetWindow(n2, "game_buttons");
@@ -1799,7 +1943,7 @@ void drawMainToolbar(LevelEditorState& state)
 
 			SceneObject* parent = state.roots.empty() ? nullptr : state.roots[0];
 			SceneObject* obj = createObject(state, name, type, parent);
-			state.selectedObject = obj;
+			selectSceneTreeSingle(state, obj);
 
 			appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
 
@@ -2003,6 +2147,7 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 
 			obj->visible = !obj->visible;
 			pushSceneHistory(state, obj->visible ? "Show Object" : "Hide Object", std::move(before));
+			hui::forceRepaint();
 		}
 		hui::widgetPopPosition();
 	}
@@ -2017,6 +2162,7 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 
 			obj->locked = !obj->locked;
 			pushSceneHistory(state, obj->locked ? "Lock Object" : "Unlock Object", std::move(before));
+			hui::forceRepaint();
 		}
 		hui::widgetPopPosition();
 	}
@@ -2029,16 +2175,34 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 	if (hasChildren)
 	{
 		hui::HImage arrow = obj->expanded ? state.iconArrowOpen : state.iconArrowClosed;
-		if (arrow && hui::image(arrow, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
-			obj->expanded = !obj->expanded;
+
+		if (arrow)
+		{
+			hui::image(arrow, iconSize, hui::HAlignType::Left, hui::VAlignType::Center);
+
+			// expand/collapse on mouse-down so a row drag or capture release on
+			// mouse-up cannot swallow the arrow click
+			const hui::InputEvent& arrowEv = hui::inputEventGet();
+
+			if (hui::widgetIsHovered()
+				&& arrowEv.type == hui::InputEvent::Type::MouseDown
+				&& arrowEv.mouse.button == hui::MouseButton::Left)
+			{
+				selectSceneTreeSingle(state, obj);
+				obj->expanded = !obj->expanded;
+				state.treeDragObject = nullptr;
+				state.treePendingClickCollapse = nullptr;
+				hui::windowReleaseCapture();
+				hui::inputEventCancel();
+				hui::forceRepaint();
+			}
+		}
+
 		hui::sameLine();
 	}
 
 	if (state.iconObject && hui::image(state.iconObject, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
-	{
-		state.selectedObject = obj;
-		state.sceneSelection.clear();
-	}
+		selectSceneTreeSingle(state, obj);
 
 	hui::sameLine();
 
@@ -2112,30 +2276,70 @@ void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32
 		&& ev.type == hui::InputEvent::Type::MouseDown
 		&& ev.mouse.button == hui::MouseButton::Left)
 	{
-		// with a multi-selection, the first click collapses it to the clicked row;
-		// a subsequent click on the now single-selected row starts the rename
-		if (rowSelected && mousePos.x >= labelRect.x && sceneSelectionCount(state) <= 1)
+		bool ctrlDown = hui::has(ev.mouse.modifiers, hui::KeyModifiers::Control);
+		bool shiftDown = hui::has(ev.mouse.modifiers, hui::KeyModifiers::Shift);
+
+		if (shiftDown)
+		{
+			// shift extends from the last clicked row to this one, ctrl+shift adds the range
+			state.treePendingClickCollapse = nullptr;
+			selectSceneTreeRange(state, obj, ctrlDown);
+			hui::forceRepaint();
+		}
+		else if (ctrlDown)
+		{
+			// ctrl toggles a single row in or out of the selection
+			state.treePendingClickCollapse = nullptr;
+			toggleSceneTreeSelection(state, obj);
+			hui::forceRepaint();
+		}
+		else if (rowSelected && mousePos.x >= labelRect.x && sceneSelectionCount(state) <= 1)
 		{
 			beginSceneTreeRename(state, obj);
 		}
+		else if (mousePos.x >= labelRect.x)
+		{
+			if (rowSelected && sceneSelectionCount(state) > 1)
+			{
+				// keep the multi-selection for a possible drag, but collapse it to
+				// this row on mouse-up when no drag started, like a normal click
+				setSceneSelection(state, sceneSelectionList(state), obj);
+				state.treePendingClickCollapse = obj;
+			}
+			else
+			{
+				selectSceneTreeSingle(state, obj);
+				state.treePendingClickCollapse = nullptr;
+			}
+
+			// start a hierarchy drag only from the label part; the arrow and icon
+			// gutter keep their own click behavior, and grabbing the capture here
+			// would swallow their mouse-up clicks
+			state.treeDragObject = obj;
+			state.treeDragStartMouse = mousePos;
+			state.treeDragging = false;
+			state.treeDragObjects.clear();
+		}
 		else
 		{
-			state.selectedObject = obj;
-			state.sceneSelection.clear();
-
-			// start a hierarchy drag from the content part of the row; the icon
-			// gutter on the left keeps its own click behavior
-			if (mousePos.x >= contentX)
-			{
-				state.treeDragObject = obj;
-				state.treeDragStartMouse = mousePos;
-				state.treeDragging = false;
-				state.treeDragObjects.clear();
-			}
+			// clicking the icon gutter keeps its own behavior and only focuses the row
+			selectSceneTreeSingle(state, obj);
+			state.treePendingClickCollapse = nullptr;
 		}
 	}
 
-	if (state.treeDragging && rowHovered && !obj->locked && state.treeDragObject != obj && !isAncestorOf(state.treeDragObject, obj))
+	bool invalidDropTarget = false;
+
+	for (SceneObject* dragged : state.treeDragObjects)
+	{
+		if (dragged == obj || isAncestorOf(dragged, obj))
+		{
+			invalidDropTarget = true;
+			break;
+		}
+	}
+
+	if (state.treeDragging && rowHovered && !obj->locked && !invalidDropTarget)
 	{
 		f32 relY = (mousePos.y - rowRect.y) / rowRect.height;
 		SceneTreeDropMode mode = SceneTreeDropMode::Into;
@@ -2187,7 +2391,7 @@ void drawSceneTree(LevelEditorState& state)
 		&& ev.type == hui::InputEvent::Type::Key
 		&& ev.key.down
 		&& ev.key.code == hui::KeyCode::Delete
-		&& state.selectedObject)
+		&& sceneSelectionCount(state) > 0)
 	{
 		deleteSelectionUndoable(state);
 	}
@@ -2209,6 +2413,13 @@ void drawSceneTree(LevelEditorState& state)
 				performSceneTreeDrop(state);
 				hui::dragDropEnd();
 			}
+			else if (state.treePendingClickCollapse)
+			{
+				// a click without a drag collapses the kept multi-selection
+				selectSceneTreeSingle(state, state.treePendingClickCollapse);
+			}
+
+			state.treePendingClickCollapse = nullptr;
 
 			// buttonBehavior() on the row label/icon grabs the widget capture on
 			// mouse-down. If the row is gone by mouse-up, that capture is never
@@ -2226,8 +2437,24 @@ void drawSceneTree(LevelEditorState& state)
 			&& treeDragDistance >= treeDragStartDistance)
 		{
 			state.treeDragging = true;
+			state.treePendingClickCollapse = nullptr;
 			state.treeDragObjects.clear();
-			state.treeDragObjects.push_back(state.treeDragObject);
+
+			// dragging any row of a multi-selection moves the whole selection
+			std::vector<SceneObject*> selection = sceneSelectionList(state);
+			bool dragIsSelected = std::find(selection.begin(), selection.end(), state.treeDragObject) != selection.end();
+
+			if (!dragIsSelected)
+				selection.clear();
+
+			if (selection.empty())
+				selection.push_back(state.treeDragObject);
+
+			for (SceneObject* obj : selection)
+			{
+				if (obj && !obj->locked)
+					state.treeDragObjects.push_back(obj);
+			}
 
 			// dragDropBegin() clears ctx->widget.captureId, so the capture taken
 			// by the row's label/image widgets cannot leak after the drop.
@@ -2261,7 +2488,7 @@ void drawSceneTree(LevelEditorState& state)
 
 		SceneObject* obj = createObject(state, name, "Entity", parent);
 		obj->position[0] = (f32)(state.newObjectCounter % 6) * 14.0f - 35.0f;
-		state.selectedObject = obj;
+		selectSceneTreeSingle(state, obj);
 
 		appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
 
@@ -2456,6 +2683,15 @@ void drawInspector(LevelEditorState& state)
 	}
 
 	static const char* meshItems[] = { "None", "Cube", "Sphere", "Cylinder", "Plane", "Custom" };
+	u32 selectionCount = sceneSelectionCount(state);
+
+	if (selectionCount > 1)
+	{
+		char selectionText[128];
+		snprintf(selectionText, sizeof(selectionText), "%u objects selected - editing '%s'", selectionCount, obj->name);
+		hui::labelCustomColor(selectionText, themeLabelTextColor());
+		hui::line();
+	}
 
 	hui::scrollViewBegin("##inspectorScroll", hui::layoutGetRemainingHeight(), state.inspectorScroll, hui::Point(0, 0), hui::ScrollViewFlags::NoHorizontalScroll | hui::ScrollViewFlags::NoBorder | hui::ScrollViewFlags::NoPadding);
 
@@ -2719,7 +2955,7 @@ static SceneObject* createObjectFromAsset(LevelEditorState& state, u32 assetInde
 
 	obj->position[0] = worldX;
 	obj->position[2] = worldZ;
-	state.selectedObject = obj;
+	selectSceneTreeSingle(state, obj);
 
 	appendLog(state, LogEntry::Level::Info, std::string("Dropped '") + asset.name + "' into scene");
 
@@ -2728,6 +2964,264 @@ static SceneObject* createObjectFromAsset(LevelEditorState& state, u32 assetInde
 	pushSceneHistory(state, actionName.c_str(), std::move(before));
 
 	return obj;
+}
+
+enum EditorFlowSlotType : u32
+{
+	EditorFlowSlotFloat = 1,
+	EditorFlowSlotVector,
+	EditorFlowSlotColor,
+	EditorFlowSlotTexture
+};
+
+static hui::FlowGraphSlot editorFlowSlot(const char* name, u32 type)
+{
+	hui::FlowGraphSlot slot;
+
+	slot.name = name;
+	slot.type = type;
+
+	return slot;
+}
+
+static void editorFlowPreviewChecker(const hui::FlowGraphNode& node, const hui::Rect& rect)
+{
+	(void)node;
+
+	hui::renderSetFillStyle(hui::Color::fromU8(24, 26, 30));
+	hui::renderDrawSolidRectangle(rect);
+
+	const u32 cellCount = 6;
+	f32 cellWidth = rect.width / (f32)cellCount;
+	f32 cellHeight = rect.height / (f32)cellCount;
+
+	for (u32 y = 0; y < cellCount; y++)
+	{
+		for (u32 x = 0; x < cellCount; x++)
+		{
+			if (((x + y) & 1) == 0)
+				continue;
+
+			hui::Rect cell = {
+				rect.x + (f32)x * cellWidth + 1.0f,
+				rect.y + (f32)y * cellHeight + 1.0f,
+				cellWidth - 2.0f,
+				cellHeight - 2.0f
+			};
+
+			hui::renderSetFillStyle(hui::Color::fromU8(70, 115, 165));
+			hui::renderDrawSolidRectangle(cell);
+		}
+	}
+
+	hui::renderSetLineStyle(hui::LineStyle(hui::Color::fromU8(90, 96, 108), 1.0f));
+	hui::renderDrawRectangle(rect);
+}
+
+static hui::FlowGraphNode editorFlowNode(i32 nodeType)
+{
+	hui::FlowGraphNode node;
+
+	switch (nodeType)
+	{
+	case 0:
+		node.title = "Texture Sample";
+		node.inputs = {
+			editorFlowSlot("UVs", EditorFlowSlotVector),
+			editorFlowSlot("Tex", EditorFlowSlotTexture),
+			editorFlowSlot("MipBias", EditorFlowSlotFloat)
+		};
+		node.outputs = {
+			editorFlowSlot("RGB", EditorFlowSlotColor),
+			editorFlowSlot("R", EditorFlowSlotFloat),
+			editorFlowSlot("G", EditorFlowSlotFloat),
+			editorFlowSlot("B", EditorFlowSlotFloat),
+			editorFlowSlot("A", EditorFlowSlotFloat)
+		};
+		node.previewHeight = 78;
+		node.drawPreview = editorFlowPreviewChecker;
+		break;
+
+	case 1:
+		node.title = "Multiply";
+		node.inputs = { editorFlowSlot("A", EditorFlowSlotFloat), editorFlowSlot("B", EditorFlowSlotFloat) };
+		node.outputs = { editorFlowSlot("Out", EditorFlowSlotFloat) };
+		break;
+
+	case 2:
+		node.title = "Constant";
+		node.outputs = { editorFlowSlot("Value", EditorFlowSlotFloat) };
+		break;
+
+	case 3:
+		node.title = "Material Output";
+		node.inputs = {
+			editorFlowSlot("Base Color", EditorFlowSlotColor),
+			editorFlowSlot("Metallic", EditorFlowSlotFloat),
+			editorFlowSlot("Roughness", EditorFlowSlotFloat),
+			editorFlowSlot("Emissive", EditorFlowSlotColor),
+			editorFlowSlot("Normal", EditorFlowSlotVector)
+		};
+		break;
+
+	case 4:
+		node.title = "Add";
+		node.inputs = { editorFlowSlot("A", EditorFlowSlotFloat), editorFlowSlot("B", EditorFlowSlotFloat) };
+		node.outputs = { editorFlowSlot("Out", EditorFlowSlotFloat) };
+		break;
+
+	default:
+		node.title = "Preview";
+		node.inputs = { editorFlowSlot("In", EditorFlowSlotColor) };
+		node.previewHeight = 78;
+		node.drawPreview = editorFlowPreviewChecker;
+		break;
+	}
+
+	return node;
+}
+
+static void editorAddFlowGraphNode(LevelEditorState& state)
+{
+	i32 nodeCount = (i32)state.flowGraphState.nodes.size();
+	hui::FlowGraphNode node = editorFlowNode(nodeCount % 6);
+
+	node.position = {
+		80.0f + (f32)(nodeCount % 4) * 180.0f,
+		430.0f + (f32)((nodeCount / 4) % 2) * 80.0f
+	};
+
+	state.flowGraphState.nodes.push_back(node);
+	state.flowGraphState.selectedNode = (i32)state.flowGraphState.nodes.size() - 1;
+}
+
+static void editorInitFlowGraph(LevelEditorState& state)
+{
+	hui::FlowGraphState& graph = state.flowGraphState;
+
+	graph = hui::FlowGraphState();
+	graph.zoom = 1.0f;
+	graph.pan = { 0, 0 };
+	graph.selectedNode = -1;
+	graph.linkStyle = hui::FlowGraphLinkStyle::Curve;
+
+	graph.connectionRules.push_back({ EditorFlowSlotFloat, EditorFlowSlotFloat });
+	graph.connectionRules.push_back({ EditorFlowSlotFloat, EditorFlowSlotVector });
+	graph.connectionRules.push_back({ EditorFlowSlotVector, EditorFlowSlotVector });
+	graph.connectionRules.push_back({ EditorFlowSlotColor, EditorFlowSlotColor });
+
+	graph.slotTypeColors.push_back({ EditorFlowSlotFloat, hui::Color::fromU8(120, 190, 255) });
+	graph.slotTypeColors.push_back({ EditorFlowSlotVector, hui::Color::fromU8(120, 220, 160) });
+	graph.slotTypeColors.push_back({ EditorFlowSlotColor, hui::Color::fromU8(245, 170, 80) });
+	graph.slotTypeColors.push_back({ EditorFlowSlotTexture, hui::Color::fromU8(210, 130, 250) });
+
+	for (i32 i = 0; i < 6; i++)
+	{
+		hui::FlowGraphNodeTemplate nodeTemplate;
+		hui::FlowGraphNode node = editorFlowNode(i);
+
+		nodeTemplate.name = node.title;
+		nodeTemplate.category = i == 0 ? "Input" : (i == 3 ? "Output" : "Math");
+		nodeTemplate.node = node;
+		graph.nodeTemplates.push_back(nodeTemplate);
+	}
+
+	auto addNode = [&graph](hui::FlowGraphNode node, f32 x, f32 y)
+	{
+		node.position = { x, y };
+		graph.nodes.push_back(node);
+
+		return (i32)graph.nodes.size() - 1;
+	};
+
+	i32 texture = addNode(editorFlowNode(0), 40.0f, 50.0f);
+	i32 multiply = addNode(editorFlowNode(1), 340.0f, 120.0f);
+	i32 constant = addNode(editorFlowNode(2), 340.0f, 290.0f);
+	i32 material = addNode(editorFlowNode(3), 600.0f, 30.0f);
+
+	auto addLink = [&graph](i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot)
+	{
+		hui::FlowGraphLink link;
+
+		link.fromNode = fromNode;
+		link.fromSlot = fromSlot;
+		link.toNode = toNode;
+		link.toSlot = toSlot;
+		graph.links.push_back(link);
+	};
+
+	addLink(texture, 1, multiply, 0);
+	addLink(constant, 0, multiply, 1);
+	addLink(multiply, 0, material, 2);
+	addLink(texture, 0, material, 0);
+
+	hui::FlowGraphNode groupNode;
+
+	groupNode.title = "Math";
+	groupNode.isGroup = true;
+	groupNode.position = { 320.0f, 100.0f };
+	groupNode.groupSize = { 220.0f, 300.0f };
+	graph.nodes.push_back(groupNode);
+}
+
+void drawFlowGraphWindow(LevelEditorState& state)
+{
+	if (!state.flowGraphInitialized)
+	{
+		state.flowGraphInitialized = true;
+		editorInitFlowGraph(state);
+	}
+
+	if (hui::button("Add Node##flowgraph"))
+	{
+		editorAddFlowGraphNode(state);
+		hui::forceRepaint();
+	}
+
+	hui::sameLine();
+
+	if (hui::button("Reset##flowgraph"))
+	{
+		editorInitFlowGraph(state);
+		hui::forceRepaint();
+	}
+
+	hui::sameLine();
+
+	if (hui::button(state.flowGraphState.flowAnimationPlaying ? "Stop##flowgraph" : "Play##flowgraph"))
+	{
+		state.flowGraphState.flowAnimationPlaying = !state.flowGraphState.flowAnimationPlaying;
+
+		if (state.flowGraphState.flowAnimationPlaying)
+			state.flowGraphState.flowAnimationTime = 0.0f;
+
+		hui::forceRepaint();
+	}
+
+	hui::tooltip(state.flowGraphState.flowAnimationPlaying ? "Stop the flow animation" : "Animate the flow along the connections");
+
+	hui::sameLine();
+
+	static const char* linkStyleItems[] = { "Curve", "Right Angle", "Diagonal" };
+	i32 linkStyle = (i32)state.flowGraphState.linkStyle;
+
+	hui::widgetSetNextWidth(130.0f / hui::scaleGet());
+
+	if (hui::dropdown("##flowgraphLinkStyle", linkStyle, linkStyleItems, 3))
+		state.flowGraphState.linkStyle = (hui::FlowGraphLinkStyle)linkStyle;
+
+	hui::sameLine();
+
+	hui::check("Snap##flowgraph", &state.flowGraphState.snapToGrid);
+
+	hui::sameLine();
+
+	if (hui::button("Fit All##flowgraph"))
+		hui::flowgraphFitAll(&state.flowGraphState);
+
+	hui::label("Drag nodes, drag slots to connect, drop on empty space or RMB click to create, RMB drags the view, wheel zooms.");
+
+	hui::flowgraph("##levelEditorFlowgraph", &state.flowGraphState, 0.0f);
 }
 
 void drawViewport(LevelEditorState& state)
@@ -2862,22 +3356,26 @@ void drawViewport(LevelEditorState& state)
 
 		if (!pickedAlreadySelected)
 		{
-			state.selectedObject = picked;
-			state.sceneSelection.clear();
+			if (picked)
+				setSceneSelection(state, { picked }, picked);
+			else
+				setSceneSelection(state, {}, nullptr);
 		}
 		else
 		{
 			// keep the multi-selection and make the clicked object the primary one
-			state.selectedObject = picked;
+			setSceneSelection(state, sceneSelectionList(state), picked);
 		}
+
+		state.treeSelectionAnchor = picked;
 
 		// Select and Move tools both allow dragging objects with the mouse
 		if (picked && !picked->locked && (state.toolIndex == 0 || state.toolIndex == 1))
 		{
 			std::vector<SceneObject*> objectsToDrag;
 
-			if (pickedAlreadySelected && !state.sceneSelection.empty())
-				objectsToDrag = state.sceneSelection;
+			if (pickedAlreadySelected)
+				objectsToDrag = sceneSelectionList(state);
 			else
 				objectsToDrag.push_back(picked);
 
@@ -2958,9 +3456,7 @@ void drawViewport(LevelEditorState& state)
 		if (!mouseDownNow)
 		{
 			const hui::Rect rect = rectFromPoints(state.viewportRectStart, state.viewportRectEnd);
-
-			state.sceneSelection.clear();
-			state.selectedObject = nullptr;
+			std::vector<SceneObject*> objectsInRect;
 
 			for (auto& objPtr : state.objects)
 			{
@@ -2972,14 +3468,11 @@ void drawViewport(LevelEditorState& state)
 				const hui::Point p = sceneWorldToView(vp, zoom, state.viewPan, obj->position[0], obj->position[2]);
 
 				if (rect.contains(p))
-				{
-					state.sceneSelection.push_back(obj);
-
-					if (!state.selectedObject)
-						state.selectedObject = obj;
-				}
+					objectsInRect.push_back(obj);
 			}
 
+			setSceneSelection(state, objectsInRect, objectsInRect.empty() ? nullptr : objectsInRect.front());
+			state.treeSelectionAnchor = state.selectedObject;
 			state.viewportRectSelecting = false;
 			hui::forceRepaint();
 		}
@@ -3077,9 +3570,10 @@ void drawViewport(LevelEditorState& state)
 		toolName = "Scale";
 
 	char selectionText[128];
+	u32 selectionCount = sceneSelectionCount(state);
 
-	if (state.sceneSelection.size() > 1)
-		snprintf(selectionText, sizeof(selectionText), "%u selected", (u32)state.sceneSelection.size());
+	if (selectionCount > 1)
+		snprintf(selectionText, sizeof(selectionText), "%u selected", selectionCount);
 	else
 		snprintf(selectionText, sizeof(selectionText), "%s", state.selectedObject ? state.selectedObject->name : "no selection");
 
@@ -4367,10 +4861,18 @@ int main(int argc, char** args)
 			&& !layoutWindowsShareNode(loadedLayout, "icon_browser", "main_menu");
 		state.gameButtonsDocked = layoutStateHasWindow(loadedLayout, "game_buttons")
 			&& !layoutWindowsShareNode(loadedLayout, "game_buttons", "main_menu");
+		state.flowGraphDocked = layoutStateHasWindow(loadedLayout, "flowgraph")
+			&& !layoutWindowsShareNode(loadedLayout, "flowgraph", "main_menu");
+	}
+	else
+	{
+		// the default layout already places the flowgraph next to the viewport
+		state.flowGraphDocked = true;
 	}
 
 	// sync the View menu toggles with the restored layout
 	state.showViewport = hui::windowIsVisible("viewport");
+	state.showFlowGraph = hui::windowIsVisible("flowgraph");
 	state.showSceneTree = hui::windowIsVisible("scene_tree");
 	state.showInspector = hui::windowIsVisible("inspector");
 	state.showAssetBrowser = hui::windowIsVisible("asset_browser");
@@ -4489,6 +4991,7 @@ int main(int argc, char** args)
 				state.pendingUiScale = 0;
 
 				hui::scaleSet(state.uiScale);
+				applyMenuLanguageFont(state, theme);
 				hui::themeBuild(theme);
 				uploadThemeAtlas();
 
@@ -4541,6 +5044,12 @@ int main(int argc, char** args)
 				hui::windowEnd();
 			}
 
+			if (hui::windowBegin("flowgraph", "Flowgraph", nullptr, materialIcon("schema")))
+			{
+				drawFlowGraphWindow(state);
+				hui::windowEnd();
+			}
+
 			if (hui::windowBegin("inspector", "Object Inspector", nullptr, state.iconInspector))
 			{
 				drawInspector(state);
@@ -4575,6 +5084,12 @@ int main(int argc, char** args)
 			hui::frameEnd();
 
 			// a layout saved before the icon browser existed cannot place it, so dock it once
+			if (!state.flowGraphDocked && hui::windowIsVisible("flowgraph"))
+			{
+				hui::windowDock("flowgraph", "viewport", hui::DockType::AsTab);
+				state.flowGraphDocked = true;
+			}
+
 			if (!state.iconBrowserDocked && hui::windowIsVisible("icon_browser"))
 			{
 				hui::windowDock("icon_browser", "asset_browser", hui::DockType::Bottom);
@@ -4615,6 +5130,7 @@ int main(int argc, char** args)
 
 					// sync the View menu toggles with the loaded layout
 					state.showViewport = hui::windowIsVisible("viewport");
+					state.showFlowGraph = hui::windowIsVisible("flowgraph");
 					state.showSceneTree = hui::windowIsVisible("scene_tree");
 					state.showInspector = hui::windowIsVisible("inspector");
 					state.showAssetBrowser = hui::windowIsVisible("asset_browser");
@@ -4632,7 +5148,7 @@ int main(int argc, char** args)
 			{
 				state.resetLayoutRequested = false;
 
-				static const char* layoutWindows[] = { "main_menu", "scene_tree", "inspector", "viewport", "asset_browser", "icon_browser", "game_buttons", "log" };
+				static const char* layoutWindows[] = { "main_menu", "scene_tree", "inspector", "viewport", "flowgraph", "asset_browser", "icon_browser", "game_buttons", "log" };
 
 				// show all the windows again, then apply the default layout state
 				for (auto windowId : layoutWindows)
@@ -4644,6 +5160,7 @@ int main(int argc, char** args)
 					// tab group, prevent the one-time docking pass from moving them
 					state.iconBrowserDocked = true;
 					state.gameButtonsDocked = true;
+					state.flowGraphDocked = true;
 
 					state.showSceneTree = true;
 					state.showInspector = true;
@@ -4652,6 +5169,7 @@ int main(int argc, char** args)
 					state.showGameButtons = true;
 					state.showLog = true;
 					state.showViewport = true;
+					state.showFlowGraph = true;
 
 					appendLog(state, LogEntry::Level::Info, "Docking layout reset");
 				}

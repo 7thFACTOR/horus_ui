@@ -117,10 +117,14 @@
 		</ul>
 	</div>
 
-	<h2>2D math structs</h2>
+	<h2>2D &amp; 3D math structs</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Point</span> { <span class="kw">f32</span> x, y; };</code></div>
 		<p class="brief">A 2D point with a full set of arithmetic operators, <code>dot</code>, <code>normalize</code>, <code>getLength</code>, <code>isOnLine</code>, etc.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Point3</span> { <span class="kw">f32</span> x, y, z; };</code></div>
+		<p class="brief">A 3D point/vector with dot, cross, length, normalization and the usual component-wise and scalar operators. Used by the 3D plot widget.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">SplineControlPoint</span> { <span class="kw">Point</span> center, leftTangent, rightTangent; <span class="kw">bool</span> isLine; <span class="kw">NodeType</span> type; };</code></div>
@@ -134,6 +138,10 @@
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Color</span> { <span class="kw">f32</span> r, g, b, a; };</code></div>
 		<p class="brief">A color with float RGBA channels (0..1). Converts to/from packed <code>Rgba32</code>, has arithmetic operators and a set of named constants (<code>Color::red</code>, <code>Color::darkBlue</code>, <code>Color::white</code>&hellip;).</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">DateTime</span> { <span class="kw">i32</span> year, month, day, hour, minute, second; };</code></div>
+		<p class="brief">A broken down date and time value used by the date time picker. The month is 1 to 12 and the day is 1 to 31, the time fields are optional for date only pickers.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">LineStyle</span> { <span class="kw">Color</span> color; <span class="kw">f32</span> width; <span class="kw">bool</span> useStipple; <span class="kw">bool</span> useAntiAliasing; <span class="kw">f32</span> stipplePattern[8]; <span class="kw">u32</span> stipplePatternCount; <span class="kw">f32</span> stipplePhase; };</code></div>
@@ -264,19 +272,19 @@
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphSlot</span> { <span class="kw">std::string</span> name; <span class="kw">u32</span> type; };</code></div>
-		<p class="brief">A flowgraph slot (pin): the label drawn next to it and a user defined type used by the connection rules.</p>
+		<p class="brief">A flowgraph slot (pin): the label drawn next to it and a user defined type used by the connection rules. Use <code>flowGraphSignalSlotType</code> for logic signal slots; signal slots connect only to other signal slots and each signal output/input is limited to one connection.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphNode</span></code></div>
-		<p class="brief">A flowgraph node: its <code>title</code> (renamed in place by double clicking it), <code>position</code> in graph space, the optional preview height and <code>drawPreview</code> callback (the callback receives the preview rect in window coordinates and can draw anything with the render API), user data, and the <code>inputs</code> on the left and <code>outputs</code> on the right. Set <code>isGroup</code> to make it a background group node with an explicit <code>groupSize</code>; nodes over a group are visually grouped by it. Groups resize from the bottom-right handle, and moving a group carries every node whose center is inside it.</p>
+		<p class="brief">A flowgraph node: its <code>title</code> (renamed in place by double clicking it), <code>position</code> in graph space, the <code>collapsed</code> flag that hides the body and slots and leaves only the title bar, the optional preview height and <code>drawPreview</code> callback (the callback receives the preview rect in window coordinates and can draw anything with the render API), user data, and the <code>inputs</code> on the left and <code>outputs</code> on the right. Clicking the arrow in the title bar toggles <code>collapsed</code>. Set <code>isGroup</code> to make it a background group node with an explicit <code>groupSize</code>; nodes over a group are visually grouped by it. Groups resize from the bottom-right handle, and moving a group carries every node whose center is inside it.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphNodeTemplate</span> { <span class="kw">std::string</span> name; <span class="kw">std::string</span> category; <span class="kw">FlowGraphNode</span> node; };</code></div>
 		<p class="brief">A node available in the create popup: its display name, category group and prototype node (the position is ignored when it is created).</p>
 	</div>
 	<div class="member">
-		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphLink</span> { <span class="kw">i32</span> fromNode; <span class="kw">i32</span> fromSlot; <span class="kw">i32</span> toNode; <span class="kw">i32</span> toSlot; <span class="kw">FlowGraphLinkStyle</span> style; };</code></div>
-		<p class="brief">A connection between an output slot and an input slot, referenced by node and slot indices, with a per link shape.</p>
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphLink</span> { <span class="kw">i32</span> fromNode; <span class="kw">i32</span> fromSlot; <span class="kw">i32</span> toNode; <span class="kw">i32</span> toSlot; };</code></div>
+		<p class="brief">A connection between an output slot and an input slot, referenced by node and slot indices. The shape is set once for the whole graph with <code>FlowGraphState::linkStyle</code>.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphConnectionRule</span> { <span class="kw">u32</span> outputType; <span class="kw">u32</span> inputType; };</code></div>
@@ -288,17 +296,30 @@
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphState</span></code></div>
-		<p class="brief">The full state of a flowgraph: <code>nodes</code>, <code>links</code>, view <code>pan</code> and <code>zoom</code>, the primary <code>selectedNode</code> plus the <code>selectedNodes</code> multi-selection used by rectangle selection, the <code>connectionRules</code> used to validate new connections, the <code>slotTypeColors</code> palette and the <code>nodeTemplates</code> shown when a connection is dropped on empty space. <code>flowAnimationPlaying</code> starts a width/color flow pulse from the selected node down its connections; the widget advances <code>flowAnimationTime</code>. The widget fills <code>viewRect</code> for <code>flowgraphFitAll</code>. Owned by the caller and passed to <code>flowgraph</code>.</p>
+		<p class="brief">The full state of a flowgraph: <code>nodes</code>, <code>links</code>, the global <code>linkStyle</code>, view <code>pan</code> and <code>zoom</code>, the <code>snapToGrid</code> option that snaps moved nodes and resized groups to the base grid, the primary <code>selectedNode</code> plus the <code>selectedNodes</code> multi-selection used by rectangle selection, the <code>connectionRules</code> used to validate new connections, the <code>slotTypeColors</code> palette and the <code>nodeTemplates</code> shown when a connection is dropped on empty space. <code>flowAnimationPlaying</code> starts a width/color flow pulse from the selected node down its connections; the widget advances <code>flowAnimationTime</code>. The widget fills <code>viewRect</code> for <code>flowgraphFitAll</code>. Owned by the caller and passed to <code>flowgraph</code>.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphSettings</span></code></div>
-		<p class="brief">Flowgraph geometry, color and interaction settings, available as <code>Settings::flowgraph</code>. When <code>useThemeColors</code> is true (the default), the canvas and grid colors are read from the flowgraph theme elements. Holds the zoom limits and step, the adaptive grid spacing, node padding and slot geometry, the unconnected slot fade, group body/header alpha, group minimum size and resize handle size, the connection width and stub, the default new link style, the flow pulse color, speed, cycle, chain delay, extra width, dot count, dot radius and dot speed, the marquee colors and the fallback colors.</p>
+		<p class="brief">Flowgraph geometry, color and interaction settings, available as <code>Settings::flowgraph</code>. When <code>useThemeColors</code> is true (the default), the canvas and grid colors are read from the flowgraph theme elements. Holds the zoom limits and step, the adaptive grid spacing, node padding and slot geometry, the unconnected slot fade, group body/header colors and alpha, group minimum size and resize handle size, the connection width, stub and hover hit distance, the valid and invalid connection preview colors, the flow pulse color, speed, cycle, chain delay, extra width, dot count, dot radius and dot speed, the marquee colors and the fallback colors.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PlotSettings</span></code></div>
+		<p class="brief">Plot geometry, color and interaction settings, available as <code>Settings::plot</code>. When <code>useThemeColors</code> is true (the default), the background, plot area, grid, axis, text, legend and crosshair colors are read from the <code>PlotBody</code> theme element. Holds the default height, padding, tick and label spacing, title band height, legend geometry, mouse text padding, wheel zoom step, the minimum axis range, auto fit padding, scatter marker size, default line width and bar width, stem marker size, the maximum number of drawn line points and the fallback colors.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Plot3DSettings</span></code></div>
+		<p class="brief">3D plot geometry, color and interaction settings, available as <code>Settings::plot3d</code>. When <code>useThemeColors</code> is true (the default), the background, grid, axis, box, text and legend colors are read from the <code>Plot3DBody</code> theme element. Holds the default height, padding, title band height, legend geometry, mouse text padding, the camera zoom limits and distance, the projection scale and near plane, the auto fit padding and minimum axis range, the axis tick spacing, line/point/bar sizes, the ambient light and light direction used to shade solid series, the default yaw/pitch and pitch limits, and the fallback colors.</p>
+	</div>
+
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">MarkdownSettings</span></code></div>
+		<p class="brief">Markdown widget styling, available as <code>Settings::markdown</code>. Holds the theme font names used for the body, bold, italic, bold italic, code and the six heading levels, the text, heading, link, code, quote, rule, bullet, table, find match, task checkbox and code copy button colors, and the line, block, heading, list, quote, code, rule, table cell, task box, code copy button and table column spacings at 100% UI scale.</p>
 	</div>
 
 	<h2>Settings</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Settings</span></code></div>
-		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog and color picker popup widths, FPS throttling and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code> and <code>flowgraph</code>.</p>
+		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code> and <code>markdown</code>.</p>
 	</div>
 
 	<h2>Services</h2>
@@ -318,11 +339,19 @@
 			<tbody>
 				<tr><td><code>SplineType</code></td><td><code>Hermite, CubicBezier, QuadraticBezier, CatmullRom, Natural, Linear, Basis</code></td><td>Spline interpolation algorithm for <code>renderDrawSpline</code>. <code>CatmullRom</code> is centripetal, <code>Basis</code> is a uniform cubic B-spline.</td></tr>
 				<tr><td><code>FlowGraphLinkStyle</code></td><td><code>Curve, RightAngle, Diagonal</code></td><td>Flowgraph connection shape: a smooth cubic curve, orthogonal segments, or straight stubs joined by a diagonal line.</td></tr>
+				<tr><td><code>PlotFlags</code></td><td><code>None, NoTitle, NoLegend, NoMouseText, NoMenus, NoBoxSelect, NoZoom, NoPan, Crosshairs, NoFrame</code></td><td>Plot widget flags (<code>HUI_ENUM_AS_FLAGS</code>).</td></tr>
+				<tr><td><code>PlotAxisFlags</code></td><td><code>None, NoLabel, NoGridLines, NoTickMarks, NoTickLabels, Opposite, Invert, Lock, AutoFit</code></td><td>Plot axis flags, used with <code>plotSetupAxes</code>.</td></tr>
+				<tr><td><code>PlotLegendFlags</code></td><td><code>None, NoHighlight, Horizontal</code></td><td>Plot legend flags, used with <code>plotSetupLegend</code>.</td></tr>
+				<tr><td><code>PlotLimitsCond</code></td><td><code>Once, Always, AutoFit</code></td><td>When <code>plotSetupAxesLimits</code> applies the given limits.</td></tr>
+				<tr><td><code>PlotLocation</code></td><td><code>NorthWest, North, NorthEast, West, Center, East, SouthWest, South, SouthEast</code></td><td>Anchor of the plot legend and mouse coordinates text inside the plot area.</td></tr>
+				<tr><td><code>Plot3DFlags</code></td><td><code>None, NoTitle, NoLegend, NoMouseText, NoZoom, NoOrbit, NoPan, NoGrid, NoBox, NoAxes</code></td><td>3D plot widget flags (<code>HUI_ENUM_AS_FLAGS</code>).</td></tr>
+				<tr><td><code>MarkdownFlags</code></td><td><code>None, Selectable</code></td><td>Markdown widget flags; <code>Selectable</code> allows selecting and copying the rendered text (<code>HUI_ENUM_AS_FLAGS</code>).</td></tr>
+				<tr><td><code>Plot3DAxisFlags</code></td><td><code>None, NoLabel, NoGridLines, NoTickLabels, Lock, AutoFit</code></td><td>3D plot axis flags, used with <code>plot3dSetupAxes</code>.</td></tr>
 				<tr><td><code>HAlignType</code></td><td><code>Left, Right, Center</code></td><td>Horizontal alignment for text/images.</td></tr>
 				<tr><td><code>VAlignType</code></td><td><code>Top, Bottom, Center</code></td><td>Vertical alignment for text/images.</td></tr>
 				<tr><td><code>PaddingType</code></td><td><code>Layout, ScrollView, Widget</code></td><td>Which padding stack is used by <code>paddingPush</code>/<code>paddingPop</code>.</td></tr>
-				<tr><td><code>WidgetType</code></td><td><code>None, Custom, Window, Layout, Tooltip, Button, ButtonGroup, ImageButton, TextInput, MultilineTextInput, Slider, Progress, Image, Check, Radio, Label, Expandable, TreeNode, Popup, Dropdown, List, Selectable, Line, Space, ScrollView, MenuBar, Menu, TabGroup, Tab, Viewport, MsgBox, Box, ComboSlider, CircularSlider, ColorPicker, Table, Link, FlowGraph</code></td><td>Built-in widget types, used to address theme styles.</td></tr>
-				<tr><td><code>WidgetElementId</code></td><td><code>None, Custom, WindowBody, ButtonBody, ButtonGroupLeftBody, ButtonGroupMiddleBody, ButtonGroupRightBody, ImageButtonBody, ImageButtonDropDownArrow, CheckBody, CheckMark, CheckMarkIndeterminate, RadioBody, RadioMark, LineBody, LabelBody, ExpandableBody, ExpandableCollapsedArrow, ExpandableExpandedArrow, TreeNodeBody, TreeNodeCollapsedArrow, TreeNodeExpandedArrow, TextInputBody, TextInputCaret, TextInputSelection, TextInputSelectedText, TextInputDefaultText, TextInputFilterClearImage, MultilineTextInputBody, MultilineTextInputLineNumbers, MultilineTextInputCurrentLineHighlight, MultilineTextInputWordWrap, SliderBody, SliderBodyFilled, SliderKnob, ProgressBack, ProgressFill, TooltipBody, PopupBody, PopupBehind, DropdownBody, DropdownArrowBox, DropdownArrow, DropdownListBody, ScrollViewBody, ScrollViewScrollBarV, ScrollViewScrollThumbV, ScrollViewScrollBarH, ScrollViewScrollThumbH, TabGroupBody, TabBodyActive, TabBodyInactive, WindowHorizontalSplitter, WindowVerticalSplitter, WindowDockGuideAsTab, WindowDockGuideVerticalSplit, WindowDockGuideHorizontalSplit, MenuBarBody, MenuBarItem, MenuBody, MenuItemSeparator, MenuItemBody, MenuItemShortcut, MenuItemCheckMark, MenuItemNoCheckMark, SubMenuItemArrow, MessageBoxImageError, MessageBoxImageInfo, MessageBoxImageQuestion, MessageBoxImageWarning, SelectableBody, BoxBody, ComboSliderLeftButton, ComboSliderMiddleButton, ComboSliderRightButton, ComboSliderLeftArrow, ComboSliderRightArrow, ComboSliderRangeBar, CircularSliderBody, CircularSliderMark, CircularSliderValueDot, ColorPickerCheckers, ColorPickerBody, ColorPickerButtonBody, TableBody, TableHeaderBody, TableHeaderBodyLeft, TableHeaderBodyRight, LinkBody, FlowGraphBody, FlowGraphNodeBody, FlowGraphNodeHeader, FlowGraphInputSlot, FlowGraphOutputSlot</code></td><td>Built-in widget elements, used to theme every piece of every widget.</td></tr>
+				<tr><td><code>WidgetType</code></td><td><code>None, Custom, Window, Layout, Tooltip, Button, ButtonGroup, ImageButton, TextInput, MultilineTextInput, Slider, Progress, Image, Check, Radio, Label, Expandable, TreeNode, Popup, Dropdown, List, Selectable, Line, Space, ScrollView, MenuBar, Menu, TabGroup, Tab, Viewport, MsgBox, Box, ComboSlider, CircularSlider, ColorPicker, Table, Link, FlowGraph, Plot, Plot3D, Spinner</code></td><td>Built-in widget types, used to address theme styles.</td></tr>
+				<tr><td><code>WidgetElementId</code></td><td><code>None, Custom, WindowBody, ButtonBody, ButtonGroupLeftBody, ButtonGroupMiddleBody, ButtonGroupRightBody, ImageButtonBody, ImageButtonDropDownArrow, CheckBody, CheckMark, CheckMarkIndeterminate, RadioBody, RadioMark, LineBody, LabelBody, ExpandableBody, ExpandableCollapsedArrow, ExpandableExpandedArrow, TreeNodeBody, TreeNodeCollapsedArrow, TreeNodeExpandedArrow, TextInputBody, TextInputCaret, TextInputSelection, TextInputSelectedText, TextInputDefaultText, TextInputFilterClearImage, MultilineTextInputBody, MultilineTextInputLineNumbers, MultilineTextInputCurrentLineHighlight, MultilineTextInputWordWrap, SliderBody, SliderBodyFilled, SliderKnob, ProgressBack, ProgressFill, TooltipBody, PopupBody, PopupBehind, DropdownBody, DropdownArrowBox, DropdownArrow, DropdownListBody, ScrollViewBody, ScrollViewScrollBarV, ScrollViewScrollThumbV, ScrollViewScrollBarH, ScrollViewScrollThumbH, TabGroupBody, TabBodyActive, TabBodyInactive, WindowHorizontalSplitter, WindowVerticalSplitter, WindowDockGuideAsTab, WindowDockGuideVerticalSplit, WindowDockGuideHorizontalSplit, MenuBarBody, MenuBarItem, MenuBody, MenuItemSeparator, MenuItemBody, MenuItemShortcut, MenuItemCheckMark, MenuItemNoCheckMark, SubMenuItemArrow, MessageBoxImageError, MessageBoxImageInfo, MessageBoxImageQuestion, MessageBoxImageWarning, SelectableBody, BoxBody, ComboSliderLeftButton, ComboSliderMiddleButton, ComboSliderRightButton, ComboSliderLeftArrow, ComboSliderRightArrow, ComboSliderRangeBar, CircularSliderBody, CircularSliderMark, CircularSliderValueDot, ColorPickerCheckers, ColorPickerBody, ColorPickerButtonBody, TableBody, TableHeaderBody, TableHeaderBodyLeft, TableHeaderBodyRight, LinkBody, FlowGraphBody, FlowGraphNodeBody, FlowGraphNodeHeader, FlowGraphInputSlot, FlowGraphOutputSlot, PlotBody, Plot3DBody, SpinnerBody, SpinnerTrack</code></td><td>Built-in widget elements, used to theme every piece of every widget.</td></tr>
 				<tr><td><code>WidgetStateType</code></td><td><code>Normal, Focused, Pressed, Hovered, Disabled, Unknown</code></td><td>The visual state of a widget element.</td></tr>
 				<tr><td><code>IconButtonFlags</code></td><td><code>None, DropDownArrow, LinkedArrow</code></td><td>Icon button options (<code>HUI_ENUM_AS_FLAGS</code>). <code>DropDownArrow</code> draws an arrow on the right; <code>LinkedArrow</code> makes the arrow share hover and click with the button.</td></tr>
 				<tr><td><code>IconButtonResult</code></td><td><code>None, Button, Arrow</code></td><td>Which part of an icon button was pressed.</td></tr>
@@ -333,6 +362,7 @@
 				<tr><td><code>WindowFlags</code></td><td><code>None, Transparent, CanClose, CanMove, CanResize, CanMinimize, Disabled, NoTab, NoResize, NoPadding</code></td><td>Horus window flags (<code>windowSetNextFlags</code>).</td></tr>
 				<tr><td><code>DrawCmdLayerType</code></td><td><code>Normal, Foreground, Overlay</code></td><td>Draw command layer.</td></tr>
 				<tr><td><code>ImageFitType</code></td><td><code>None, KeepAspect, Stretch</code></td><td>How an image is fitted in the image widget.</td></tr>
+				<tr><td><code>SpinnerStyle</code></td><td><code>Arc, Dots, Bars, Pulse</code></td><td>Loading spinner animation styles used in the spinner widget.</td></tr>
 				<tr><td><code>TextInputFlags</code></td><td><code>None, NumericOnly, HexOnly, Custom, AutoSelectAll</code></td><td>Text input modes.</td></tr>
 				<tr><td><code>MultilineTextInputFlags</code></td><td><code>None, SpacesOnTab, LineNumbers, AutoSelectAll, HighlightCurrentLine, WordWrap</code></td><td>Multiline text input modes.</td></tr>
 				<tr><td><code>ListSelectionMode</code></td><td><code>Single, Multiple</code></td><td>List selection mode.</td></tr>
@@ -355,6 +385,7 @@
 				<tr><td><code>PopupFlags</code></td><td><code>None, FadeBackground, Centered, BelowLastWidget, RightSideLastWidget, CustomPosition, SameLayer, TopMost, IsMenu, LayerOnMouseInside, NoScale</code></td><td>Popup widget placement and scaling flags.</td></tr>
 				<tr><td><code>ContextMenuFlags</code></td><td><code>None</code></td><td>Context menu flags (reserved for future use).</td></tr>
 				<tr><td><code>ColorPickerFlags</code></td><td><code>NoAlpha, Hdr, Float, PopupApplyButtons, ShowPalette</code></td><td>Color picker flags.</td></tr>
+				<tr><td><code>DateTimePickerFlags</code></td><td><code>None, ShowDate, ShowTime, ShowSeconds, PopupApplyButtons</code></td><td>Date time picker flags. With no ShowDate/ShowTime flag both parts are shown.</td></tr>
 				<tr><td><code>CircularSliderFlags</code></td><td><code>Normal, ShowValueInCenter</code></td><td>Circular slider flags.</td></tr>
 				<tr><td><code>CustomFileDialogFlags</code></td><td><code>None, SaveFile, PickFolder</code></td><td>Custom file dialog flags.</td></tr>
 				<tr><td><code>VectorEditorFlags</code></td><td><code>None, AutoSelectAll, IndeterminateX, IndeterminateY, IndeterminateZ</code></td><td>Vector editor flags.</td></tr>

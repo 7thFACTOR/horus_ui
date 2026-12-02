@@ -24,6 +24,7 @@ if(WIN32)
 endif(WIN32)
 
 add_executable(${PROJECT_NAME} ${SRCS} ${HUI_SRCS} ${HUI_BACKENDS} ${NFD_SRCS} ${PLATFORM_RESOURCES})
+set_target_config_postfix(${PROJECT_NAME})
 
 if(MSVC)
 	# use the embedded manifest from dpi_awareness.rc instead of the linker-generated one
