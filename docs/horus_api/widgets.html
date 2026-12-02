@@ -29,7 +29,7 @@
 <main class="main">
 
 	<h1>Widgets</h1>
-	<p class="lead">All built-in widgets: boxes, popups, message boxes, buttons, inputs, sliders, images, progress, checks, radio, labels, expandable, tree, dropdown, list, selectable, link, separators, viewport, menus, tabs, and immediate state queries.</p>
+	<p class="lead">All built-in widgets: boxes, popups, message boxes, buttons, inputs, sliders, images, progress, spinners, checks, radio, labels, markdown, expandable, tree, dropdown, list, selectable, link, 2D and 3D plots, separators, viewport, menus, tabs, and immediate state queries.</p>
 
 	<h2>Boxes</h2>
 	<div class="member">
@@ -262,6 +262,15 @@
 		<p class="brief">Draw a progress bar widget.</p>
 	</div>
 	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">spinner</span>(<span class="prm">SpinnerStyle</span> style = SpinnerStyle::Arc, <span class="prm">f32</span> size = 0.0f, <span class="prm">f32</span> speed = 1.0f)</code></div>
+		<p class="brief">Draw a loading spinner widget, the spinner always animates and requests a repaint.</p>
+		<ul class="params">
+			<li><span class="pname">style</span> the spinner animation style: Arc, Dots, Bars or Pulse</li>
+			<li><span class="pname">size</span> the spinner diameter, if zero it uses the current line height</li>
+			<li><span class="pname">speed</span> the animation speed multiplier</li>
+		</ul>
+	</div>
+	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">check</span>(<span class="prm">const char*</span> label, <span class="prm">bool*</span> checkVar, <span class="prm">bool*</span> indeterminate = nullptr)</code></div>
 		<p class="brief">Draw a check box widget.</p>
 		<ul class="params">
@@ -312,6 +321,33 @@
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">labelCustomMultiline</span>(<span class="prm">const char*</span> label, <span class="prm">HFont</span> font, <span class="prm">const Color&</span> color, <span class="prm">HAlignType</span> horizontalAlign = HAlignType::Left)</code></div>
 		<p class="brief">Draw a multiline label text widget with a custom font and color.</p>
+	</div>
+
+	<h2>Markdown</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">markdown</span>(<span class="prm">const char*</span> id, <span class="prm">const char*</span> text, <span class="prm">MarkdownFlags</span> flags = MarkdownFlags::None, <span class="prm">const char**</span> clickedLink = nullptr)</code></div>
+		<p class="brief">Draw a markdown document. The whole document is laid out and drawn by this single widget, so a selection can span headings, paragraphs, lists and code blocks, and the copied text keeps the document order.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> the unique widget id</li>
+			<li><span class="pname">text</span> the markdown source, UTF-8</li>
+			<li><span class="pname">flags</span> MarkdownFlags::Selectable allows selecting and copying the rendered text</li>
+			<li><span class="pname">clickedLink</span> if not null, receives the href of the link clicked this frame, valid until the document changes</li>
+		</ul>
+		<p class="returns">Returns true if a link was clicked this frame.</p>
+		<p class="note">Selection is kept as byte offsets in the source, so Ctrl+C copies the plain visible text and Ctrl+Shift+C copies the markdown source of the selection. Right click opens a Copy / Copy as Markdown / Select All / Find menu, Ctrl+F opens a find bar with match highlighting and scroll-to-match, hovering a link shows its href in a tooltip and hovering a code block shows a copy button. Fonts, colors and spacings are configured in Settings::markdown; wrapping, lists, task lists, quotes, fenced and indented code blocks and pipe tables (with column alignment and wrapping cells) are rendered by the widget itself. Images are not loaded, image alt text is shown as italic. Only the lines inside the visible clip rect are drawn.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">Point</span> <span class="fn">markdownView</span>(<span class="prm">const char*</span> id, <span class="prm">const char*</span> text, <span class="prm">f32</span> height, <span class="prm">const Point&</span> scrollPos, <span class="prm">MarkdownFlags</span> flags = MarkdownFlags::Selectable, <span class="prm">const char**</span> clickedLink = nullptr)</code></div>
+		<p class="brief">Draw a scrollable markdown document, a scroll view and a markdown widget wrapped together.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> the unique widget id</li>
+			<li><span class="pname">text</span> the markdown source, UTF-8</li>
+			<li><span class="pname">height</span> the scroll view height</li>
+			<li><span class="pname">scrollPos</span> the scroll position, returned by the function so it persists between frames</li>
+			<li><span class="pname">flags</span> the markdown flags</li>
+			<li><span class="pname">clickedLink</span> if not null, receives the href of the link clicked this frame</li>
+		</ul>
+		<p class="returns">Returns the new scroll position.</p>
 	</div>
 
 	<h2>Expandable & tree nodes</h2>
@@ -403,7 +439,7 @@
 	<h2>Flowgraph</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowgraph</span>(<span class="prm">const char*</span> id, <span class="prm">FlowGraphState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
-		<p class="brief">Draw a node graph editor. Nodes have input slots on the left and output slots on the right, with labels next to each slot. Drag a node body with the left mouse button to move it; clicking a node brings it to the front. Drag an output slot onto a compatible input slot to create a connection; drag a connected input slot to detach that link and drop it on another input; drag an empty input slot to an output slot to create the connection in reverse. Dropping a connection on empty space opens a filterable, category grouped node create popup built from <code>nodeTemplates</code>. Dragging empty space draws a marquee that selects nodes, and a selected group moves together. Nodes with <code>isGroup</code> set are background group boxes: they stay behind links and normal nodes, only order among themselves, and resize from their bottom-right handle. Moving a group carries every node whose center is inside the group. Slots use the per-type <code>FlowGraphSlotTypeColor</code> palette and unconnected slots are faded; hovering a slot or its label highlights all connections touching it. Right clicking a slot deletes its connections, while right dragging empty space pans; the wheel zooms around the cursor. Double click a node title to rename it in place. Set <code>FlowGraphState::flowAnimationPlaying</code> to animate a width/color flow pulse and travelling glow dots from the selected node down its connections. Connections can be curves, right angle segments or straight stubs joined by a diagonal line. The theme provides the canvas, node body, title bar and slot elements; the node <code>drawPreview</code> callback draws arbitrary content in the node preview area. Slot labels are hidden when the zoomed text becomes too small, and new connections are validated against <code>FlowGraphState::connectionRules</code> (an empty rule list allows any type pair). The caller owns the <code>FlowGraphState</code> and passes it in every frame.</p>
+		<p class="brief">Draw a node graph editor. Nodes have input slots on the left and output slots on the right, with labels next to each slot. Drag a node body with the left mouse button to move it; clicking a node brings it to the front. Drag an output slot onto a compatible input slot to create a connection; drag a connected input slot to detach that link and drop it on another input; drag an empty input slot to an output slot to create the connection in reverse. Dropping a connection on empty space, including a node body away from its slots, opens a filterable, category grouped node create popup built from <code>nodeTemplates</code>; a right click without dragging opens the same popup. Dragging empty space draws a marquee that selects nodes, and a selected group moves together. Nodes with <code>isGroup</code> set are background group boxes with their own body and title bar colors: they stay behind links and normal nodes, only order among themselves, and resize from a triangular handle in their bottom-right corner. Moving a group carries every node whose center is inside the group. Slots use the per-type <code>FlowGraphSlotTypeColor</code> palette and unconnected slots are faded; hovering a slot or its label highlights all connections touching it, and hovering a connected slot shows its connected node and slot name in a tooltip. Use <code>flowGraphSignalSlotType</code> for one-to-one logic signal pins. Right clicking a slot deletes its connections, while right dragging empty space pans; the wheel zooms around the cursor. Double click a node title to rename it in place. Clicking the arrow at the right of a node title bar collapses the node to just its header, hiding the slots and preview, and clicking it again expands the node. Set <code>FlowGraphState::flowAnimationPlaying</code> to animate a width/color flow pulse and travelling glow dots from the selected node down its connections. The global <code>FlowGraphState::linkStyle</code> selects the connection shape for the whole graph: curves, right angle segments or straight stubs joined by a diagonal line. Hovering a connection highlights it when the mouse is within <code>FlowGraphSettings::connectionHitDistance</code> of the actual path. With <code>FlowGraphState::snapToGrid</code> enabled, moved nodes and resized groups snap to <code>FlowGraphSettings::gridSpacing</code>. The theme provides the canvas, node body, title bar and slot elements; the node <code>drawPreview</code> callback draws arbitrary content in the node preview area. Slot labels are hidden when the zoomed text becomes too small, and new connections are validated against <code>FlowGraphState::connectionRules</code> (an empty rule list allows any type pair). The caller owns the <code>FlowGraphState</code> and passes it in every frame.</p>
 		<ul class="params">
 			<li><span class="pname">id</span> unique widget id</li>
 			<li><span class="pname">state</span> the flowgraph state, owned by the caller and passed to the widget every frame</li>
@@ -416,6 +452,211 @@
 		<p class="brief">Zoom and pan the flowgraph so all nodes fit inside the last visible widget rect recorded in <code>FlowGraphState::viewRect</code>.</p>
 		<ul class="params"><li><span class="pname">state</span> the flowgraph state</li></ul>
 		<p class="returns">Returns true if the view was changed.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">std::string</span> <span class="fn">flowGraphStateToJson</span>(<span class="prm">const FlowGraphState&amp;</span> state)</code></div>
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowGraphStateFromJson</span>(<span class="prm">FlowGraphState&amp;</span> state, <span class="prm">const char*</span> json)</code></div>
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowGraphStateSaveToFile</span>(<span class="prm">const FlowGraphState&amp;</span> state, <span class="prm">const char*</span> filename)</code></div>
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowGraphStateLoadFromFile</span>(<span class="prm">FlowGraphState&amp;</span> state, <span class="prm">const char*</span> filename)</code></div>
+		<p class="brief">Serialize a flowgraph to JSON or load one back, declared in <code>json_flowgraph_state.h</code>. The JSON stores the nodes (titles, positions, collapsed flags, group sizes, preview heights and slots), links, view <code>pan</code> and <code>zoom</code>, <code>snapToGrid</code>, the global <code>linkStyle</code>, the connection rules and the slot type colors. These view fields and <code>snapToGrid</code> are also public on <code>FlowGraphState</code> and can be read or set directly at any time. Node templates, preview callbacks, user data, selection and the flow animation are not serialized. Loading replaces the serialized fields, keeps the node templates and drops invalid links.</p>
+		<ul class="params">
+			<li><span class="pname">state</span> the flowgraph state</li>
+			<li><span class="pname">json</span> the JSON text for <code>flowGraphStateFromJson</code></li>
+			<li><span class="pname">filename</span> the JSON file, relative to the executable, and it uses the Horus file I/O services</li>
+		</ul>
+		<p class="returns"><code>flowGraphStateToJson</code> returns the JSON text, the other functions return true on success.</p>
+	</div>
+
+	<h2>Plot</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plotBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height = 0.0f, <span class="prm">PlotFlags</span> flags = PlotFlags::None)</code></div>
+		<p class="brief">Begin a 2D plot inspired by implot. Add the series for the current frame with the <code>plotLine</code>, <code>plotScatter</code>, <code>plotStairs</code>, <code>plotShaded</code>, <code>plotBars</code>, <code>plotBarGroups</code>, <code>plotErrorBars</code>, <code>plotStems</code>, <code>plotInfiniteLines</code>, <code>plotHeatmap</code>, <code>plotHistogram</code>, <code>plotDigital</code>, <code>plotText</code> or <code>plotDummy</code> functions, then call <code>plotEnd</code>. The widget keeps its own persistent view state keyed by <code>id</code>: axes limits, auto fitting, pan and zoom, and hidden legend entries. Drag with the left mouse button to pan, use the wheel to zoom around the cursor, and double click or press <code>A</code> to fit the data. Holding Shift restricts zoom and pan to the X axis, Control to the Y axis. Clicking a legend entry hides or shows that series. Colors and grid parameters come from the <code>PlotBody</code> theme element when <code>PlotSettings::useThemeColors</code> is true.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">height</span> the widget height, if zero it takes the remaining layout height or the settings default</li>
+			<li><span class="pname">flags</span> <code>PlotFlags::NoTitle</code>, <code>NoLegend</code>, <code>NoMouseText</code>, <code>NoZoom</code>, <code>NoPan</code>, <code>Crosshairs</code> or <code>NoFrame</code></li>
+		</ul>
+		<p class="returns">Returns true, <code>plotEnd</code> must always be called after a successful <code>plotBegin</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotEnd</span>()</code></div>
+		<p class="brief">End the current plot and draw all the series added since <code>plotBegin</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotSetupTitle</span>(<span class="prm">const char*</span> title)</code></div>
+		<p class="brief">Set the title shown on top of the current plot.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotSetupAxes</span>(<span class="prm">const char*</span> xLabel = nullptr, <span class="prm">const char*</span> yLabel = nullptr, <span class="prm">PlotAxisFlags</span> xFlags = PlotAxisFlags::None, <span class="prm">PlotAxisFlags</span> yFlags = PlotAxisFlags::None)</code></div>
+		<p class="brief">Set the axis labels and flags. Axis flags include <code>NoLabel</code>, <code>NoGridLines</code>, <code>NoTickMarks</code>, <code>NoTickLabels</code>, <code>Opposite</code>, <code>Invert</code>, <code>Lock</code> and <code>AutoFit</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotSetupAxesLimits</span>(<span class="prm">f32</span> xMin, <span class="prm">f32</span> xMax, <span class="prm">f32</span> yMin, <span class="prm">f32</span> yMax, <span class="prm">PlotLimitsCond</span> cond = PlotLimitsCond::Once)</code></div>
+		<p class="brief">Set the visible axis limits. <code>PlotLimitsCond::Once</code> applies them the first time and lets the user pan and zoom afterwards, <code>Always</code> forces them every frame, and <code>AutoFit</code> fits the axes to the plotted data every frame. Without a call the axes auto fit the data.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotSetupLegend</span>(<span class="prm">PlotLocation</span> location = PlotLocation::NorthWest, <span class="prm">PlotLegendFlags</span> flags = PlotLegendFlags::None)</code></div>
+		<p class="brief">Set where the legend is drawn inside the plot area and its flags (<code>NoHighlight</code>, <code>Horizontal</code>).</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotSetupMouseText</span>(<span class="prm">PlotLocation</span> location = PlotLocation::SouthEast)</code></div>
+		<p class="brief">Set the location of the mouse coordinates text drawn inside the plot area when the mouse is over it.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plotIsHovered</span>()</code></div>
+		<p class="brief">Returns true if the last drawn plot is hovered.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plotGetLimits</span>(<span class="prm">f32*</span> xMin, <span class="prm">f32*</span> xMax, <span class="prm">f32*</span> yMin, <span class="prm">f32*</span> yMax)</code></div>
+		<p class="brief">Get the visible limits of the last drawn plot. Any of the output pointers can be null.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plotGetMousePosition</span>(<span class="prm">f32*</span> x, <span class="prm">f32*</span> y)</code></div>
+		<p class="brief">Get the mouse position in plot coordinates of the last drawn plot.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotLine</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white, <span class="prm">f32</span> lineWidth = 1.0f)</code></div>
+		<p class="brief">Add a line series. The X and Y arrays must contain <code>count</code> elements and stay valid until <code>plotEnd</code>. The label is shown in the legend when it is not empty.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotScatter</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white, <span class="prm">f32</span> markerSize = 0.0f)</code></div>
+		<p class="brief">Add a scatter series. A zero marker size uses the settings default.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotStairs</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white, <span class="prm">f32</span> lineWidth = 1.0f)</code></div>
+		<p class="brief">Add a stairs (step) series.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotShaded</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">f32</span> yReference, <span class="prm">const Color&</span> color = Color::fromU8(80, 150, 240, 70))</code></div>
+		<p class="brief">Add a filled area between the series and a reference Y value. Use the alpha channel for transparency.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotBars</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">f32</span> barWidth = 0.67f, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add a bar series, the bars are centered on the X values and start from Y = 0.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotBarGroups</span>(<span class="prm">const char* const*</span> labels, <span class="prm">const f32*</span> values, <span class="prm">u32</span> itemCount, <span class="prm">u32</span> groupCount, <span class="prm">f32</span> groupWidth = 0.67f, <span class="prm">f32</span> shift = 0.0f)</code></div>
+		<p class="brief">Add grouped bars. The values are item-major, <code>values[item * groupCount + group]</code>, and each item gets its own legend entry and color.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotErrorBars</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">const f32*</span> errNeg, <span class="prm">const f32*</span> errPos, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add vertical error bars with caps, using the negative and positive error arrays.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotStems</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">f32</span> yReference = 0.0f, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add stems: a line from the reference Y value to each point, with a small marker at the point.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotInfiniteLines</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> values, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white, <span class="prm">bool</span> horizontal = false)</code></div>
+		<p class="brief">Add lines spanning the whole plot at the given positions.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotHeatmap</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> values, <span class="prm">u32</span> rows, <span class="prm">u32</span> cols, <span class="prm">f32</span> scaleMin = 0.0f, <span class="prm">f32</span> scaleMax = 0.0f)</code></div>
+		<p class="brief">Add a row-major heatmap covering X = 0..cols and Y = 0..rows. When <code>scaleMax &lt;= scaleMin</code> the color ramp range is detected from the values.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotHistogram</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> values, <span class="prm">u32</span> count, <span class="prm">u32</span> bins = 0, <span class="prm">bool</span> cumulative = false, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add a histogram of the given samples. Zero bins uses a bin count based on the sample count, and <code>cumulative</code> accumulates the bin counts.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotDigital</span>(<span class="prm">const char*</span> label, <span class="prm">const f32*</span> xs, <span class="prm">const f32*</span> ys, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add a digital (logic) series, values above 0.5 are drawn high.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotText</span>(<span class="prm">f32</span> x, <span class="prm">f32</span> y, <span class="prm">const char*</span> text, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Draw text at a plot position.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plotDummy</span>(<span class="prm">const char*</span> label, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add a legend only entry without drawing anything.</p>
+	</div>
+
+	<h2>3D Plot</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plot3dBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height = 0.0f, <span class="prm">Plot3DFlags</span> flags = Plot3DFlags::None)</code></div>
+		<p class="brief">Begin a 3D plot with an orbit camera. Add the series for the current frame with the <code>plot3dLine</code>, <code>plot3dScatter</code>, <code>plot3dBars</code>, <code>plot3dSurface</code>, <code>plot3dMesh</code>, <code>plot3dText</code> or <code>plot3dDummy</code> functions, then call <code>plot3dEnd</code>. The widget keeps its own persistent view state keyed by <code>id</code>: axis limits, auto fitting, the orbit camera (yaw, pitch, zoom and pan) and hidden legend entries. Drag with the left mouse button to orbit, drag with the right or middle mouse button to pan, use the wheel to zoom, and double click or press <code>A</code> to reset the view and fit the data. Solid series are shaded and depth sorted; the wall grids, bounding box and axis labels come from the <code>Plot3DBody</code> theme element when <code>Plot3DSettings::useThemeColors</code> is true.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">height</span> the widget height, if zero it takes the remaining layout height or the settings default</li>
+			<li><span class="pname">flags</span> <code>NoTitle</code>, <code>NoLegend</code>, <code>NoMouseText</code>, <code>NoZoom</code>, <code>NoOrbit</code>, <code>NoPan</code>, <code>NoGrid</code>, <code>NoBox</code> or <code>NoAxes</code></li>
+		</ul>
+		<p class="returns">Returns true, <code>plot3dEnd</code> must always be called after a successful <code>plot3dBegin</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dEnd</span>()</code></div>
+		<p class="brief">End the current 3D plot and draw all the series added since <code>plot3dBegin</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSetupTitle</span>(<span class="prm">const char*</span> title)</code></div>
+		<p class="brief">Set the title shown on top of the current 3D plot.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSetupAxes</span>(<span class="prm">const char*</span> xLabel = nullptr, <span class="prm">const char*</span> yLabel = nullptr, <span class="prm">const char*</span> zLabel = nullptr, <span class="prm">Plot3DAxisFlags</span> xFlags = Plot3DAxisFlags::None, <span class="prm">Plot3DAxisFlags</span> yFlags = Plot3DAxisFlags::None, <span class="prm">Plot3DAxisFlags</span> zFlags = Plot3DAxisFlags::None)</code></div>
+		<p class="brief">Set the axis labels and flags. Axis flags include <code>NoLabel</code>, <code>NoGridLines</code>, <code>NoTickLabels</code>, <code>Lock</code> and <code>AutoFit</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSetupAxesLimits</span>(<span class="prm">f32</span> xMin, <span class="prm">f32</span> xMax, <span class="prm">f32</span> yMin, <span class="prm">f32</span> yMax, <span class="prm">f32</span> zMin, <span class="prm">f32</span> zMax, <span class="prm">PlotLimitsCond</span> cond = PlotLimitsCond::Once)</code></div>
+		<p class="brief">Set the visible axis limits. <code>PlotLimitsCond::Once</code> applies them the first time, <code>Always</code> forces them every frame, and <code>AutoFit</code> fits the axes to the plotted data every frame. Without a call the axes auto fit the data.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSetupLegend</span>(<span class="prm">PlotLocation</span> location = PlotLocation::NorthWest, <span class="prm">PlotLegendFlags</span> flags = PlotLegendFlags::None)</code></div>
+		<p class="brief">Set where the legend is drawn inside the 3D plot area and its flags.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSetupMouseText</span>(<span class="prm">PlotLocation</span> location = PlotLocation::SouthEast)</code></div>
+		<p class="brief">Set the location of the mouse coordinates text. The coordinates are the mouse position on the view plane through the plot center.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plot3dIsHovered</span>()</code></div>
+		<p class="brief">Returns true if the last drawn 3D plot is hovered.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plot3dGetLimits</span>(<span class="prm">f32*</span> xMin, <span class="prm">f32*</span> xMax, <span class="prm">f32*</span> yMin, <span class="prm">f32*</span> yMax, <span class="prm">f32*</span> zMin, <span class="prm">f32*</span> zMax)</code></div>
+		<p class="brief">Get the visible limits of the last drawn 3D plot. Any of the output pointers can be null.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plot3dGetMousePosition</span>(<span class="prm">f32*</span> x, <span class="prm">f32*</span> y, <span class="prm">f32*</span> z)</code></div>
+		<p class="brief">Get the mouse position in 3D plot coordinates on the view plane through the plot center.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plot3dGetCamera</span>(<span class="prm">f32*</span> yaw, <span class="prm">f32*</span> pitch, <span class="prm">f32*</span> zoom)</code></div>
+		<p class="brief">Get the orbit camera yaw, pitch and zoom of the last drawn 3D plot.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSetCamera</span>(<span class="prm">f32</span> yaw, <span class="prm">f32</span> pitch, <span class="prm">f32</span> zoom)</code></div>
+		<p class="brief">Set the orbit camera yaw, pitch and zoom of the current or last 3D plot.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dResetView</span>()</code></div>
+		<p class="brief">Reset the camera to its default orientation and fit the axes of the current or last 3D plot to its data.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dLine</span>(<span class="prm">const char*</span> label, <span class="prm">const Point3*</span> points, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white, <span class="prm">f32</span> lineWidth = 1.0f)</code></div>
+		<p class="brief">Add a 3D line series. The points must contain <code>count</code> elements and stay valid until <code>plot3dEnd</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dScatter</span>(<span class="prm">const char*</span> label, <span class="prm">const Point3*</span> points, <span class="prm">u32</span> count, <span class="prm">const Color&</span> color = Color::white, <span class="prm">f32</span> markerSize = 0.0f)</code></div>
+		<p class="brief">Add a 3D scatter series. A zero marker size uses the settings default.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dBars</span>(<span class="prm">const char*</span> label, <span class="prm">const Point3*</span> bases, <span class="prm">const f32*</span> heights, <span class="prm">u32</span> count, <span class="prm">f32</span> barSize = 0.3f, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add 3D bars. Each bar starts at a base point and extends along the Y axis by its height.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dSurface</span>(<span class="prm">const char*</span> label, <span class="prm">const Point3*</span> points, <span class="prm">u32</span> rows, <span class="prm">u32</span> cols, <span class="prm">const Color&</span> color = Color::white, <span class="prm">bool</span> wireframe = false)</code></div>
+		<p class="brief">Add a surface built from a row-major grid of points. The solid surface is shaded by its normals; <code>wireframe</code> draws only the grid lines.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dMesh</span>(<span class="prm">const char*</span> label, <span class="prm">const Point3*</span> vertices, <span class="prm">u32</span> vertexCount, <span class="prm">const u32*</span> indices, <span class="prm">u32</span> indexCount, <span class="prm">const Color&</span> color = Color::white, <span class="prm">bool</span> cullBackFaces = true)</code></div>
+		<p class="brief">Add a triangle mesh. The indices reference the vertex array and their count is a multiple of three. Back facing triangles are culled by default, so the mesh must use counter-clockwise outward winding; pass <code>false</code> for open meshes or meshes with inconsistent winding.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dText</span>(<span class="prm">const Point3&</span> position, <span class="prm">const char*</span> text, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Draw text at a 3D plot position.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">plot3dDummy</span>(<span class="prm">const char*</span> label, <span class="prm">const Color&</span> color = Color::white)</code></div>
+		<p class="brief">Add a legend only entry without drawing anything.</p>
 	</div>
 
 	<h2>Separators & spacing</h2>

@@ -20,6 +20,10 @@
             "file": "fonts/JetBrainsMono-Regular.ttf",
             "size": 26
         },
+        "markdown-code": {
+            "file": "fonts/JetBrainsMono-Regular.ttf",
+            "size": 12
+        },
         "medium": {
             "file": "fonts/Inter-Regular.ttf",
             "size": 13
@@ -95,7 +99,8 @@
     },
 "settings": {
         "dockPreviewNativeWindowsColorTint": "192 192 208 255",
-        "dockPreviewInsideWindowsColorTint": "160 160 180 150"
+        "dockPreviewInsideWindowsColorTint": "160 160 180 150",
+        "comboSliderOutOfRangeTextColor": "200 0 0 255"
     },
     "widgets": {
         "button": {
@@ -1655,6 +1660,24 @@
                 }
             }
         },
+        "spinner": {
+            "spinnerBody": {
+                "normal": {
+                    "color": "0 0 128 255"
+                },
+                "disabled": {
+                    "color": "128 128 128 255"
+                }
+            },
+            "spinnerTrack": {
+                "normal": {
+                    "color": "0 0 128 50"
+                },
+                "disabled": {
+                    "color": "128 128 128 40"
+                }
+            }
+        },
         "messageBox": {
             "errorImage": {
                 "normal": {
@@ -1920,9 +1943,12 @@
                 "gridColor": "0 0 0 24",
                 "gridStrongColor": "0 0 0 48",
                 "connectionColor": "0 0 0 200",
+                "validConnectionColor": "0 150 0 255",
                 "connectionHighlightColor": "0 0 255 255",
                 "selectionColor": "200 0 0 255",
                 "invalidConnectionColor": "200 0 0 255",
+                "groupBodyColor": "144 152 136 255",
+                "groupHeaderColor": "64 96 64 255",
                 "normal": {
                     "color": "160 160 160 255",
                     "textColor": "black",
@@ -1934,8 +1960,8 @@
                 "paddingY": "8",
                 "dimTextColor": "48 48 48 255",
                 "normal": {
-                    "image": "win94/box",
-                    "border": 3,
+                    "image": "win94/dropdown_list_body",
+                    "border": 2,
                     "color": "192 192 192 255",
                     "textColor": "0 0 0 255",
                     "font": "normal"
@@ -1958,8 +1984,8 @@
             "flowGraphNodeHeader": {
                 "height": 24,
                 "normal": {
-                    "image": "win94/box",
-                    "border": 3,
+                    "image": "win94/dropdown_list_body",
+                    "border": 2,
                     "color": "0 0 128 255",
                     "textColor": "255 255 255 255",
                     "font": "normal-bold"
@@ -1997,6 +2023,41 @@
                 "hovered": {
                     "color": "220 0 0 255",
                     "textColor": "220 0 0 255"
+                }
+            }
+        },
+        "plot": {
+            "plotBody": {
+                "backgroundColor": "192 192 192 255",
+                "plotBackgroundColor": "240 240 240 255",
+                "gridColor": "0 0 0 18",
+                "gridStrongColor": "0 0 0 36",
+                "axisColor": "80 80 80 255",
+                "dimTextColor": "48 48 48 255",
+                "legendBackgroundColor": "224 224 224 235",
+                "legendBorderColor": "0 0 0 48",
+                "crosshairColor": "0 0 0 60",
+                "normal": {
+                    "color": "192 192 192 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                }
+            }
+        },
+        "plot3d": {
+            "plot3DBody": {
+                "backgroundColor": "192 192 192 255",
+                "gridColor": "0 0 0 18",
+                "gridStrongColor": "0 0 0 36",
+                "axisColor": "80 80 80 255",
+                "boxColor": "64 64 64 255",
+                "dimTextColor": "48 48 48 255",
+                "legendBackgroundColor": "224 224 224 235",
+                "legendBorderColor": "0 0 0 48",
+                "normal": {
+                    "color": "192 192 192 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
                 }
             }
         }

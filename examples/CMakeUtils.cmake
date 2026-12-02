@@ -78,6 +78,16 @@ macro(add_source_group FILTER_NAME SOURCE_PATH TARGET_LIST)
    list(APPEND ${TARGET_LIST} "${TEMP_SRC}")
 endmacro(add_source_group)
 
+# Add a per-configuration postfix to an executable or library target name.
+# Debug -> _d, RelWithDebInfo -> _rd, Release and MinSizeRel keep the base name.
+function(set_target_config_postfix TARGET_NAME)
+	set_target_properties(${TARGET_NAME} PROPERTIES
+		OUTPUT_NAME_DEBUG "${TARGET_NAME}_d"
+		OUTPUT_NAME_RELWITHDEBINFO "${TARGET_NAME}_rd"
+		OUTPUT_NAME_RELEASE "${TARGET_NAME}"
+		OUTPUT_NAME_MINSIZEREL "${TARGET_NAME}")
+endfunction()
+
 macro(link_libs TARGET_LIST)
 	if(WINDOWS)
 		target_link_libraries(${TARGET_LIST} PUBLIC "shlwapi"  "Ws2_32" "Wininet" "dbghelp"

@@ -16,6 +16,7 @@
 		"menu.edit.delete": "Șterge",
 		"menu.view": "Vizualizare",
 		"menu.view.viewport": "Vizualizator",
+		"menu.view.flowgraph": "Graf de flux",
 		"menu.view.scene_tree": "Arbore scenă",
 		"menu.view.object_inspector": "Inspector obiect",
 		"menu.view.asset_browser": "Browser resurse",

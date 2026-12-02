@@ -1231,6 +1231,10 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 		ctx->theme->elements[(u32)WidgetElementId::ProgressBack].setStyle(styleName);
 		ctx->theme->elements[(u32)WidgetElementId::ProgressFill].setStyle(styleName);
 		break;
+	case WidgetType::Spinner:
+		ctx->theme->elements[(u32)WidgetElementId::SpinnerBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::SpinnerTrack].setStyle(styleName);
+		break;
 	case WidgetType::Image:
 		break;
 	case WidgetType::Check:
@@ -1339,6 +1343,12 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 		ctx->theme->elements[(u32)WidgetElementId::FlowGraphNodeHeader].setStyle(styleName);
 		ctx->theme->elements[(u32)WidgetElementId::FlowGraphInputSlot].setStyle(styleName);
 		ctx->theme->elements[(u32)WidgetElementId::FlowGraphOutputSlot].setStyle(styleName);
+		break;
+	case WidgetType::Plot:
+		ctx->theme->elements[(u32)WidgetElementId::PlotBody].setStyle(styleName);
+		break;
+	case WidgetType::Plot3D:
+		ctx->theme->elements[(u32)WidgetElementId::Plot3DBody].setStyle(styleName);
 		break;
 	}
 }

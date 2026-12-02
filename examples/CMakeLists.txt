@@ -26,6 +26,14 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL ${CMAKE_BINARY_DIR}/../bin)
 link_directories(${CMAKE_BINARY_DIR}/lib ${CMAKE_BINARY_DIR}/../bin)
 
 add_subdirectory(libs)
+
+# per-configuration library postfixes; the example executables get the same
+# postfixes through set_target_config_postfix()
+set(CMAKE_DEBUG_POSTFIX "_d")
+set(CMAKE_RELWITHDEBINFO_POSTFIX "_rd")
+set(CMAKE_RELEASE_POSTFIX "")
+set(CMAKE_MINSIZEREL_POSTFIX "")
+
 add_subdirectory(example_demo_only)
 add_subdirectory(examples_level_editor)
 

@@ -61,6 +61,15 @@ static ThemeElement::State* comboSliderElementState(ThemeElement& element, bool 
 	return &element.normalState();
 }
 
+// color of the edit text while the typed value is outside the allowed range,
+// themeable through the comboSliderOutOfRangeTextColor theme setting
+static Color comboSliderOutOfRangeTextColor()
+{
+	const char* colorStr = themeGetUserSetting(ctx->theme, "comboSliderOutOfRangeTextColor");
+
+	return (colorStr && strcmp(colorStr, "")) ? colorFromText(colorStr) : Color::red;
+}
+
 static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, bool useRange, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, u32 decimalPlaces = 4)
 {
 	auto& leftButtonElem = ctx->theme->getElement(WidgetElementId::ComboSliderLeftButton);
@@ -233,7 +242,28 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		}
 
 		widgetSetNextHeight(ctx->comboSlider.editHeight);
-		textInput(comboSliderEditInputId, ctx->comboSlider.text, ComboSliderState::maxTextSize, TextInputFlags::NumericOnly | TextInputFlags::AutoSelectAll);
+
+		// check the text before it is clamped on commit, so an out of range value
+		// can be flagged while the user types; the live text is used when this
+		// text input is active, otherwise the buffer synced on the last frame
+		WidgetId editId = genId(comboSliderEditInputId);
+		char typedText[ComboSliderState::maxTextSize] = { 0 };
+
+		if (ctx->textInput.id == editId)
+			ctx->settings.services.utf32To8NoAlloc(ctx->textInput.text.data(), ctx->textInput.text.size(), typedText, sizeof(typedText) - 1);
+		else
+			strncpy(typedText, ctx->comboSlider.text, sizeof(typedText) - 1);
+
+		f32 typedValue = (f32)atof(typedText);
+		bool outOfRange = useRange
+			&& !ctx->widget.disabled
+			&& strpbrk(typedText, "0123456789") != nullptr
+			&& (typedValue < minVal || typedValue > maxVal);
+		Color outOfRangeColor = comboSliderOutOfRangeTextColor();
+
+		textInput(comboSliderEditInputId, ctx->comboSlider.text, ComboSliderState::maxTextSize,
+			TextInputFlags::NumericOnly | TextInputFlags::AutoSelectAll,
+			nullptr, 0, false, "*", outOfRange ? &outOfRangeColor : nullptr);
 
 		if (wasClickedToEdit)
 		{

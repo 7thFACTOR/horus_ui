@@ -3,6 +3,8 @@
 #include "../common/material_icon_atlas.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -210,6 +212,35 @@ int main(int argc, char** args)
 	bool scalePending = false;
 	bool scaleUserOverride = false;
 
+	// averages of the Horus UI frame and the render submit/present time, refreshed once per second
+	using TimingClock = std::chrono::high_resolution_clock;
+	auto timingWindowStart = TimingClock::now();
+	f32 horusTimingAccumMs = 0.0f;
+	f32 renderTimingAccumMs = 0.0f;
+	u32 timingAccumCount = 0;
+	f32 horusAvgMs = 0.0f;
+	f32 renderAvgMs = 0.0f;
+
+	auto addFrameTiming = [&](f32 horusMs, f32 renderMs)
+	{
+		horusTimingAccumMs += horusMs;
+		renderTimingAccumMs += renderMs;
+		timingAccumCount++;
+
+		auto now = TimingClock::now();
+		std::chrono::duration<double> windowDuration = now - timingWindowStart;
+
+		if (windowDuration.count() >= 1.0 && timingAccumCount > 0)
+		{
+			horusAvgMs = horusTimingAccumMs / (f32)timingAccumCount;
+			renderAvgMs = renderTimingAccumMs / (f32)timingAccumCount;
+			horusTimingAccumMs = 0.0f;
+			renderTimingAccumMs = 0.0f;
+			timingAccumCount = 0;
+			timingWindowStart = now;
+		}
+	};
+
 	while (!exitNow)
 	{
 		try
@@ -302,6 +333,8 @@ int main(int argc, char** args)
 				scalePending = false;
 			}
 
+			auto frameStartTime = std::chrono::high_resolution_clock::now();
+
 			hui::renderBegin();
 			hui::frameBegin();
 			hui::skipRenderingThisFrame(!lastEventInQueue);
@@ -346,6 +379,17 @@ int main(int argc, char** args)
 			}
 
 			hui::line();
+
+			char timingText[160];
+			snprintf(
+				timingText,
+				sizeof(timingText),
+				"Horus avg: %.2f ms    Render avg: %.2f ms    Total avg: %.2f ms",
+				horusAvgMs,
+				renderAvgMs,
+				horusAvgMs + renderAvgMs);
+			hui::label(timingText);
+
 			hui::space();
 
 			hui::showDemo();
@@ -354,10 +398,22 @@ int main(int argc, char** args)
 			hui::paddingPop(hui::PaddingType::Layout);
 
 			hui::frameEnd();
+			auto frameEndTime = std::chrono::high_resolution_clock::now();
+			auto renderStartTime = frameEndTime;
+
 			hui::renderEnd();
 
 			if (lastEventInQueue)
 				hui::presentNativeWindow(mainWnd);
+
+			if (lastEventInQueue)
+			{
+				auto renderEndTime = std::chrono::high_resolution_clock::now();
+				f32 horusMs = (f32)std::chrono::duration<double, std::milli>(frameEndTime - frameStartTime).count();
+				f32 renderMs = (f32)std::chrono::duration<double, std::milli>(renderEndTime - renderStartTime).count();
+
+				addFrameTiming(horusMs, renderMs);
+			}
 		};
 
 		if (eventCount)

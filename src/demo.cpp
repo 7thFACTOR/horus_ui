@@ -1,4 +1,5 @@
 #include <horus.h>
+#include "json_flowgraph_state.h"
 #include "native_file_dialogs.h"
 #include "theme.h"
 #include "util.h"
@@ -141,6 +142,15 @@ struct DemoState
 	i32 imeCompositionLength = 0;
 	bool imeComposing = false;
 
+	// markdown
+	bool expandMarkdown = false;
+	bool disableMarkdown = false;
+	bool markdownSampleLoaded = false;
+	std::string markdownText;
+	std::string markdownFilePath;
+	std::string markdownClickedLink;
+	Point markdownScrollPos = { 0, 0 };
+
 	// textInput Multiline
 	char multiText[4096] =
 		"-- demo.lua\n"
@@ -232,6 +242,7 @@ struct DemoState
 	bool expandComboSlider = false;
 	bool expandCircularSlider = false;
 	bool expandProgress = false;
+	bool expandSpinner = false;
 	bool expandCheck = false;
 	bool expandRadio = false;
 	bool expandLabel = false;
@@ -244,6 +255,7 @@ struct DemoState
 	bool expandTabs = false;
 	bool expandBox = false;
 	bool expandColorPicker = false;
+	bool expandDateTimePicker = false;
 	bool expandVecEditors = false;
 	bool expandImages = false;
 	bool expandMenus = false;
@@ -280,6 +292,7 @@ struct DemoState
 	bool disableTabs = false;
 	bool disableBox = false;
 	bool disableColorPicker = false;
+	bool disableDateTimePicker = false;
 	bool disableVecEditors = false;
 	bool disableImages = false;
 	bool disableMenus = false;
@@ -381,6 +394,10 @@ struct DemoState
 	Color customPickerColors[16] = {};
 	u32 customPickerColorCount = 0;
 
+	// date time picker
+	DateTime pickerDateTime = DateTime(2026, 12, 1, 14, 30, 0);
+	bool dateTimeSeconds = false;
+
 	// Animation editor
 	AnimationEditorState animationEditorState;
 	bool animationEditorInitialized = false;
@@ -397,6 +414,47 @@ struct DemoState
 	bool expandFlowGraph = false;
 	bool disableFlowGraph = false;
 	i32 flowGraphLinkStyle = 0;
+
+	// Plot
+	bool expandPlot = false;
+	bool disablePlot = false;
+	bool plotAnimate = true;
+	bool plotResetView = true;
+	bool plotInitialized = false;
+	i32 plotType = 0;
+	f32 plotPhase = 0.0f;
+	std::vector<f32> plotXs;
+	std::vector<f32> plotSignalA;
+	std::vector<f32> plotSignalB;
+	std::vector<f32> plotSamples;
+	std::vector<f32> plotBarsX;
+	std::vector<f32> plotBarsY;
+	std::vector<f32> plotErrNeg;
+	std::vector<f32> plotErrPos;
+	std::vector<f32> plotStemXs;
+	std::vector<f32> plotStemYs;
+	std::vector<f32> plotLineValues;
+	std::vector<f32> plotDigitalXs;
+	std::vector<f32> plotDigitalYs;
+	std::vector<f32> plotHistogramSamples;
+	std::vector<f32> plotHeatmapValues;
+	std::vector<f32> plotBarGroupValues;
+
+	// 3D plot
+	bool expandPlot3D = false;
+	bool disablePlot3D = false;
+	bool plot3dAnimate = true;
+	bool plot3dResetView = true;
+	bool plot3dInitialized = false;
+	i32 plot3dType = 0;
+	f32 plot3dPhase = 0.0f;
+	std::vector<Point3> plot3dLinePoints;
+	std::vector<Point3> plot3dScatterPoints;
+	std::vector<Point3> plot3dSurfacePoints;
+	std::vector<Point3> plot3dBarBases;
+	std::vector<f32> plot3dBarHeights;
+	std::vector<Point3> plot3dMeshVertices;
+	std::vector<u32> plot3dMeshIndices;
 
 	// vec editors
 	f32 vec2x = 1.0f, vec2y = 2.0f;
@@ -945,6 +1003,7 @@ enum DemoFlowSlotType : u32
 	DemoFlowSlotVector,
 	DemoFlowSlotColor,
 	DemoFlowSlotTexture,
+	DemoFlowSlotSignal = flowGraphSignalSlotType,
 };
 
 static FlowGraphSlot demoFlowSlot(const char* name, u32 type)
@@ -1087,6 +1146,11 @@ static FlowGraphNode demoBuildFlowgraphNode(i32 nodeType)
 		node.previewHeight = 70;
 		node.drawPreview = demoFlowPreviewColor;
 		break;
+	case 7:
+		node.title = "Branch";
+		node.inputs = { demoFlowSlot("Exec", DemoFlowSlotSignal) };
+		node.outputs = { demoFlowSlot("True", DemoFlowSlotSignal), demoFlowSlot("False", DemoFlowSlotSignal) };
+		break;
 	}
 
 	return node;
@@ -1094,7 +1158,7 @@ static FlowGraphNode demoBuildFlowgraphNode(i32 nodeType)
 
 static void demoAddFlowgraphNode(FlowGraphState& state)
 {
-	i32 nodeType = (i32)(state.nodes.size() % 7);
+	i32 nodeType = (i32)(state.nodes.size() % 8);
 	f32 column = (f32)(state.nodes.size() % 4);
 	f32 row = (f32)((state.nodes.size() / 4) % 3);
 	FlowGraphNode node = demoBuildFlowgraphNode(nodeType);
@@ -1105,9 +1169,9 @@ static void demoAddFlowgraphNode(FlowGraphState& state)
 
 static void demoBuildFlowgraphTemplates(FlowGraphState& state)
 {
-	static const char* categories[] = { "Math", "Math", "Texture", "Constants", "Output", "Vector", "Preview" };
+	static const char* categories[] = { "Math", "Math", "Texture", "Constants", "Output", "Vector", "Preview", "Flow" };
 
-	for (i32 i = 0; i < 7; i++)
+	for (i32 i = 0; i < 8; i++)
 	{
 		FlowGraphNodeTemplate nodeTemplate;
 		FlowGraphNode node = demoBuildFlowgraphNode(i);
@@ -1141,6 +1205,7 @@ static void demoInitFlowgraph(FlowGraphState& state)
 	state.slotTypeColors.push_back({ slotVector, Color::fromU8(120, 220, 160) });
 	state.slotTypeColors.push_back({ slotColor, Color::fromU8(245, 170, 80) });
 	state.slotTypeColors.push_back({ slotTexture, Color::fromU8(210, 130, 250) });
+	state.slotTypeColors.push_back({ flowGraphSignalSlotType, Color::fromU8(255, 255, 255) });
 
 	auto addNode = [&state](const char* title, Point position)
 	{
@@ -1183,7 +1248,7 @@ static void demoInitFlowgraph(FlowGraphState& state)
 		demoFlowSlot("Normal", slotVector)
 	};
 
-	auto addLink = [&state](i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot, FlowGraphLinkStyle style)
+	auto addLink = [&state](i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot)
 	{
 		FlowGraphLink link;
 
@@ -1191,17 +1256,16 @@ static void demoInitFlowgraph(FlowGraphState& state)
 		link.fromSlot = fromSlot;
 		link.toNode = toNode;
 		link.toSlot = toSlot;
-		link.style = style;
 		state.links.push_back(link);
 	};
 
-	addLink(textureA, 1, multiply, 0, FlowGraphLinkStyle::Curve);
-	addLink(textureB, 1, multiply, 1, FlowGraphLinkStyle::RightAngle);
-	addLink(multiply, 0, material, 3, FlowGraphLinkStyle::Diagonal);
-	addLink(textureA, 0, material, 0, FlowGraphLinkStyle::Curve);
-	addLink(textureB, 0, material, 4, FlowGraphLinkStyle::RightAngle);
-	addLink(textureB, 2, power, 0, FlowGraphLinkStyle::Diagonal);
-	addLink(power, 0, material, 1, FlowGraphLinkStyle::Curve);
+	addLink(textureA, 1, multiply, 0);
+	addLink(textureB, 1, multiply, 1);
+	addLink(multiply, 0, material, 3);
+	addLink(textureA, 0, material, 0);
+	addLink(textureB, 0, material, 4);
+	addLink(textureB, 2, power, 0);
+	addLink(power, 0, material, 1);
 
 	FlowGraphNode groupNode;
 
@@ -1210,6 +1274,182 @@ static void demoInitFlowgraph(FlowGraphState& state)
 	groupNode.position = { 330.0f, 80.0f };
 	groupNode.groupSize = { 420.0f, 340.0f };
 	state.nodes.push_back(groupNode);
+}
+
+static void demoInitPlot(DemoState& state)
+{
+	state.plotInitialized = true;
+	state.plotPhase = 0.0f;
+	state.plotXs.resize(240);
+	state.plotSignalA.resize(state.plotXs.size());
+	state.plotSignalB.resize(state.plotXs.size());
+	state.plotSamples.resize(state.plotXs.size());
+	state.plotBarsX = { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f };
+	state.plotBarsY.resize(5);
+	state.plotErrNeg.resize(5);
+	state.plotErrPos.resize(5);
+	state.plotStemXs.resize(15);
+	state.plotStemYs.resize(15);
+	state.plotLineValues = { 2.5f, 5.0f, 7.5f };
+	state.plotDigitalXs.resize(80);
+	state.plotDigitalYs.resize(80);
+	state.plotHistogramSamples.resize(512);
+	state.plotHeatmapValues.resize(20 * 12);
+	state.plotBarGroupValues.resize(3 * 5);
+}
+
+static void demoUpdatePlotData(DemoState& state)
+{
+	u32 count = (u32)state.plotXs.size();
+	f32 xMax = 10.0f;
+
+	for (u32 i = 0; i < count; i++)
+	{
+		f32 x = (f32)i / (f32)(count - 1) * xMax;
+
+		state.plotXs[i] = x;
+		state.plotSignalA[i] = sinf(x * 1.3f + state.plotPhase) * 1.5f + sinf(x * 7.0f + state.plotPhase * 3.0f) * 0.2f;
+		state.plotSignalB[i] = cosf(x * 0.8f - state.plotPhase * 0.7f) * 0.9f;
+		state.plotSamples[i] = state.plotSignalA[i] + sinf(x * 17.0f + state.plotPhase * 8.0f) * 0.25f;
+	}
+
+	for (u32 i = 0; i < (u32)state.plotBarsY.size(); i++)
+	{
+		state.plotBarsY[i] = 2.0f + sinf(state.plotPhase + (f32)i * 0.9f) * 1.5f;
+		state.plotErrNeg[i] = 0.2f + (f32)i * 0.05f;
+		state.plotErrPos[i] = 0.3f + (f32)i * 0.04f;
+	}
+
+	for (u32 i = 0; i < (u32)state.plotStemXs.size(); i++)
+	{
+		state.plotStemXs[i] = (f32)i * 0.5f;
+		state.plotStemYs[i] = sinf(state.plotPhase + (f32)i * 0.6f) * 1.2f;
+	}
+
+	for (u32 i = 0; i < (u32)state.plotDigitalXs.size(); i++)
+	{
+		f32 x = (f32)i / (f32)(state.plotDigitalXs.size() - 1) * xMax;
+
+		state.plotDigitalXs[i] = x;
+		state.plotDigitalYs[i] = sinf(x * 3.0f + state.plotPhase) > 0.0f ? 1.0f : 0.0f;
+	}
+
+	for (u32 i = 0; i < (u32)state.plotHistogramSamples.size(); i++)
+	{
+		// deterministic pseudo random, sum of uniforms approximates a normal distribution
+		f32 sum = 0.0f;
+
+		for (u32 k = 0; k < 4; k++)
+		{
+			f32 value = sinf((f32)(i * 4 + k) * 12.9898f + state.plotPhase) * 43758.5453f;
+			sum += value - floorf(value);
+		}
+
+		state.plotHistogramSamples[i] = (sum - 2.0f) * 1.1f;
+	}
+
+	u32 cols = 20, rows = 12;
+
+	for (u32 row = 0; row < rows; row++)
+	{
+		for (u32 col = 0; col < cols; col++)
+		{
+			state.plotHeatmapValues[row * cols + col] =
+				sinf((f32)col * 0.55f + state.plotPhase) * cosf((f32)row * 0.5f - state.plotPhase * 0.5f);
+		}
+	}
+
+	for (u32 item = 0; item < 3; item++)
+	{
+		for (u32 group = 0; group < 5; group++)
+		{
+			state.plotBarGroupValues[item * 5 + group] =
+				1.5f + sinf(state.plotPhase + (f32)group * 0.8f + (f32)item * 0.5f) * 0.8f + (f32)item * 0.4f;
+		}
+	}
+}
+
+static void demoInitPlot3D(DemoState& state)
+{
+	state.plot3dInitialized = true;
+	state.plot3dPhase = 0.0f;
+	state.plot3dLinePoints.resize(240);
+	state.plot3dScatterPoints.resize(200);
+	state.plot3dSurfacePoints.resize(24 * 24);
+	state.plot3dBarBases.resize(6 * 6);
+	state.plot3dBarHeights.resize(6 * 6);
+
+	state.plot3dMeshVertices = {
+		{ -1.0f, -1.0f, -1.0f }, { 1.0f, -1.0f, -1.0f }, { 1.0f, 1.0f, -1.0f }, { -1.0f, 1.0f, -1.0f },
+		{ -1.0f, -1.0f, 1.0f }, { 1.0f, -1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f }, { -1.0f, 1.0f, 1.0f }
+	};
+
+	state.plot3dMeshIndices = {
+		0, 3, 2, 0, 2, 1,
+		4, 5, 6, 4, 6, 7,
+		0, 4, 7, 0, 7, 3,
+		1, 2, 6, 1, 6, 5,
+		0, 1, 5, 0, 5, 4,
+		3, 7, 6, 3, 6, 2
+	};
+}
+
+static void demoUpdatePlot3DData(DemoState& state)
+{
+	u32 lineCount = (u32)state.plot3dLinePoints.size();
+
+	for (u32 i = 0; i < lineCount; i++)
+	{
+		f32 t = (f32)i / (f32)(lineCount - 1) * 6.0f * M_PI;
+
+		state.plot3dLinePoints[i] = {
+			cosf(t + state.plot3dPhase) * 1.5f,
+			(f32)i / (f32)(lineCount - 1) * 4.0f - 2.0f,
+			sinf(t + state.plot3dPhase) * 1.5f
+		};
+	}
+
+	for (u32 i = 0; i < (u32)state.plot3dScatterPoints.size(); i++)
+	{
+		f32 angle = (f32)i * 0.7f + state.plot3dPhase;
+		f32 helix = (f32)i * 0.37f;
+		f32 radius = 2.0f + sinf(helix * 3.0f) * 0.4f;
+
+		state.plot3dScatterPoints[i] = {
+			cosf(angle) * radius,
+			sinf(helix * 2.0f + state.plot3dPhase * 0.5f) * 0.8f,
+			sinf(angle) * radius
+		};
+	}
+
+	u32 surfaceRows = 24;
+	u32 surfaceCols = 24;
+
+	for (u32 row = 0; row < surfaceRows; row++)
+	{
+		for (u32 col = 0; col < surfaceCols; col++)
+		{
+			f32 x = -2.5f + 5.0f * (f32)col / (f32)(surfaceCols - 1);
+			f32 z = -2.5f + 5.0f * (f32)row / (f32)(surfaceRows - 1);
+			f32 y = sinf(x * 1.2f + state.plot3dPhase) * cosf(z * 1.1f - state.plot3dPhase * 0.6f) * 0.8f
+				+ sinf(x * 0.5f + z * 0.5f + state.plot3dPhase * 0.7f) * 0.25f;
+
+			state.plot3dSurfacePoints[row * surfaceCols + col] = { x, y, z };
+		}
+	}
+
+	for (u32 row = 0; row < 6; row++)
+	{
+		for (u32 col = 0; col < 6; col++)
+		{
+			f32 x = -1.5f + (f32)col * 0.6f;
+			f32 z = -1.5f + (f32)row * 0.6f;
+
+			state.plot3dBarBases[row * 6 + col] = { x, -1.0f, z };
+			state.plot3dBarHeights[row * 6 + col] =
+				0.2f + (sinf(x * 1.5f + state.plot3dPhase) * cosf(z * 1.5f - state.plot3dPhase) * 0.5f + 0.5f) * 1.2f;
+		}
+	}
 }
 
 static void demoInitSequencer(SequencerState& state)
@@ -1716,7 +1956,7 @@ void showDemo()
 		comboSliderFloat(&demo.comboSliderFloat);
 
 		space();
-		label("Float combo slider ranged (0..1):");
+		label("Float combo slider ranged (0..1, type an out of range value to see it flagged):");
 		comboSliderFloatRanged(&demo.comboSliderFloatRanged, 0.0f, 1.0f, 0.01f, 0.05f);
 
 		space();
@@ -1780,10 +2020,55 @@ void showDemo()
 
 		label("Custom widget area:");
 		Rect cwRect = customWidgetBegin("##demoCustom", 50);
+		LineStyle customLineStyle(Color::white, 1.0f);
+		customLineStyle.useAntiAliasing = true;
+		renderSetLineStyle(customLineStyle);
 		renderDrawRectangle(cwRect);
 		renderDrawLine(cwRect.topLeft(), cwRect.bottomRight());
 		renderDrawLine(cwRect.topRight(), cwRect.bottomLeft());
 		customWidgetEnd();
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// Date Time Picker
+	// ------------------------------------------------------------------
+	if (expandableBegin("Date Time Picker", &demo.expandDateTimePicker))
+	{
+		check("Disable##DateTimePicker", &demo.disableDateTimePicker);
+		check("Show seconds##DateTimePicker", &demo.dateTimeSeconds);
+		widgetPushDisabled(demo.disableDateTimePicker);
+
+		DateTimePickerFlags dateTimeFlags = demo.dateTimeSeconds
+			? DateTimePickerFlags::ShowSeconds
+			: DateTimePickerFlags::None;
+
+		label("Date time picker:");
+		dateTimePicker("##dtDefault", &demo.pickerDateTime, dateTimeFlags);
+
+		space();
+		label("Date time picker popup (instant):");
+		dateTimePickerPopup("##dtPopup", &demo.pickerDateTime, dateTimeFlags);
+
+		space();
+		label("Date time picker popup (OK/Cancel):");
+		dateTimePickerPopup("##dtPopupOkCancel", &demo.pickerDateTime, dateTimeFlags | DateTimePickerFlags::PopupApplyButtons);
+
+		space();
+		label("Date picker:");
+		dateTimePicker("##dtDateOnly", &demo.pickerDateTime, DateTimePickerFlags::ShowDate);
+
+		space();
+		label("Time picker with seconds:");
+		dateTimePicker("##dtTimeOnly", &demo.pickerDateTime,
+			DateTimePickerFlags::ShowTime | DateTimePickerFlags::ShowSeconds);
+
+		char buf[128];
+		snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d",
+			demo.pickerDateTime.year, demo.pickerDateTime.month, demo.pickerDateTime.day,
+			demo.pickerDateTime.hour, demo.pickerDateTime.minute, demo.pickerDateTime.second);
+		label(buf);
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -2193,14 +2478,32 @@ void showDemo()
 
 		static const char* linkStyles[] = { "Curve", "Right Angle", "Diagonal" };
 
-		label("Drag nodes (clicking raises them), drag empty space to box select, drag slots to connect (connected inputs reconnect, empty inputs can drag to outputs), drop a link on empty space to create a node, group nodes resize from the bottom-right and carry the nodes inside them, RMB a slot disconnects it, RMB elsewhere pans, wheel zooms, double-click a title to rename.");
+		label("Drag nodes (clicking raises them), drag empty space to box select, drag slots to connect (connected inputs reconnect, empty inputs can drag to outputs), drop a link on empty space (a node body away from its slots counts too) or RMB click to open the node create popup, click the title bar arrow to collapse a node, group nodes resize from the bottom-right and carry the nodes inside them, RMB a slot disconnects it, RMB drag pans, wheel zooms, double-click a title to rename.");
 		dropdown("##flowGraphLinkStyle", demo.flowGraphLinkStyle, linkStyles, 3);
-		contextGetSettings().flowgraph.defaultLinkStyle = (FlowGraphLinkStyle)demo.flowGraphLinkStyle;
+		demo.flowGraphState.linkStyle = (FlowGraphLinkStyle)demo.flowGraphLinkStyle;
+		check("Snap To Grid##FlowGraph", &demo.flowGraphState.snapToGrid);
 
 		if (button("Add Node##FlowGraph"))
 		{
 			demoAddFlowgraphNode(demo.flowGraphState);
 			forceRepaint();
+		}
+
+		sameLine();
+
+		if (button("Collapse Node##FlowGraph"))
+		{
+			i32 selectedNode = demo.flowGraphState.selectedNode;
+
+			if (selectedNode >= 0 && selectedNode < (i32)demo.flowGraphState.nodes.size())
+			{
+				auto& node = demo.flowGraphState.nodes[selectedNode];
+
+				if (!node.isGroup)
+					node.collapsed = !node.collapsed;
+
+				forceRepaint();
+			}
 		}
 
 		sameLine();
@@ -2226,6 +2529,19 @@ void showDemo()
 
 		if (button("Fit All##FlowGraph"))
 			flowgraphFitAll(&demo.flowGraphState);
+
+		sameLine();
+
+		if (button("Save FG##FlowGraph"))
+			flowGraphStateSaveToFile(demo.flowGraphState, "demo_flowgraph.json");
+
+		sameLine();
+
+		if (button("Load FG##FlowGraph"))
+		{
+			if (flowGraphStateLoadFromFile(demo.flowGraphState, "demo_flowgraph.json"))
+				forceRepaint();
+		}
 
 		sameLine();
 
@@ -2634,6 +2950,138 @@ void showDemo()
 		label("Multiple selection list:");
 		static bool multiSel[5] = {};
 		list("##listMulti", multiSel, ListSelectionMode::Multiple, listItems, 5, 120.0f);
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// markdown
+	// ------------------------------------------------------------------
+	if (expandableBegin("Markdown", &demo.expandMarkdown))
+	{
+		check("Disable##Markdown", &demo.disableMarkdown);
+		widgetPushDisabled(demo.disableMarkdown);
+
+		label("Drag to select, Ctrl+C copies the text, Ctrl+Shift+C the markdown source, Ctrl+F opens find, right click for the menu, hover a link for its URL and a code block for its copy button:");
+
+		static const char* markdownSample = R"MD(# Markdown rendering
+
+A single widget lays out the whole document, so a selection can start in a **heading**, continue through an *italic* sentence, an `inline_code()` call and a [link](https://example.com), and end inside a code block. Hover the [link](https://horusui.dev) to see its URL in a tooltip.
+
+## Features
+
+- headings, paragraphs and word wrap
+- **bold**, *italic*, `inline code` and [links](https://example.com)
+- lists, ordered lists and quotes
+- fenced code blocks and indented code blocks
+- task lists:
+
+- [x] selectable text
+- [x] find and context menu
+- [ ] whatever comes next
+
+1. First ordered item
+2. Second ordered item with a [link](https://horusui.dev)
+
+> A blockquote, rendered with a bar on the left side.
+> The quote keeps flowing on a second source line.
+
+### Code
+
+```cpp
+// selection and copy work across code as well, the copy button shows on hover
+static void greet(const char* name)
+{
+	printf("Hello, %s\n", name);
+}
+```
+
+    // indented code blocks work too
+    // four leading spaces, no fences needed
+    int indented = 42;
+
+### Table
+
+| Language | Status | Notes |
+| :--- | :---: | ---: |
+| C++ | stable | compiled |
+| Rust | stable | compiled |
+| Lua | stable | scripted, and this cell is long enough to wrap on narrower layouts |
+
+---
+
+Long paragraphs wrap on the available width, and every wrapped line stays part of the same selectable text flow, so copying does not insert hard line breaks in the middle of a sentence.
+)MD";
+
+		if (!demo.markdownSampleLoaded)
+		{
+			demo.markdownText = markdownSample;
+			demo.markdownSampleLoaded = true;
+		}
+
+		if (button("Load .md File...##mdLoadFile"))
+		{
+			char selectedPath[1024] = { 0 };
+
+			if (openFileDialog("Markdown files\0*.md;*.markdown\0All files\0*.*\0", nullptr, selectedPath, sizeof(selectedPath)))
+			{
+				HFile file = HUI_SERVICES.open ? HUI_SERVICES.open(selectedPath, "rb") : nullptr;
+
+				if (file)
+				{
+					size_t fileSize = HUI_SERVICES.tell ? HUI_SERVICES.tell(file) : 0;
+					std::string content;
+					content.resize(fileSize);
+
+					if (fileSize > 0 && HUI_SERVICES.read)
+						content.resize(HUI_SERVICES.read(file, &content[0], fileSize));
+
+					if (HUI_SERVICES.close)
+						HUI_SERVICES.close(file);
+
+					demo.markdownText = content;
+					demo.markdownFilePath = selectedPath;
+					demo.markdownClickedLink.clear();
+					demo.markdownScrollPos = { 0, 0 };
+				}
+			}
+		}
+
+		sameLine();
+
+		if (button("Sample##mdLoadSample"))
+		{
+			demo.markdownText = markdownSample;
+			demo.markdownFilePath.clear();
+			demo.markdownClickedLink.clear();
+			demo.markdownScrollPos = { 0, 0 };
+		}
+
+		if (demo.markdownFilePath.empty())
+			label("Source: built in sample");
+		else
+		{
+			std::string sourceLabel = "Source: " + demo.markdownFilePath;
+			label(sourceLabel.c_str());
+		}
+
+		const char* clickedLink = nullptr;
+
+		demo.markdownScrollPos = markdownView("##markdownDemo", demo.markdownText.c_str(), 260, demo.markdownScrollPos, MarkdownFlags::Selectable, &clickedLink);
+
+		if (clickedLink)
+			demo.markdownClickedLink = clickedLink;
+
+		if (!demo.markdownClickedLink.empty())
+		{
+			std::string clicked = "Link clicked: " + demo.markdownClickedLink;
+			label(clicked.c_str());
+		}
+		else
+		{
+			label("No link clicked yet.");
+		}
+
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -3727,6 +4175,219 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	}
 
 	// ------------------------------------------------------------------
+	// plot
+	// ------------------------------------------------------------------
+	if (expandableBegin("Plot", &demo.expandPlot))
+	{
+		check("Disable##Plot", &demo.disablePlot);
+		widgetPushDisabled(demo.disablePlot);
+
+		if (!demo.plotInitialized)
+			demoInitPlot(demo);
+
+		if (demo.plotAnimate)
+		{
+			demo.plotPhase += contextGetSettings().deltaTime;
+			forceRepaint();
+		}
+
+		demoUpdatePlotData(demo);
+
+		static const char* plotTypes[] =
+		{
+			"Line", "Scatter", "Stairs", "Shaded", "Bars", "Bar Groups",
+			"Error Bars", "Stems", "Infinite Lines", "Heatmap", "Histogram", "Digital", "Text"
+		};
+
+		check("Animate##Plot", &demo.plotAnimate);
+		sameLine();
+		label("Type:");
+		sameLine();
+		widgetSetNextWidth(180.0f);
+
+		if (dropdown("##plotType", demo.plotType, plotTypes, 13))
+			demo.plotResetView = true;
+
+		sameLine();
+
+		if (button("Reset View##Plot"))
+			demo.plotResetView = true;
+
+		label("Pan with the left mouse button, zoom with the wheel around the cursor, double click or press A to fit the data. Click a legend entry to show or hide the series. Shift zooms only the X axis, Control only the Y axis.");
+
+		if (plotBegin("##demoPlot", 420.0f, PlotFlags::Crosshairs))
+		{
+			if (demo.plotResetView)
+			{
+				plotSetupAxesLimits(0.0f, 1.0f, 0.0f, 1.0f, PlotLimitsCond::AutoFit);
+				demo.plotResetView = false;
+			}
+
+			bool heatmap = demo.plotType == 9;
+
+			plotSetupTitle(plotTypes[demo.plotType]);
+			plotSetupAxes(heatmap ? "Column" : "Time (s)", heatmap ? "Row" : "Value");
+			plotSetupLegend(PlotLocation::NorthWest);
+			plotSetupMouseText(PlotLocation::SouthEast);
+
+			u32 count = (u32)demo.plotXs.size();
+
+			switch (demo.plotType)
+			{
+			case 0:
+				plotShaded("Range", demo.plotXs.data(), demo.plotSignalA.data(), count, 0.0f, Color::fromU8(80, 150, 240, 35));
+				plotLine("Signal A", demo.plotXs.data(), demo.plotSignalA.data(), count, Color::fromU8(80, 180, 255), 1.6f);
+				plotLine("Signal B", demo.plotXs.data(), demo.plotSignalB.data(), count, Color::fromU8(255, 170, 70), 1.6f);
+				break;
+			case 1:
+				plotScatter("Samples", demo.plotXs.data(), demo.plotSamples.data(), count, Color::fromU8(120, 220, 180), 2.5f);
+				plotLine("Signal", demo.plotXs.data(), demo.plotSignalA.data(), count, Color::fromU8(80, 180, 255, 120), 1.0f);
+				break;
+			case 2:
+				plotStairs("Stairs", demo.plotXs.data(), demo.plotSignalA.data(), count, Color::fromU8(120, 210, 140), 1.6f);
+				break;
+			case 3:
+				plotShaded("Shaded", demo.plotXs.data(), demo.plotSignalA.data(), count, 0.0f, Color::fromU8(80, 150, 240, 90));
+				plotLine("Signal", demo.plotXs.data(), demo.plotSignalA.data(), count, Color::fromU8(90, 190, 255), 1.4f);
+				break;
+			case 4:
+				plotBars("Bars", demo.plotBarsX.data(), demo.plotBarsY.data(), (u32)demo.plotBarsY.size(), 0.7f, Color::fromU8(235, 145, 55));
+				break;
+			case 5:
+			{
+				static const char* barLabels[] = { "Low", "Mid", "High" };
+
+				plotBarGroups(barLabels, demo.plotBarGroupValues.data(), 3, 5, 0.8f);
+				break;
+			}
+			case 6:
+				plotErrorBars("Errors", demo.plotBarsX.data(), demo.plotBarsY.data(), demo.plotErrNeg.data(), demo.plotErrPos.data(), (u32)demo.plotBarsY.size(), Color::fromU8(255, 120, 100));
+				break;
+			case 7:
+				plotStems("Stems", demo.plotStemXs.data(), demo.plotStemYs.data(), (u32)demo.plotStemXs.size(), 0.0f, Color::fromU8(140, 200, 255));
+				break;
+			case 8:
+				plotLine("Signal", demo.plotXs.data(), demo.plotSignalA.data(), count, Color::fromU8(80, 180, 255), 1.3f);
+				plotInfiniteLines("Thresholds", demo.plotLineValues.data(), (u32)demo.plotLineValues.size(), Color::fromU8(245, 210, 80));
+				break;
+			case 9:
+				plotHeatmap("Heatmap", demo.plotHeatmapValues.data(), 12, 20, -1.0f, 1.0f);
+				break;
+			case 10:
+				plotHistogram("Distribution", demo.plotHistogramSamples.data(), (u32)demo.plotHistogramSamples.size(), 32, false, Color::fromU8(120, 190, 250));
+				break;
+			case 11:
+				plotDigital("Logic", demo.plotDigitalXs.data(), demo.plotDigitalYs.data(), (u32)demo.plotDigitalXs.size(), Color::fromU8(160, 230, 140));
+				break;
+			case 12:
+				plotLine("Signal", demo.plotXs.data(), demo.plotSignalA.data(), count, Color::fromU8(80, 180, 255), 1.3f);
+				plotText(2.5f, 1.4f, "Hello from plotText", Color::yellow);
+				break;
+			default:
+				break;
+			}
+
+			plotEnd();
+		}
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// 3D plot
+	// ------------------------------------------------------------------
+	if (expandableBegin("Plot 3D", &demo.expandPlot3D))
+	{
+		check("Disable##Plot3D", &demo.disablePlot3D);
+		widgetPushDisabled(demo.disablePlot3D);
+
+		if (!demo.plot3dInitialized)
+			demoInitPlot3D(demo);
+
+		if (demo.plot3dAnimate)
+		{
+			demo.plot3dPhase += contextGetSettings().deltaTime;
+			forceRepaint();
+		}
+
+		demoUpdatePlot3DData(demo);
+
+		static const char* plot3dTypes[] =
+		{
+			"Surface + Line", "Line", "Scatter", "Bars", "Surface", "Wireframe Surface", "Mesh", "Text"
+		};
+
+		check("Animate##Plot3D", &demo.plot3dAnimate);
+		sameLine();
+		label("Type:");
+		sameLine();
+		widgetSetNextWidth(180.0f);
+
+		if (dropdown("##plot3dType", demo.plot3dType, plot3dTypes, 8))
+			demo.plot3dResetView = true;
+
+		sameLine();
+
+		if (button("Reset View##Plot3D"))
+			demo.plot3dResetView = true;
+
+		label("Drag with the left mouse button to orbit the camera, drag with the right or middle button to pan, wheel to zoom, double click or press A to reset the view. Click a legend entry to show or hide the series.");
+
+		if (plot3dBegin("##demoPlot3D", 460.0f))
+		{
+			if (demo.plot3dResetView)
+			{
+				plot3dResetView();
+				demo.plot3dResetView = false;
+			}
+
+			plot3dSetupTitle(plot3dTypes[demo.plot3dType]);
+			plot3dSetupAxes("X", "Y", "Z");
+			plot3dSetupLegend(PlotLocation::NorthWest);
+			plot3dSetupMouseText(PlotLocation::SouthEast);
+
+			switch (demo.plot3dType)
+			{
+			case 0:
+				plot3dSurface("Terrain", demo.plot3dSurfacePoints.data(), 24, 24, Color::fromU8(80, 150, 220, 225));
+				plot3dLine("Helix", demo.plot3dLinePoints.data(), (u32)demo.plot3dLinePoints.size(), Color::fromU8(255, 170, 70), 2.0f);
+				plot3dScatter("Cloud", demo.plot3dScatterPoints.data(), (u32)demo.plot3dScatterPoints.size(), Color::fromU8(120, 220, 180), 2.5f);
+				break;
+			case 1:
+				plot3dLine("Helix", demo.plot3dLinePoints.data(), (u32)demo.plot3dLinePoints.size(), Color::fromU8(255, 170, 70), 2.0f);
+				break;
+			case 2:
+				plot3dScatter("Cloud", demo.plot3dScatterPoints.data(), (u32)demo.plot3dScatterPoints.size(), Color::fromU8(120, 220, 180), 3.0f);
+				break;
+			case 3:
+				plot3dBars("Bars", demo.plot3dBarBases.data(), demo.plot3dBarHeights.data(), (u32)demo.plot3dBarBases.size(), 0.35f, Color::fromU8(235, 145, 55));
+				break;
+			case 4:
+				plot3dSurface("Surface", demo.plot3dSurfacePoints.data(), 24, 24, Color::fromU8(90, 190, 230, 230));
+				break;
+			case 5:
+				plot3dSurface("Wireframe", demo.plot3dSurfacePoints.data(), 24, 24, Color::fromU8(140, 230, 160), true);
+				break;
+			case 6:
+				plot3dMesh("Cube", demo.plot3dMeshVertices.data(), (u32)demo.plot3dMeshVertices.size(), demo.plot3dMeshIndices.data(), (u32)demo.plot3dMeshIndices.size(), Color::fromU8(120, 170, 250));
+				break;
+			case 7:
+				plot3dLine("Helix", demo.plot3dLinePoints.data(), (u32)demo.plot3dLinePoints.size(), Color::fromU8(255, 170, 70), 2.0f);
+				plot3dText({ 0.0f, 1.5f, 0.0f }, "Hello from plot3dText", Color::yellow);
+				break;
+			default:
+				break;
+			}
+
+			plot3dEnd();
+		}
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
 	// popup
 	// ------------------------------------------------------------------
 	if (expandableBegin("Popups", &demo.expandPopup))
@@ -3785,6 +4446,42 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		progress(-1.0f, 0.0f, true, false, "Loading, please wait...");
 
 		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// spinners
+	// ------------------------------------------------------------------
+	if (expandableBegin("Loading Spinners", &demo.expandSpinner))
+	{
+		label("Rendered at line height:");
+		sameLine();
+		spinner(SpinnerStyle::Arc);
+		sameLine();
+		spinner(SpinnerStyle::Dots);
+		sameLine();
+		spinner(SpinnerStyle::Bars);
+		sameLine();
+		spinner(SpinnerStyle::Pulse);
+
+		space();
+		label("Custom size and speed:");
+		sameLine();
+		spinner(SpinnerStyle::Arc, 32.0f, 1.5f);
+		sameLine();
+		spinner(SpinnerStyle::Dots, 32.0f, 1.5f);
+		sameLine();
+		spinner(SpinnerStyle::Bars, 32.0f, 1.5f);
+		sameLine();
+		spinner(SpinnerStyle::Pulse, 32.0f, 1.5f);
+
+		space();
+		label("Reverse speed:");
+		sameLine();
+		spinner(SpinnerStyle::Arc, 0.0f, -1.0f);
+		sameLine();
+		spinner(SpinnerStyle::Dots, 0.0f, -1.0f);
+
 		expandableEnd();
 	}
 
@@ -4138,65 +4835,6 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		sliderFloat("##slFloatStep", 0.0f, 1.0f, demo.sliderFloatStepped, true, 0.1f);
 		snprintf(buf, sizeof(buf), "Value: %.3f", demo.sliderFloatStepped);
 		label(buf);
-		widgetPopDisabled();
-		expandableEnd();
-	}
-
-	// ------------------------------------------------------------------
-	// undo history
-	// ------------------------------------------------------------------
-	if (expandableBegin("Undo History", &demo.expandHistory))
-	{
-		check("Disable##History", &demo.disableHistory);
-		widgetPushDisabled(demo.disableHistory);
-
-		label("Drag the slider, then undo or redo the change:");
-		i32 oldHistoryValue = demo.historyValue;
-
-		sliderInt("##historyValue", 0, 100, demo.historyValue);
-
-		if (oldHistoryValue != demo.historyValue && !demo.historyEditing)
-		{
-			demo.historyEditing = true;
-			demo.historyEditStartValue = oldHistoryValue;
-		}
-
-		if (demo.historyEditing && widgetIsChangeEnded())
-		{
-			if (demo.historyEditStartValue != demo.historyValue)
-				demoHistoryPushValue(demo.historyEditStartValue, demo.historyValue);
-
-			demo.historyEditing = false;
-		}
-
-		char historyInfo[256];
-
-		snprintf(historyInfo, sizeof(historyInfo), "Value: %d, undo: %u, redo: %u", demo.historyValue, historyGetUndoCount(), historyGetRedoCount());
-		label(historyInfo);
-
-		if (historyCanUndo())
-		{
-			char undoLabel[128];
-
-			snprintf(undoLabel, sizeof(undoLabel), "Undo: %s##HistoryUndo", historyGetUndoName());
-
-			if (button(undoLabel))
-				historyUndo();
-		}
-
-		if (historyCanRedo())
-		{
-			char redoLabel[128];
-
-			snprintf(redoLabel, sizeof(redoLabel), "Redo: %s##HistoryRedo", historyGetRedoName());
-
-			if (button(redoLabel))
-				historyRedo();
-		}
-
-		if (historyGetCount() > 0 && button("Clear History"))
-			historyClear();
-
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -4573,6 +5211,65 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 			treeNodeEnd();
 		}
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// undo history
+	// ------------------------------------------------------------------
+	if (expandableBegin("Undo History", &demo.expandHistory))
+	{
+		check("Disable##History", &demo.disableHistory);
+		widgetPushDisabled(demo.disableHistory);
+
+		label("Drag the slider, then undo or redo the change:");
+		i32 oldHistoryValue = demo.historyValue;
+
+		sliderInt("##historyValue", 0, 100, demo.historyValue);
+
+		if (oldHistoryValue != demo.historyValue && !demo.historyEditing)
+		{
+			demo.historyEditing = true;
+			demo.historyEditStartValue = oldHistoryValue;
+		}
+
+		if (demo.historyEditing && widgetIsChangeEnded())
+		{
+			if (demo.historyEditStartValue != demo.historyValue)
+				demoHistoryPushValue(demo.historyEditStartValue, demo.historyValue);
+
+			demo.historyEditing = false;
+		}
+
+		char historyInfo[256];
+
+		snprintf(historyInfo, sizeof(historyInfo), "Value: %d, undo: %u, redo: %u", demo.historyValue, historyGetUndoCount(), historyGetRedoCount());
+		label(historyInfo);
+
+		if (historyCanUndo())
+		{
+			char undoLabel[128];
+
+			snprintf(undoLabel, sizeof(undoLabel), "Undo: %s##HistoryUndo", historyGetUndoName());
+
+			if (button(undoLabel))
+				historyUndo();
+		}
+
+		if (historyCanRedo())
+		{
+			char redoLabel[128];
+
+			snprintf(redoLabel, sizeof(redoLabel), "Redo: %s##HistoryRedo", historyGetRedoName());
+
+			if (button(redoLabel))
+				historyRedo();
+		}
+
+		if (historyGetCount() > 0 && button("Clear History"))
+			historyClear();
 
 		widgetPopDisabled();
 		expandableEnd();

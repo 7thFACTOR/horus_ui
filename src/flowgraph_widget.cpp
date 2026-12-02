@@ -17,6 +17,7 @@ struct FlowGraphNodeLayout
 	Rect rect;
 	Rect header;
 	Rect preview;
+	Rect collapseButton;
 	std::vector<Point> inputSlots;
 	std::vector<Point> outputSlots;
 	std::vector<Rect> inputLabels;
@@ -35,9 +36,12 @@ static void flowGraphApplyThemeColors(FlowGraphSettings& settings)
 		settings.gridColor = bodyStyle->getColorParameter("gridColor", settings.gridColor);
 		settings.gridStrongColor = bodyStyle->getColorParameter("gridStrongColor", settings.gridStrongColor);
 		settings.connectionColor = bodyStyle->getColorParameter("connectionColor", settings.connectionColor);
+		settings.validConnectionColor = bodyStyle->getColorParameter("validConnectionColor", settings.validConnectionColor);
 		settings.connectionHighlightColor = bodyStyle->getColorParameter("connectionHighlightColor", settings.connectionHighlightColor);
 		settings.selectionColor = bodyStyle->getColorParameter("selectionColor", settings.selectionColor);
 		settings.invalidConnectionColor = bodyStyle->getColorParameter("invalidConnectionColor", settings.invalidConnectionColor);
+		settings.groupBodyColor = bodyStyle->getColorParameter("groupBodyColor", settings.groupBodyColor);
+		settings.groupHeaderColor = bodyStyle->getColorParameter("groupHeaderColor", settings.groupHeaderColor);
 	}
 
 	auto& nodeBodyElem = ctx->theme->getElement(WidgetElementId::FlowGraphNodeBody);
@@ -179,6 +183,34 @@ static void flowGraphDrawCircle(const Point& center, f32 radius, const Color& co
 	{
 		ctx->renderer.cmdDrawSolidTriangle(center, points[i], points[(i + 1) % segmentCount], color, color, color);
 	}
+}
+
+static void flowGraphDrawGroupResizeHandle(const Rect& rect, const Color& color)
+{
+	Point corner = { rect.right(), rect.bottom() };
+	Point left = { rect.x, rect.bottom() };
+	Point top = { rect.right(), rect.y };
+
+	ctx->renderer.cmdDrawSolidTriangle(corner, left, top, color, color, color);
+}
+
+static void flowGraphDrawCollapseArrow(const Rect& rect, bool collapsed, const Color& color)
+{
+	if (rect.width <= 0.0f || rect.height <= 0.0f)
+		return;
+
+	f32 insetX = rect.width * 0.24f;
+	f32 insetY = rect.height * 0.24f;
+	Point top = { rect.x + insetX, rect.y + insetY };
+	Point bottom = { rect.x + insetX, rect.bottom() - insetY };
+	Point right = { rect.right() - insetX, rect.y + rect.height * 0.5f };
+	Point topRight = { rect.right() - insetX, rect.y + insetY };
+	Point bottomCenter = { rect.x + rect.width * 0.5f, rect.bottom() - insetY };
+
+	if (collapsed)
+		ctx->renderer.cmdDrawSolidTriangle(top, bottom, right, color, color, color);
+	else
+		ctx->renderer.cmdDrawSolidTriangle(top, topRight, bottomCenter, color, color, color);
 }
 
 static void flowGraphDrawSlot(const ThemeElement::State& state, const Point& center, f32 radius, const Color& color, f32 borderScale)
@@ -388,7 +420,7 @@ static bool flowGraphTextMatches(const char* text, const char* filter)
 	return haystack.find(needle) != std::string::npos;
 }
 
-static void flowGraphBuildConnection(Point from, Point to, f32 stub, FlowGraphLinkStyle style, std::vector<Point>& points)
+static void flowGraphBuildConnection(Point from, Point to, f32 stub, f32 channelOffset, FlowGraphLinkStyle style, std::vector<Point>& points)
 {
 	points.clear();
 
@@ -406,7 +438,7 @@ static void flowGraphBuildConnection(Point from, Point to, f32 stub, FlowGraphLi
 
 		if (to.x >= from.x + stub * 2.0f)
 		{
-			f32 middleX = (from.x + to.x) * 0.5f;
+			f32 middleX = (from.x + to.x) * 0.5f + channelOffset;
 
 			points.push_back(from);
 			points.push_back({ from.x + stub, from.y });
@@ -419,7 +451,7 @@ static void flowGraphBuildConnection(Point from, Point to, f32 stub, FlowGraphLi
 		{
 			// backwards or overlapping slots: route through a middle Y so the
 			// horizontal segments never fold back over themselves
-			f32 middleY = (from.y + to.y) * 0.5f;
+			f32 middleY = (from.y + to.y) * 0.5f + channelOffset;
 
 			points.push_back(from);
 			points.push_back({ from.x + stub, from.y });
@@ -461,11 +493,11 @@ static void flowGraphBuildConnection(Point from, Point to, f32 stub, FlowGraphLi
 	}
 }
 
-static void flowGraphBuildConnectionPath(Point from, Point to, f32 stub, FlowGraphLinkStyle style, std::vector<Point>& path)
+static void flowGraphBuildConnectionPath(Point from, Point to, f32 stub, f32 channelOffset, FlowGraphLinkStyle style, std::vector<Point>& path)
 {
 	std::vector<Point> points;
 
-	flowGraphBuildConnection(from, to, stub, style, points);
+	flowGraphBuildConnection(from, to, stub, channelOffset, style, points);
 
 	std::vector<Point> drawPoints;
 
@@ -505,11 +537,38 @@ static void flowGraphBuildConnectionPath(Point from, Point to, f32 stub, FlowGra
 	}
 }
 
-static void flowGraphDrawConnection(Point from, Point to, f32 stub, FlowGraphLinkStyle style, const Color& color, f32 width)
+static f32 flowGraphPointSegmentDistance(const Point& point, const Point& a, const Point& b)
+{
+	Point segment = b - a;
+	f32 lengthSquared = segment.x * segment.x + segment.y * segment.y;
+
+	if (lengthSquared <= 0.0001f)
+		return point.getDistance(a);
+
+	f32 t = ((point.x - a.x) * segment.x + (point.y - a.y) * segment.y) / lengthSquared;
+
+	t = (std::max)(0.0f, (std::min)(1.0f, t));
+
+	Point closest = { a.x + segment.x * t, a.y + segment.y * t };
+
+	return point.getDistance(closest);
+}
+
+static f32 flowGraphConnectionPathDistance(const std::vector<Point>& path, const Point& point)
+{
+	f32 best = 1e30f;
+
+	for (size_t i = 1; i < path.size(); i++)
+		best = (std::min)(best, flowGraphPointSegmentDistance(point, path[i - 1], path[i]));
+
+	return best;
+}
+
+static void flowGraphDrawConnection(Point from, Point to, f32 stub, f32 channelOffset, FlowGraphLinkStyle style, const Color& color, f32 width)
 {
 	std::vector<Point> path;
 
-	flowGraphBuildConnectionPath(from, to, stub, style, path);
+	flowGraphBuildConnectionPath(from, to, stub, channelOffset, style, path);
 
 	if (path.size() < 2)
 		return;
@@ -568,8 +627,36 @@ static bool flowGraphSampleConnectionPath(const std::vector<Point>& path, f32 t,
 	return true;
 }
 
+static f32 flowGraphLinkChannelOffset(const FlowGraphState& state, i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot,
+	const FlowGraphSettings& settings, f32 uiScale, f32 zoom)
+{
+	if (fromNode < 0 || fromNode >= (i32)state.nodes.size()
+		|| toNode < 0 || toNode >= (i32)state.nodes.size())
+		return 0.0f;
+
+	const auto& fromNodeData = state.nodes[fromNode];
+	const auto& toNodeData = state.nodes[toNode];
+
+	if (fromSlot < 0 || fromSlot >= (i32)fromNodeData.outputs.size()
+		|| toSlot < 0 || toSlot >= (i32)toNodeData.inputs.size())
+		return 0.0f;
+
+	f32 fromCenter = ((f32)fromNodeData.outputs.size() - 1.0f) * 0.5f;
+	f32 toCenter = ((f32)toNodeData.inputs.size() - 1.0f) * 0.5f;
+	f32 lane = ((f32)fromSlot - fromCenter) + ((f32)toSlot - toCenter);
+
+	return lane * settings.slotSpacing * 0.5f * uiScale * zoom;
+}
+
 static bool flowGraphCanConnectTypes(const FlowGraphState& state, u32 outputType, u32 inputType)
 {
+	bool outputSignal = outputType == flowGraphSignalSlotType;
+	bool inputSignal = inputType == flowGraphSignalSlotType;
+
+	// signal slots are the logic flow pins: only signal to signal, one to one
+	if (outputSignal || inputSignal)
+		return outputSignal && inputSignal;
+
 	if (state.connectionRules.empty())
 		return true;
 
@@ -598,6 +685,43 @@ static bool flowGraphCanConnect(const FlowGraphState& state, i32 fromNode, i32 f
 	return flowGraphCanConnectTypes(state, fromNodeData.outputs[fromSlot].type, toNodeData.inputs[toSlot].type);
 }
 
+static void flowGraphInsertLink(FlowGraphState& state, i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot)
+{
+	if (fromNode < 0 || fromNode >= (i32)state.nodes.size()
+		|| toNode < 0 || toNode >= (i32)state.nodes.size())
+		return;
+
+	const auto& fromNodeData = state.nodes[fromNode];
+	const auto& toNodeData = state.nodes[toNode];
+
+	if (fromSlot < 0 || fromSlot >= (i32)fromNodeData.outputs.size()
+		|| toSlot < 0 || toSlot >= (i32)toNodeData.inputs.size())
+		return;
+
+	bool signal = fromNodeData.outputs[fromSlot].type == flowGraphSignalSlotType
+		|| toNodeData.inputs[toSlot].type == flowGraphSignalSlotType;
+
+	for (size_t i = 0; i < state.links.size();)
+	{
+		const auto& link = state.links[i];
+		bool targetInputLink = link.toNode == toNode && link.toSlot == toSlot;
+		bool sourceOutputLink = signal && link.fromNode == fromNode && link.fromSlot == fromSlot;
+
+		if (targetInputLink || sourceOutputLink)
+			state.links.erase(state.links.begin() + i);
+		else
+			i++;
+	}
+
+	FlowGraphLink link;
+
+	link.fromNode = fromNode;
+	link.fromSlot = fromSlot;
+	link.toNode = toNode;
+	link.toSlot = toSlot;
+	state.links.push_back(link);
+}
+
 static i32 flowGraphFindInputLink(const FlowGraphState& state, i32 node, i32 slot)
 {
 	for (i32 i = (i32)state.links.size() - 1; i >= 0; i--)
@@ -607,6 +731,14 @@ static i32 flowGraphFindInputLink(const FlowGraphState& state, i32 node, i32 slo
 	}
 
 	return -1;
+}
+
+static f32 flowGraphSnapValue(f32 value, f32 spacing)
+{
+	if (spacing <= 0.0001f)
+		return value;
+
+	return roundf(value / spacing) * spacing;
 }
 
 static void flowGraphComputeLayout(const FlowGraphState& state, const FlowGraphSettings& settings, const Point& origin, f32 uiScale, std::vector<FlowGraphNodeLayout>& layouts)
@@ -686,10 +818,16 @@ static void flowGraphComputeLayout(const FlowGraphState& state, const FlowGraphS
 				maxOutputWidth = (std::max)(maxOutputWidth, bodyFont->computeTextSize(output.name.c_str()).width);
 
 		f32 contentWidth = paddingX * 2.0f + slotDiameter * 2.0f + labelGap * 2.0f + maxInputWidth + maxOutputWidth;
-		f32 nodeWidth = (std::max)(settings.nodeMinWidth * uiScale, (std::max)(titleWidth + paddingX * 2.0f, contentWidth));
-		u32 rowCount = (u32)(std::max)(node.inputs.size(), node.outputs.size());
-		f32 previewHeight = node.previewHeight * uiScale;
-		f32 nodeHeight = headerHeight + paddingY * 2.0f + (f32)rowCount * rowHeight + (previewHeight > 0.0f ? previewHeight + paddingY : 0.0f);
+		f32 collapseWidth = headerHeight * 0.5f + 4.0f * uiScale;
+		f32 titleSpace = titleWidth + paddingX * 2.0f + collapseWidth;
+		f32 nodeWidth = node.collapsed
+			? (std::max)(settings.nodeMinWidth * uiScale, titleSpace)
+			: (std::max)(settings.nodeMinWidth * uiScale, (std::max)(titleSpace, contentWidth));
+		u32 rowCount = node.collapsed ? 0u : (u32)(std::max)(node.inputs.size(), node.outputs.size());
+		f32 previewHeight = node.collapsed ? 0.0f : node.previewHeight * uiScale;
+		f32 nodeHeight = node.collapsed
+			? headerHeight
+			: headerHeight + paddingY * 2.0f + (f32)rowCount * rowHeight + (previewHeight > 0.0f ? previewHeight + paddingY : 0.0f);
 
 		Point nodePosition = {
 			origin.x + state.pan.x + node.position.x * zoom,
@@ -699,10 +837,37 @@ static void flowGraphComputeLayout(const FlowGraphState& state, const FlowGraphS
 		layout.rect = { nodePosition.x, nodePosition.y, nodeWidth * zoom, nodeHeight * zoom };
 		layout.header = { layout.rect.x, layout.rect.y, layout.rect.width, headerHeight * zoom };
 		layout.slotRadius = slotRadius * zoom;
+
+		f32 collapseSize = (std::min)(headerHeight * 0.5f * zoom, layout.header.height - 4.0f * uiScale * zoom);
+		f32 collapsePadding = 4.0f * uiScale * zoom;
+
+		if (collapseSize < 4.0f * uiScale * zoom)
+			collapseSize = layout.header.height;
+
+		layout.collapseButton = {
+			layout.header.right() - collapseSize - collapsePadding,
+			layout.header.y + (layout.header.height - collapseSize) * 0.5f,
+			collapseSize,
+			collapseSize
+		};
+
 		layout.inputSlots.reserve(node.inputs.size());
 		layout.outputSlots.reserve(node.outputs.size());
 		layout.inputLabels.reserve(node.inputs.size());
 		layout.outputLabels.reserve(node.outputs.size());
+
+		if (node.collapsed)
+		{
+			f32 anchorY = layout.header.y + layout.header.height * 0.5f;
+
+			for (size_t slot = 0; slot < node.inputs.size(); slot++)
+				layout.inputSlots.push_back({ layout.rect.x, anchorY });
+
+			for (size_t slot = 0; slot < node.outputs.size(); slot++)
+				layout.outputSlots.push_back({ layout.rect.right(), anchorY });
+
+			continue;
+		}
 
 		f32 contentTop = layout.rect.y + (headerHeight + paddingY) * zoom;
 		f32 inputSlotX = layout.rect.x + paddingX * zoom;
@@ -858,10 +1023,16 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 	i32 hoverNode = -1;
 	i32 hoverGroupResizeNode = -1;
+	i32 hoverCollapseNode = -1;
 	i32 hoverInputNode = -1;
 	i32 hoverInputSlot = -1;
 	i32 hoverOutputNode = -1;
 	i32 hoverOutputSlot = -1;
+	i32 hoverInputLabelNode = -1;
+	i32 hoverInputLabelSlot = -1;
+	i32 hoverOutputLabelNode = -1;
+	i32 hoverOutputLabelSlot = -1;
+	i32 hoverLink = -1;
 
 	if (mouseInWidget)
 	{
@@ -907,6 +1078,10 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				break;
 			}
 		}
+
+		if (hoverNode >= 0 && !state->nodes[hoverNode].isGroup
+			&& layouts[hoverNode].collapseButton.contains(mouse))
+			hoverCollapseNode = hoverNode;
 	}
 
 	f32 slotHitSize = settings.slotHitSize * uiScale;
@@ -920,7 +1095,7 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			const auto& node = state->nodes[i];
 			const auto& layout = layouts[i];
 
-			if (node.isGroup)
+			if (node.isGroup || node.collapsed)
 				continue;
 
 			if (hoverOutputNode < 0)
@@ -930,9 +1105,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 					const Point& center = layout.outputSlots[slot];
 					f32 hitRadius = (std::max)(layout.slotRadius, 3.0f * uiScale) + slotHitSize;
 					bool overCircle = fabsf(mouse.x - center.x) <= hitRadius && fabsf(mouse.y - center.y) <= hitRadius;
-					bool overLabel = slotLabelsVisible && layout.outputLabels[slot].contains(mouse);
 
-					if (overCircle || overLabel)
+					if (overCircle)
 					{
 						hoverOutputNode = i;
 						hoverOutputSlot = slot;
@@ -948,14 +1122,101 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 					const Point& center = layout.inputSlots[slot];
 					f32 hitRadius = (std::max)(layout.slotRadius, 3.0f * uiScale) + slotHitSize;
 					bool overCircle = fabsf(mouse.x - center.x) <= hitRadius && fabsf(mouse.y - center.y) <= hitRadius;
-					bool overLabel = slotLabelsVisible && layout.inputLabels[slot].contains(mouse);
 
-					if (overCircle || overLabel)
+					if (overCircle)
 					{
 						hoverInputNode = i;
 						hoverInputSlot = slot;
 						break;
 					}
+				}
+			}
+		}
+
+		// labels only contribute to connection highlighting, never to link creation
+		if (slotLabelsVisible)
+		{
+			for (i32 orderIndex = (i32)runtime.drawOrder.size() - 1; orderIndex >= 0; orderIndex--)
+			{
+				i32 i = runtime.drawOrder[orderIndex];
+				const auto& node = state->nodes[i];
+				const auto& layout = layouts[i];
+
+				if (node.isGroup || node.collapsed)
+					continue;
+
+				if (hoverOutputNode < 0 && hoverOutputLabelNode < 0)
+				{
+					for (i32 slot = 0; slot < (i32)node.outputs.size(); slot++)
+					{
+						if (layout.outputLabels[slot].contains(mouse))
+						{
+							hoverOutputLabelNode = i;
+							hoverOutputLabelSlot = slot;
+							break;
+						}
+					}
+				}
+
+				if (hoverInputNode < 0 && hoverInputLabelNode < 0)
+				{
+					for (i32 slot = 0; slot < (i32)node.inputs.size(); slot++)
+					{
+						if (layout.inputLabels[slot].contains(mouse))
+						{
+							hoverInputLabelNode = i;
+							hoverInputLabelSlot = slot;
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		// connections are hovered along their actual curve, but not while a real
+		// node covers them; background groups draw behind links and stay hoverable
+		bool overNormalNode = hoverNode >= 0 && !state->nodes[hoverNode].isGroup;
+
+		if (runtime.dragType == FlowGraphWidgetState::DragType::None
+			&& !runtime.createMenuOpen
+			&& !overNormalNode
+			&& hoverInputNode < 0 && hoverOutputNode < 0
+			&& hoverInputLabelNode < 0 && hoverOutputLabelNode < 0)
+		{
+			f32 hitDistance = (std::max)(settings.connectionHitDistance, 1.0f) * uiScale;
+			f32 bestDistance = hitDistance;
+			f32 hoverZoom = (std::max)(state->zoom, 0.0001f);
+
+			for (size_t i = 0; i < state->links.size(); i++)
+			{
+				const auto& link = state->links[i];
+
+				if (link.fromNode < 0 || link.fromNode >= (i32)state->nodes.size()
+					|| link.toNode < 0 || link.toNode >= (i32)state->nodes.size())
+					continue;
+
+				const auto& fromNode = state->nodes[link.fromNode];
+				const auto& toNode = state->nodes[link.toNode];
+
+				if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
+					|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
+					continue;
+
+				Point from = layouts[link.fromNode].outputSlots[link.fromSlot];
+				Point to = layouts[link.toNode].inputSlots[link.toSlot];
+				f32 channelOffset = flowGraphLinkChannelOffset(*state, link.fromNode, link.fromSlot,
+					link.toNode, link.toSlot, settings, uiScale, hoverZoom);
+				std::vector<Point> path;
+
+				flowGraphBuildConnectionPath(from, to, settings.connectionStub * uiScale, channelOffset,
+					state->linkStyle, path);
+
+				f32 distance = flowGraphConnectionPathDistance(path, mouse);
+
+				if (distance <= bestDistance)
+				{
+					bestDistance = distance;
+					hoverLink = (i32)i;
 				}
 			}
 		}
@@ -997,6 +1258,21 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		runtime.createMenuJustOpened = false;
 		runtime.createMenuFilter[0] = 0;
 		resetPendingLink();
+	};
+
+	auto openCreateMenu = [&](const Point& position)
+	{
+		if (state->nodeTemplates.empty())
+			return false;
+
+		runtime.createMenuOpen = true;
+		runtime.createMenuJustOpened = true;
+		runtime.createMenuPosition = position;
+		runtime.createMenuRect = { 0, 0, 0, 0 };
+		runtime.createMenuScroll = { 0, 0 };
+		runtime.createMenuFilter[0] = 0;
+
+		return true;
 	};
 
 	auto zoomView = [&](f32 factor)
@@ -1059,6 +1335,17 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 					beginCapture();
 					consumed = true;
 				}
+				else if (hoverCollapseNode >= 0)
+				{
+					bringToFront(hoverCollapseNode);
+					state->nodes[hoverCollapseNode].collapsed = !state->nodes[hoverCollapseNode].collapsed;
+					flowGraphSelectOnly(*state, hoverCollapseNode);
+					changed = true;
+					layoutDirty = true;
+					focusFlowGraph();
+					forceRepaint();
+					consumed = true;
+				}
 				else if (hoverInputNode >= 0)
 				{
 					i32 inputLink = flowGraphFindInputLink(*state, hoverInputNode, hoverInputSlot);
@@ -1082,7 +1369,6 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 						runtime.linkFromInput = false;
 						runtime.linkNode = link.fromNode;
 						runtime.linkSlot = link.fromSlot;
-						runtime.linkStyle = link.style;
 						beginCapture();
 						changed = true;
 						forceRepaint();
@@ -1094,7 +1380,6 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 						runtime.linkFromInput = true;
 						runtime.linkNode = hoverInputNode;
 						runtime.linkSlot = hoverInputSlot;
-						runtime.linkStyle = settings.defaultLinkStyle;
 						beginCapture();
 						consumed = true;
 					}
@@ -1109,7 +1394,6 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 					runtime.linkFromInput = false;
 					runtime.linkNode = hoverOutputNode;
 					runtime.linkSlot = hoverOutputSlot;
-					runtime.linkStyle = settings.defaultLinkStyle;
 					beginCapture();
 					consumed = true;
 				}
@@ -1273,6 +1557,26 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				f32 zoom = (std::max)(state->zoom, 0.0001f);
 				Point delta = (mouse - runtime.dragStartMouse) / zoom;
 
+				if (state->snapToGrid)
+				{
+					f32 gridSpacing = settings.gridSpacing * uiScale;
+					Point primaryPosition = state->nodes[runtime.dragNode].position;
+
+					for (const auto& item : runtime.dragNodes)
+					{
+						if (item.node == runtime.dragNode)
+						{
+							primaryPosition = item.position;
+							break;
+						}
+					}
+
+					delta = {
+						flowGraphSnapValue(primaryPosition.x + delta.x, gridSpacing) - primaryPosition.x,
+						flowGraphSnapValue(primaryPosition.y + delta.y, gridSpacing) - primaryPosition.y
+					};
+				}
+
 				for (auto& item : runtime.dragNodes)
 				{
 					if (item.node >= 0 && item.node < (i32)state->nodes.size())
@@ -1288,6 +1592,17 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				f32 resizeZoom = (std::max)(state->zoom, 0.0001f);
 				f32 resizeScale = (std::max)(uiScale * resizeZoom, 0.0001f);
 				Point size = runtime.resizeStartSize + (mouse - runtime.resizeStartMouse) / resizeScale;
+
+				if (state->snapToGrid)
+				{
+					f32 gridSpacing = settings.gridSpacing * uiScale;
+					const Point& position = state->nodes[runtime.resizeNode].position;
+
+					size = {
+						flowGraphSnapValue(position.x + size.x, gridSpacing) - position.x,
+						flowGraphSnapValue(position.y + size.y, gridSpacing) - position.y
+					};
+				}
 
 				state->nodes[runtime.resizeNode].groupSize = {
 					(std::max)(size.x, settings.groupMinWidth),
@@ -1324,29 +1639,13 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				if (runtime.dragType == FlowGraphWidgetState::DragType::Link)
 				{
 					bool created = false;
-					bool overTarget = hoverNode >= 0 || hoverInputNode >= 0 || hoverOutputNode >= 0;
 
 					if (runtime.linkFromInput)
 					{
 						if (hoverOutputNode >= 0
 							&& flowGraphCanConnect(*state, hoverOutputNode, hoverOutputSlot, runtime.linkNode, runtime.linkSlot))
 						{
-							for (size_t i = 0; i < state->links.size();)
-							{
-								if (state->links[i].toNode == runtime.linkNode && state->links[i].toSlot == runtime.linkSlot)
-									state->links.erase(state->links.begin() + i);
-								else
-									i++;
-							}
-
-							FlowGraphLink link;
-
-							link.fromNode = hoverOutputNode;
-							link.fromSlot = hoverOutputSlot;
-							link.toNode = runtime.linkNode;
-							link.toSlot = runtime.linkSlot;
-							link.style = runtime.linkStyle;
-							state->links.push_back(link);
+							flowGraphInsertLink(*state, hoverOutputNode, hoverOutputSlot, runtime.linkNode, runtime.linkSlot);
 							changed = true;
 							created = true;
 						}
@@ -1354,44 +1653,21 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 					else if (hoverInputNode >= 0
 						&& flowGraphCanConnect(*state, runtime.linkNode, runtime.linkSlot, hoverInputNode, hoverInputSlot))
 					{
-						// an input accepts a single link, reconnecting replaces the old one
-						for (size_t i = 0; i < state->links.size();)
-						{
-							if (state->links[i].toNode == hoverInputNode && state->links[i].toSlot == hoverInputSlot)
-								state->links.erase(state->links.begin() + i);
-							else
-								i++;
-						}
-
-						FlowGraphLink link;
-
-						link.fromNode = runtime.linkNode;
-						link.fromSlot = runtime.linkSlot;
-						link.toNode = hoverInputNode;
-						link.toSlot = hoverInputSlot;
-						link.style = runtime.linkStyle;
-						state->links.push_back(link);
+						flowGraphInsertLink(*state, runtime.linkNode, runtime.linkSlot, hoverInputNode, hoverInputSlot);
 						changed = true;
 						created = true;
 					}
 
 					runtime.dragType = FlowGraphWidgetState::DragType::None;
 
-					if (!created && !overTarget && !state->nodeTemplates.empty())
-					{
-						runtime.createMenuOpen = true;
-						runtime.createMenuJustOpened = true;
-						runtime.createMenuPosition = mouse;
-						runtime.createMenuRect = { 0, 0, 0, 0 };
-						runtime.createMenuScroll = { 0, 0 };
-						runtime.createMenuFilter[0] = 0;
-					}
-					else
-					{
-						runtime.linkNode = -1;
-						runtime.linkSlot = -1;
-						runtime.linkFromInput = false;
-					}
+					// dropping on a node body counts as empty space unless an actual
+					// slot is under the mouse, so the create popup still shows up
+					bool menuOpened = !created
+						&& hoverInputNode < 0 && hoverOutputNode < 0
+						&& openCreateMenu(mouse);
+
+					if (!menuOpened)
+						resetPendingLink();
 
 					endCapture();
 					forceRepaint();
@@ -1445,7 +1721,19 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			else if (event.mouse.button == MouseButton::Right
 				&& runtime.dragType == FlowGraphWidgetState::DragType::Pan)
 			{
+				Point move = mouse - runtime.dragStartMouse;
+				bool clicked = fabsf(move.x) <= 2.0f && fabsf(move.y) <= 2.0f;
+
 				runtime.dragType = FlowGraphWidgetState::DragType::None;
+
+				// right click without dragging opens the node create popup,
+				// right drag still pans the view
+				if (clicked)
+				{
+					resetPendingLink();
+					openCreateMenu(runtime.dragStartMouse);
+				}
+
 				endCapture();
 				forceRepaint();
 				consumed = true;
@@ -1668,8 +1956,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				headerState = &groupHeaderElem.hoveredState();
 			}
 
-			Color bodyColor = bodyState->color;
-			Color headerColor = headerState->color;
+			Color bodyColor = settings.groupBodyColor;
+			Color headerColor = settings.groupHeaderColor;
 
 			bodyColor.a *= settings.groupBodyAlpha;
 			headerColor.a *= settings.groupHeaderAlpha;
@@ -1704,8 +1992,7 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			Color handleColor = settings.selectionColor;
 
 			handleColor.a = (selected || hovered) ? 0.9f : 0.3f;
-			ctx->renderer.cmdSetColor(handleColor);
-			ctx->renderer.cmdDrawFilledRectangle(handleRect);
+			flowGraphDrawGroupResizeHandle(handleRect, handleColor);
 		}
 	}
 
@@ -1743,7 +2030,13 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		if (hoverInputNode >= 0 && link.toNode == hoverInputNode && link.toSlot == hoverInputSlot)
 			return true;
 
-		return hoverOutputNode >= 0 && link.fromNode == hoverOutputNode && link.fromSlot == hoverOutputSlot;
+		if (hoverInputLabelNode >= 0 && link.toNode == hoverInputLabelNode && link.toSlot == hoverInputLabelSlot)
+			return true;
+
+		if (hoverOutputNode >= 0 && link.fromNode == hoverOutputNode && link.fromSlot == hoverOutputSlot)
+			return true;
+
+		return hoverOutputLabelNode >= 0 && link.fromNode == hoverOutputLabelNode && link.fromSlot == hoverOutputLabelSlot;
 	};
 
 	auto drawGraphLink = [&](const FlowGraphLink& link, bool highlighted, f32 pulse)
@@ -1761,6 +2054,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 		Point from = layouts[link.fromNode].outputSlots[link.fromSlot];
 		Point to = layouts[link.toNode].inputSlots[link.toSlot];
+		f32 channelOffset = flowGraphLinkChannelOffset(*state, link.fromNode, link.fromSlot, link.toNode, link.toSlot,
+			settings, uiScale, viewZoom);
 		Color color = highlighted ? settings.connectionHighlightColor : settings.connectionColor;
 		f32 width = highlighted ? connectionWidth * 1.5f : connectionWidth;
 
@@ -1770,15 +2065,20 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			width += pulse * settings.flowAnimationWidth * uiScale;
 		}
 
-		flowGraphDrawConnection(from, to, connectionStub, link.style, color, width);
+		flowGraphDrawConnection(from, to, connectionStub, channelOffset, state->linkStyle, color, width);
+	};
+
+	auto linkHighlighted = [&](size_t index)
+	{
+		return (i32)index == hoverLink || linkTouchesHoveredSlot(state->links[index]);
 	};
 
 	for (size_t i = 0; i < state->links.size(); i++)
-		if (!linkTouchesHoveredSlot(state->links[i]))
+		if (!linkHighlighted(i))
 			drawGraphLink(state->links[i], false, flowPulses[i]);
 
 	for (size_t i = 0; i < state->links.size(); i++)
-		if (linkTouchesHoveredSlot(state->links[i]))
+		if (linkHighlighted(i))
 			drawGraphLink(state->links[i], true, flowPulses[i]);
 
 	if (state->flowAnimationPlaying)
@@ -1814,9 +2114,11 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 			Point from = layouts[link.fromNode].outputSlots[link.fromSlot];
 			Point to = layouts[link.toNode].inputSlots[link.toSlot];
+			f32 channelOffset = flowGraphLinkChannelOffset(*state, link.fromNode, link.fromSlot, link.toNode, link.toSlot,
+				settings, uiScale, viewZoom);
 			std::vector<Point> path;
 
-			flowGraphBuildConnectionPath(from, to, connectionStub, link.style, path);
+			flowGraphBuildConnectionPath(from, to, connectionStub, channelOffset, state->linkStyle, path);
 
 			f32 pathLength = flowGraphConnectionPathLength(path);
 
@@ -1865,6 +2167,9 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		auto& node = state->nodes[index];
 		auto& layout = layouts[index];
 		f32 pinRadius = layout.slotRadius;
+
+		if (node.collapsed)
+			continue;
 
 		for (size_t slot = 0; slot < node.inputs.size(); slot++)
 		{
@@ -1926,17 +2231,34 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 		if (!(runtime.editingNode == (i32)index))
 		{
+			f32 titleRight = layout.collapseButton.x - 4.0f * uiScale * viewZoom;
 			Rect titleRect = {
 				layout.header.x + paddingX * viewZoom,
 				layout.header.y,
-				(layout.header.width / viewZoom - paddingX * 2.0f) * viewZoom,
+				(std::max)(0.0f, titleRight - (layout.header.x + paddingX * viewZoom)),
 				layout.header.height
 			};
 
 			flowGraphDrawText(titleFont, node.title.c_str(), titleRect, headerState->textColor, HAlignType::Left, textScale);
 		}
 
+		Color collapseColor = headerState->textColor;
+
+		collapseColor.a *= (selected || hovered) ? 0.9f : 0.45f;
+		flowGraphDrawCollapseArrow(layout.collapseButton, node.collapsed, collapseColor);
+
 		bool showSlotLabels = textScale >= settings.slotLabelMinScale;
+
+		if (node.collapsed)
+		{
+			if (selected)
+			{
+				ctx->renderer.cmdSetLineStyle(LineStyle(settings.selectionColor, 1.5f * uiScale));
+				ctx->renderer.cmdDrawRectangle(layout.rect);
+			}
+
+			continue;
+		}
 
 		for (size_t slot = 0; slot < node.inputs.size(); slot++)
 		{
@@ -2015,12 +2337,16 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				Point to = layouts[runtime.linkNode].inputSlots[runtime.linkSlot];
 				bool validTarget = hoverOutputNode >= 0
 					&& flowGraphCanConnect(*state, hoverOutputNode, hoverOutputSlot, runtime.linkNode, runtime.linkSlot);
-				Color color = validTarget ? settings.connectionColor : settings.invalidConnectionColor;
+				Color color = validTarget ? settings.validConnectionColor : settings.invalidConnectionColor;
+				f32 channelOffset = validTarget
+					? flowGraphLinkChannelOffset(*state, hoverOutputNode, hoverOutputSlot, runtime.linkNode, runtime.linkSlot,
+						settings, uiScale, viewZoom)
+					: 0.0f;
 
 				if (validTarget && hoverOutputNode < (i32)layouts.size())
 					from = layouts[hoverOutputNode].outputSlots[hoverOutputSlot];
 
-				flowGraphDrawConnection(from, to, connectionStub, runtime.linkStyle, color, connectionWidth);
+				flowGraphDrawConnection(from, to, connectionStub, channelOffset, state->linkStyle, color, connectionWidth);
 			}
 		}
 		else
@@ -2033,12 +2359,16 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				Point to = mouse;
 				bool validTarget = hoverInputNode >= 0
 					&& flowGraphCanConnect(*state, runtime.linkNode, runtime.linkSlot, hoverInputNode, hoverInputSlot);
-				Color color = validTarget ? settings.connectionColor : settings.invalidConnectionColor;
+				Color color = validTarget ? settings.validConnectionColor : settings.invalidConnectionColor;
+				f32 channelOffset = validTarget
+					? flowGraphLinkChannelOffset(*state, runtime.linkNode, runtime.linkSlot, hoverInputNode, hoverInputSlot,
+						settings, uiScale, viewZoom)
+					: 0.0f;
 
 				if (validTarget && hoverInputNode < (i32)layouts.size())
 					to = layouts[hoverInputNode].inputSlots[hoverInputSlot];
 
-				flowGraphDrawConnection(from, to, connectionStub, runtime.linkStyle, color, connectionWidth);
+				flowGraphDrawConnection(from, to, connectionStub, channelOffset, state->linkStyle, color, connectionWidth);
 			}
 		}
 	}
@@ -2116,14 +2446,91 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 	ctx->renderer.popClipRect();
 
+	if (!runtime.createMenuOpen && runtime.dragType == FlowGraphWidgetState::DragType::None)
+	{
+		std::string slotTip;
+
+		if (hoverInputNode >= 0)
+		{
+			for (const auto& link : state->links)
+			{
+				if (link.toNode != hoverInputNode || link.toSlot != hoverInputSlot)
+					continue;
+
+				if (link.fromNode < 0 || link.fromNode >= (i32)state->nodes.size())
+					continue;
+
+				const auto& connectedNode = state->nodes[link.fromNode];
+
+				if (link.fromSlot < 0 || link.fromSlot >= (i32)connectedNode.outputs.size())
+					continue;
+
+				if (!slotTip.empty())
+					slotTip += ", ";
+
+				slotTip += connectedNode.title;
+				slotTip += " / ";
+				slotTip += connectedNode.outputs[link.fromSlot].name;
+			}
+		}
+		else if (hoverOutputNode >= 0)
+		{
+			for (const auto& link : state->links)
+			{
+				if (link.fromNode != hoverOutputNode || link.fromSlot != hoverOutputSlot)
+					continue;
+
+				if (link.toNode < 0 || link.toNode >= (i32)state->nodes.size())
+					continue;
+
+				const auto& connectedNode = state->nodes[link.toNode];
+
+				if (link.toSlot < 0 || link.toSlot >= (i32)connectedNode.inputs.size())
+					continue;
+
+				if (!slotTip.empty())
+					slotTip += ", ";
+
+				slotTip += connectedNode.title;
+				slotTip += " / ";
+				slotTip += connectedNode.inputs[link.toSlot].name;
+			}
+		}
+
+		if (!slotTip.empty())
+		{
+			char tooltipId[64];
+			i32 tipNode = hoverInputNode >= 0 ? hoverInputNode : hoverOutputNode;
+			i32 tipSlot = hoverInputNode >= 0 ? hoverInputSlot : hoverOutputSlot;
+
+			snprintf(tooltipId, sizeof(tooltipId), "##flowGraphSlotTip_%d_%d_%d",
+				tipNode, tipSlot, hoverInputNode >= 0 ? 0 : 1);
+
+			WidgetId savedId = ctx->id;
+			WidgetId savedHoveredId = ctx->widget.hoveredId;
+
+			ctx->id = genId(tooltipId);
+			ctx->widget.hoveredId = ctx->id;
+			tooltip(slotTip.c_str());
+			ctx->id = savedId;
+			ctx->widget.hoveredId = savedHoveredId;
+		}
+	}
+
 	if (runtime.createMenuOpen)
 	{
-		bool fixedValid = runtime.linkNode >= 0 && runtime.linkNode < (i32)state->nodes.size();
+		bool hasFixedSlot = runtime.linkNode >= 0;
+		bool fixedValid = true;
 
-		if (runtime.linkFromInput)
-			fixedValid = fixedValid && runtime.linkSlot >= 0 && runtime.linkSlot < (i32)state->nodes[runtime.linkNode].inputs.size();
-		else
-			fixedValid = fixedValid && runtime.linkSlot >= 0 && runtime.linkSlot < (i32)state->nodes[runtime.linkNode].outputs.size();
+		if (hasFixedSlot)
+		{
+			fixedValid = runtime.linkNode < (i32)state->nodes.size();
+
+			if (fixedValid && runtime.linkFromInput)
+				fixedValid = runtime.linkSlot >= 0 && runtime.linkSlot < (i32)state->nodes[runtime.linkNode].inputs.size();
+			else if (fixedValid)
+				fixedValid = runtime.linkSlot >= 0 && runtime.linkSlot < (i32)state->nodes[runtime.linkNode].outputs.size();
+		}
 
 		if (!fixedValid)
 		{
@@ -2131,12 +2538,17 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		}
 		else
 		{
-			u32 fixedType = runtime.linkFromInput
-				? state->nodes[runtime.linkNode].inputs[runtime.linkSlot].type
-				: state->nodes[runtime.linkNode].outputs[runtime.linkSlot].type;
+			u32 fixedType = hasFixedSlot
+				? (runtime.linkFromInput
+					? state->nodes[runtime.linkNode].inputs[runtime.linkSlot].type
+					: state->nodes[runtime.linkNode].outputs[runtime.linkSlot].type)
+				: 0u;
 
 			auto templateCompatible = [&](const FlowGraphNodeTemplate& nodeTemplate)
 			{
+				if (!hasFixedSlot)
+					return true;
+
 				if (runtime.linkFromInput)
 				{
 					for (const auto& output : nodeTemplate.node.outputs)
@@ -2253,47 +2665,25 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 				i32 newNodeIndex = (i32)state->nodes.size() - 1;
 
-				if (runtime.linkFromInput)
+				if (hasFixedSlot && runtime.linkFromInput)
 				{
 					for (size_t slot = 0; slot < newNode.outputs.size(); slot++)
 					{
 						if (!flowGraphCanConnectTypes(*state, newNode.outputs[slot].type, fixedType))
 							continue;
 
-						for (size_t i = 0; i < state->links.size();)
-						{
-							if (state->links[i].toNode == runtime.linkNode && state->links[i].toSlot == runtime.linkSlot)
-								state->links.erase(state->links.begin() + i);
-							else
-								i++;
-						}
-
-						FlowGraphLink link;
-
-						link.fromNode = newNodeIndex;
-						link.fromSlot = (i32)slot;
-						link.toNode = runtime.linkNode;
-						link.toSlot = runtime.linkSlot;
-						link.style = runtime.linkStyle;
-						state->links.push_back(link);
+						flowGraphInsertLink(*state, newNodeIndex, (i32)slot, runtime.linkNode, runtime.linkSlot);
 						break;
 					}
 				}
-				else
+				else if (hasFixedSlot)
 				{
 					for (size_t slot = 0; slot < newNode.inputs.size(); slot++)
 					{
 						if (!flowGraphCanConnectTypes(*state, fixedType, newNode.inputs[slot].type))
 							continue;
 
-						FlowGraphLink link;
-
-						link.fromNode = runtime.linkNode;
-						link.fromSlot = runtime.linkSlot;
-						link.toNode = newNodeIndex;
-						link.toSlot = (i32)slot;
-						link.style = runtime.linkStyle;
-						state->links.push_back(link);
+						flowGraphInsertLink(*state, runtime.linkNode, runtime.linkSlot, newNodeIndex, (i32)slot);
 						break;
 					}
 				}

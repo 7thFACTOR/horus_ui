@@ -6,6 +6,7 @@
 		"normal-bold": { "file": "fonts/Inter-Bold.ttf", "size": 12 },
 		"normal-italic": { "file": "fonts/Roboto-Italic.ttf", "size": 12 },
 		"code-normal": { "file": "fonts/JetBrainsMono-Regular.ttf", "size": 26 },
+		"markdown-code": { "file": "fonts/JetBrainsMono-Regular.ttf", "size": 12 },
 		"medium": { "file": "fonts/Inter-Regular.ttf", "size": 13 },
 		"medium-bold": { "file": "fonts/Inter-Bold.ttf", "size": 13 },
 		"medium-italic": { "file": "fonts/Roboto-Italic.ttf", "size": 13 },
@@ -29,7 +30,8 @@
 	"settings":
 	{
 		"dockPreviewNativeWindowsColorTint": "200 200 200 255",
-		"dockPreviewInsideWindowsColorTint": "0 150 150 150"
+		"dockPreviewInsideWindowsColorTint": "0 150 150 150",
+		"comboSliderOutOfRangeTextColor": "220 80 70 255"
 	},
 
 	"widgets":
@@ -664,6 +666,19 @@
 				"disabled": { "color": "255 255 255 128", "textColor": "lightGray" }
 			}
 		},
+		"spinner":
+		{
+			"spinnerBody":
+			{
+				"normal": { "color": "100 160 255 255" },
+				"disabled": { "color": "128 128 128 255" }
+			},
+			"spinnerTrack":
+			{
+				"normal": { "color": "100 160 255 50" },
+				"disabled": { "color": "128 128 128 40" }
+			}
+		},
 		"messageBox":
 		{
 			"errorImage": { "normal": { "image": "default/sign-error", "border": 0, "color": "white", "textColor": "white", "font": "normal" } },
@@ -804,9 +819,12 @@
 				"gridColor": "255 255 255 12",
 				"gridStrongColor": "255 255 255 24",
 				"connectionColor": "200 205 215 230",
+				"validConnectionColor": "90 200 110 255",
 				"connectionHighlightColor": "255 220 120 255",
 				"selectionColor": "240 150 60 255",
 				"invalidConnectionColor": "220 80 70 255",
+				"groupBodyColor": "42 52 44 255",
+				"groupHeaderColor": "64 88 66 255",
 				"normal": { "color": "18 20 24 255", "textColor": "white", "font": "normal" }
 			},
 			"flowGraphNodeBody":
@@ -841,6 +859,37 @@
 				"height": 10,
 				"normal": { "color": "245 170 80 255", "textColor": "245 170 80 255" },
 				"hovered": { "color": "255 205 130 255", "textColor": "255 205 130 255" }
+			}
+		},
+		"plot":
+		{
+			"plotBody":
+			{
+				"backgroundColor": "24 25 29 255",
+				"plotBackgroundColor": "18 19 22 255",
+				"gridColor": "255 255 255 12",
+				"gridStrongColor": "255 255 255 28",
+				"axisColor": "90 95 105 255",
+				"dimTextColor": "150 155 165 255",
+				"legendBackgroundColor": "30 32 38 210",
+				"legendBorderColor": "255 255 255 28",
+				"crosshairColor": "255 255 255 70",
+				"normal": { "color": "24 25 29 255", "textColor": "220 224 230 255", "font": "normal" }
+			}
+		},
+		"plot3d":
+		{
+			"plot3DBody":
+			{
+				"backgroundColor": "24 25 29 255",
+				"gridColor": "255 255 255 12",
+				"gridStrongColor": "255 255 255 28",
+				"axisColor": "90 95 105 255",
+				"boxColor": "70 75 85 255",
+				"dimTextColor": "150 155 165 255",
+				"legendBackgroundColor": "30 32 38 210",
+				"legendBorderColor": "255 255 255 28",
+				"normal": { "color": "24 25 29 255", "textColor": "220 224 230 255", "font": "normal" }
 			}
 		}
 	}

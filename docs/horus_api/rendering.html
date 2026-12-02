@@ -29,7 +29,7 @@
 <main class="main">
 
 	<h1>Rendering & Utility</h1>
-	<p class="lead">Custom widgets, layer indices, immediate-mode drawing primitives, drag & drop, complex combined widgets (color picker, file dialog, vector editors, object ref editor), color/string utilities, and demo window.</p>
+	<p class="lead">Custom widgets, layer indices, immediate-mode drawing primitives, drag & drop, complex combined widgets (color picker, date time picker, file dialog, vector editors, object ref editor), color/string utilities, and demo window.</p>
 
 	<h2>Custom widgets & layers</h2>
 	<div class="member">
@@ -222,6 +222,21 @@
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">colorPickerPopup</span>(<span class="prm">const char*</span> id, <span class="prm">Color*</span> inOutColor, <span class="prm">ColorPickerFlags</span> flags = (ColorPickerFlags)0, <span class="prm">const Color*</span> oldColor = nullptr, <span class="prm">Color*</span> customColors = nullptr, <span class="prm">u32*</span> customColorCount = nullptr, <span class="prm">u32</span> maxCustomColors = 0)</code></div>
 		<p class="brief">Draw a color picker popup (a color swatch that opens a full color picker in a popup on click).</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">dateTimePicker</span>(<span class="prm">const char*</span> id, <span class="prm">DateTime*</span> inOutDateTime, <span class="prm">DateTimePickerFlags</span> flags = DateTimePickerFlags::None)</code></div>
+		<p class="brief">Draw a date time picker widget, with an inline calendar (month and year drop downs) and optional time fields.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">inOutDateTime</span> the date and time to edit (in/out)</li>
+			<li><span class="pname">flags</span> the date time picker flags (<a href="types.html">DateTimePickerFlags</a>), use ShowDate and/or ShowTime to choose the visible parts</li>
+		</ul>
+		<p class="returns">Returns true if the date or time was changed.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">dateTimePickerPopup</span>(<span class="prm">const char*</span> id, <span class="prm">DateTime*</span> inOutDateTime, <span class="prm">DateTimePickerFlags</span> flags = DateTimePickerFlags::None)</code></div>
+		<p class="brief">Draw a date time picker popup (a date time button that opens the full date time picker in a popup on click).</p>
+		<p class="returns">Returns true while the popup is open.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">customFileDialog</span>(<span class="prm">const char*</span> id, <span class="prm">CustomFileDialogListCallback</span> listCallback, <span class="prm">void*</span> userData, <span class="prm">char*</span> outResult, <span class="prm">u32</span> resultBufferSize, <span class="prm">CustomFileDialogFlags</span> flags = CustomFileDialogFlags::None, <span class="prm">CustomFileDialogPreviewCallback</span> previewCallback = nullptr, <span class="prm">void*</span> previewUserData = nullptr, <span class="prm">CustomFileDialogCreateFolderCallback</span> createFolderCallback = nullptr, <span class="prm">void*</span> createFolderUserData = nullptr)</code></div>

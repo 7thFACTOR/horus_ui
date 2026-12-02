@@ -251,6 +251,9 @@ enum class WidgetType
 	Table,
 	Link,
 	FlowGraph,
+	Plot,
+	Plot3D,
+	Spinner,
 
 	Count
 };
@@ -352,6 +355,10 @@ enum class WidgetElementId
 	FlowGraphNodeHeader,
 	FlowGraphInputSlot,
 	FlowGraphOutputSlot,
+	PlotBody,
+	Plot3DBody,
+	SpinnerBody,
+	SpinnerTrack,
 
 	Count
 };
@@ -444,6 +451,16 @@ enum class ImageFitType
 	Stretch
 };
 
+/// Loading spinner animation styles, used in the spinner widget
+enum class SpinnerStyle
+{
+	Arc, /// a rotating arc with a fading tail
+	Dots, /// a ring of dots with a fading tail
+	Bars, /// radial bars with a fading tail
+	Pulse, /// expanding rings pulsing outwards
+	Count
+};
+
 /// Text input modes for the textInput widget
 enum class TextInputFlags : u32
 {
@@ -466,6 +483,14 @@ enum class MultilineTextInputFlags : u32
 	WordWrap = HUI_BIT(5)
 };
 HUI_ENUM_AS_FLAGS(MultilineTextInputFlags);
+
+/// Various flags for the markdown widget
+enum class MarkdownFlags : u32
+{
+	None = 0,
+	Selectable = HUI_BIT(0) /// allow selecting and copying the rendered text
+};
+HUI_ENUM_AS_FLAGS(MarkdownFlags);
 
 /// List selection mode
 enum class ListSelectionMode
@@ -832,6 +857,17 @@ enum class ColorPickerFlags : u32
 	ShowPalette = HUI_BIT(4) /// show default palette and optional custom color swatches
 };
 HUI_ENUM_AS_FLAGS(ColorPickerFlags);
+
+/// Various flags for the date time picker widget
+enum class DateTimePickerFlags : u32
+{
+	None = 0,
+	ShowDate = HUI_BIT(0), /// show the date (calendar) part, when no ShowDate/ShowTime flag is set both parts are shown
+	ShowTime = HUI_BIT(1), /// show the time part, when no ShowDate/ShowTime flag is set both parts are shown
+	ShowSeconds = HUI_BIT(2), /// show the seconds field in the time part
+	PopupApplyButtons = HUI_BIT(3) /// show OK/Cancel buttons in date time picker popup; changes only apply on OK
+};
+HUI_ENUM_AS_FLAGS(DateTimePickerFlags);
 
 /// Various flags for the circular slider widget
 enum class CircularSliderFlags : u32
@@ -1319,6 +1355,95 @@ struct Point
 	f32 x, y;
 };
 
+/// A 3D point
+struct Point3
+{
+	Point3() {}
+	Point3(f32 newX, f32 newY, f32 newZ)
+		: x(newX), y(newY), z(newZ)
+	{}
+
+	Point3(f32 value)
+		: x(value), y(value), z(value)
+	{}
+
+	inline Point3& set(f32 newX, f32 newY, f32 newZ)
+	{
+		x = newX;
+		y = newY;
+		z = newZ;
+		return *this;
+	}
+
+	inline Point3& clear()
+	{
+		x = y = z = 0.0f;
+		return *this;
+	}
+
+	inline f32 dot(const Point3& other) const
+	{
+		return x * other.x + y * other.y + z * other.z;
+	}
+
+	inline Point3 cross(const Point3& other) const
+	{
+		return {
+			y * other.z - z * other.y,
+			z * other.x - x * other.z,
+			x * other.y - y * other.x
+		};
+	}
+
+	inline f32 getLength() const
+	{
+		return sqrtf(x * x + y * y + z * z);
+	}
+
+	inline f32 getSquaredLength() const
+	{
+		return x * x + y * y + z * z;
+	}
+
+	inline Point3 getNormalized() const
+	{
+		f32 length = getLength();
+
+		if (length <= 0.000001f)
+			return Point3();
+
+		return { x / length, y / length, z / length };
+	}
+
+	inline void normalize()
+	{
+		f32 length = getLength();
+
+		if (length <= 0.000001f)
+		{
+			x = y = z = 0.0f;
+			return;
+		}
+
+		x /= length;
+		y /= length;
+		z /= length;
+	}
+
+	inline Point3 operator + (const Point3& other) const { return { x + other.x, y + other.y, z + other.z }; }
+	inline Point3 operator - (const Point3& other) const { return { x - other.x, y - other.y, z - other.z }; }
+	inline Point3 operator * (const Point3& other) const { return { x * other.x, y * other.y, z * other.z }; }
+	inline Point3 operator * (f32 value) const { return { x * value, y * value, z * value }; }
+	inline Point3 operator / (f32 value) const { return { x / value, y / value, z / value }; }
+	inline Point3 operator - () const { return { -x, -y, -z }; }
+	inline Point3& operator += (const Point3& other) { x += other.x; y += other.y; z += other.z; return *this; }
+	inline Point3& operator -= (const Point3& other) { x -= other.x; y -= other.y; z -= other.z; return *this; }
+	inline Point3& operator *= (f32 value) { x *= value; y *= value; z *= value; return *this; }
+	inline Point3& operator /= (f32 value) { x /= value; y /= value; z /= value; return *this; }
+
+	f32 x = 0, y = 0, z = 0;
+};
+
 /// A 2D spline control point
 struct SplineControlPoint
 {
@@ -1720,6 +1845,27 @@ struct HUI_STRUCT_API Color
 	static const Color sky;
 
 	f32 r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f;
+};
+
+/// A broken down date and time value, used by the date time picker widget
+struct HUI_STRUCT_API DateTime
+{
+	DateTime() {}
+	DateTime(i32 newYear, i32 newMonth, i32 newDay, i32 newHour = 0, i32 newMinute = 0, i32 newSecond = 0)
+		: year(newYear)
+		, month(newMonth)
+		, day(newDay)
+		, hour(newHour)
+		, minute(newMinute)
+		, second(newSecond)
+	{}
+
+	i32 year = 2000; /// the full year, starting with 1
+	i32 month = 1; /// the month, 1 to 12
+	i32 day = 1; /// the day of the month, 1 to 31
+	i32 hour = 0; /// the hour, 0 to 23
+	i32 minute = 0; /// the minute, 0 to 59
+	i32 second = 0; /// the second, 0 to 59
 };
 
 /// Line drawing style
@@ -2420,6 +2566,10 @@ struct SequencerSettings
 	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled sequencer
 };
 
+/// Reserved flowgraph slot type used by logic signal slots.
+/// Signal slots connect only to other signal slots, and each signal output and input has at most one connection.
+constexpr u32 flowGraphSignalSlotType = 0xFFFFFFFFu;
+
 /// The shape of a flowgraph connection
 enum class FlowGraphLinkStyle
 {
@@ -2439,7 +2589,7 @@ struct FlowGraphConnectionRule
 struct FlowGraphSlot
 {
 	std::string name; /// the slot label drawn next to the slot
-	u32 type = 0; /// user defined slot type, matched against FlowGraphState::connectionRules
+	u32 type = 0; /// user defined slot type, use flowGraphSignalSlotType for a one-to-one logic signal slot
 };
 
 struct FlowGraphNode;
@@ -2455,6 +2605,7 @@ struct FlowGraphNode
 	std::string title; /// the node title, renamed in place by double clicking it
 	Point position; /// the node position in graph coordinates
 	bool isGroup = false; /// if true this is a background group node that visually groups the nodes over it
+	bool collapsed = false; /// if true only the title bar is drawn and the slots are hidden
 	Point groupSize = { 320, 220 }; /// the size of a group node in graph coordinates at 100% UI scale, ignored for normal nodes
 	f32 previewHeight = 0; /// height of the preview area in pixels at 100% UI scale, 0 hides it
 	FlowGraphNodePreviewCallback drawPreview = nullptr; /// optional callback that draws the node preview
@@ -2478,7 +2629,6 @@ struct FlowGraphLink
 	i32 fromSlot = 0; /// the index of the source output slot
 	i32 toNode = -1; /// the index of the target node in FlowGraphState::nodes
 	i32 toSlot = 0; /// the index of the target input slot
-	FlowGraphLinkStyle style = FlowGraphLinkStyle::Curve; /// the connection shape
 };
 
 /// A color assigned to all slots of a flowgraph slot type
@@ -2495,6 +2645,8 @@ struct FlowGraphState
 	std::vector<FlowGraphLink> links; /// the node connections
 	Point pan = { 0, 0 }; /// the view pan in screen pixels
 	f32 zoom = 1.0f; /// the view zoom
+	bool snapToGrid = false; /// if true moved nodes and resized groups snap to the flowgraph grid
+	FlowGraphLinkStyle linkStyle = FlowGraphLinkStyle::Curve; /// the shape used by every connection in this flowgraph
 	Rect viewRect; /// the last widget rect in window coordinates, filled by the widget for flowgraphFitAll
 	i32 selectedNode = -1; /// the primary selected node index, -1 if none
 	std::vector<i32> selectedNodes; /// all selected node indices, used by rectangle selection and multi drag
@@ -2528,17 +2680,20 @@ struct FlowGraphSettings
 	f32 unconnectedSlotAlpha = 0.35f; /// the alpha multiplier of a slot that has no connection
 	f32 groupBodyAlpha = 0.45f; /// the alpha multiplier of a group node body
 	f32 groupHeaderAlpha = 0.85f; /// the alpha multiplier of a group node title bar
+	Color groupBodyColor = Color::fromU8(42, 52, 44); /// the body fill color of group nodes, distinct from normal nodes
+	Color groupHeaderColor = Color::fromU8(64, 88, 66); /// the title bar color of group nodes, distinct from normal nodes
 	f32 groupMinWidth = 100; /// the minimum width of a group node at 100% UI scale
 	f32 groupMinHeight = 80; /// the minimum height of a group node at 100% UI scale
-	f32 groupResizeHandleSize = 12; /// the size of the bottom-right group resize handle at 100% UI scale
+	f32 groupResizeHandleSize = 12; /// the size of the triangular bottom-right group resize handle at 100% UI scale
 	f32 connectionWidth = 2.0f; /// the connection line width at 100% UI scale
 	f32 connectionStub = 18; /// the horizontal stub length of right angle and diagonal connections at 100% UI scale
-	FlowGraphLinkStyle defaultLinkStyle = FlowGraphLinkStyle::Curve; /// the style of newly created connections
+	f32 connectionHitDistance = 6; /// the mouse distance to a connection path that highlights it, at 100% UI scale
 	Color backgroundColor = Color::fromU8(18, 20, 24); /// the canvas background color
 	Color gridColor = Color::fromU8(255, 255, 255, 12); /// the minor grid color
 	Color gridStrongColor = Color::fromU8(255, 255, 255, 24); /// the major grid color
 	Color connectionColor = Color::fromU8(200, 205, 215); /// the connection color
-	Color connectionHighlightColor = Color::fromU8(255, 220, 120); /// the color of connections touching the hovered slot
+	Color validConnectionColor = Color::fromU8(90, 200, 110); /// the color of a valid connection preview while dragging a link
+	Color connectionHighlightColor = Color::fromU8(255, 220, 120); /// the color of hovered connections and connections touching the hovered slot
 	Color flowAnimationColor = Color::fromU8(255, 160, 60); /// the color of the animated flow pulse and dots
 	f32 flowAnimationSpeed = 1.0f; /// the flow animation speed multiplier
 	f32 flowAnimationCycle = 1.4f; /// the duration of one flow pulse in seconds
@@ -2555,6 +2710,217 @@ struct FlowGraphSettings
 	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled flowgraph
 };
 
+/// Various flags for the plot widget
+enum class PlotFlags : u32
+{
+	None = 0,
+	NoTitle = HUI_BIT(0), /// hide the plot title
+	NoLegend = HUI_BIT(1), /// hide the legend
+	NoMouseText = HUI_BIT(2), /// hide the text showing the mouse plot coordinates
+	NoMenus = HUI_BIT(3), /// reserved for plot context menus
+	NoBoxSelect = HUI_BIT(4), /// reserved for plot box selection
+	NoZoom = HUI_BIT(5), /// disable mouse wheel zooming
+	NoPan = HUI_BIT(6), /// disable mouse panning
+	Crosshairs = HUI_BIT(7), /// draw crosshair lines at the mouse position
+	NoFrame = HUI_BIT(8) /// do not draw the plot area frame and grid
+};
+HUI_ENUM_AS_FLAGS(PlotFlags);
+
+/// Various flags for a plot axis
+enum class PlotAxisFlags : u32
+{
+	None = 0,
+	NoLabel = HUI_BIT(0), /// hide the axis label
+	NoGridLines = HUI_BIT(1), /// do not draw the grid lines for this axis
+	NoTickMarks = HUI_BIT(2), /// do not draw the tick marks for this axis
+	NoTickLabels = HUI_BIT(3), /// do not draw the tick labels for this axis
+	Opposite = HUI_BIT(4), /// draw the axis on the opposite side of the plot
+	Invert = HUI_BIT(5), /// invert the axis direction
+	Lock = HUI_BIT(6), /// prevent panning and zooming this axis
+	AutoFit = HUI_BIT(7) /// always fit the axis to the plotted data
+};
+HUI_ENUM_AS_FLAGS(PlotAxisFlags);
+
+/// Various flags for the plot legend
+enum class PlotLegendFlags : u32
+{
+	None = 0,
+	NoHighlight = HUI_BIT(0), /// do not highlight the legend entry under the mouse
+	Horizontal = HUI_BIT(1) /// lay the legend entries out horizontally
+};
+HUI_ENUM_AS_FLAGS(PlotLegendFlags);
+
+/// When the plot axes limits are applied
+enum class PlotLimitsCond
+{
+	Once, /// apply the given limits only the first time, later they can be panned and zoomed
+	Always, /// apply the given limits every frame
+	AutoFit /// fit the axes to the plotted data every frame
+};
+
+/// A corner or side of the plot area, used by the legend and the mouse text
+enum class PlotLocation
+{
+	NorthWest,
+	North,
+	NorthEast,
+	West,
+	Center,
+	East,
+	SouthWest,
+	South,
+	SouthEast
+};
+
+/// Settings for the plot widget
+struct PlotSettings
+{
+	bool useThemeColors = true; /// if true the colors are read from the plot theme element
+	f32 defaultHeight = 320; /// the default widget height when no height is provided
+	f32 padding = 8; /// the outer padding at 100% UI scale
+	f32 tickLength = 4; /// the tick mark length at 100% UI scale
+	f32 labelSpacing = 4; /// the space between axis parts at 100% UI scale
+	f32 titleHeight = 24; /// the title band height at 100% UI scale
+	f32 legendPadding = 6; /// the legend padding at 100% UI scale
+	f32 legendSwatchWidth = 18; /// the legend color swatch width at 100% UI scale
+	f32 legendRowHeight = 20; /// the legend row height at 100% UI scale
+	f32 mouseTextPadding = 6; /// the mouse coordinates text padding at 100% UI scale
+	f32 zoomStep = 1.2f; /// the zoom multiplier for a single wheel step
+	f32 minRange = 0.000001f; /// the minimum visible axis range
+	f32 autoFitPadding = 0.05f; /// the relative padding added around the auto fitted data
+	f32 scatterSize = 3; /// the scatter marker size at 100% UI scale
+	f32 lineWidth = 1.5f; /// the default plot line width at 100% UI scale
+	f32 barWidth = 0.67f; /// the default bar width in plot units
+	f32 stemMarkerSize = 3; /// the stem and error bar cap size at 100% UI scale
+	u32 maxLinePoints = 4096; /// the maximum number of points drawn for a single line or scatter series
+	Color backgroundColor = Color::fromU8(24, 25, 29); /// the outer plot background color
+	Color plotBackgroundColor = Color::fromU8(18, 19, 22); /// the plot area background color
+	Color gridColor = Color::fromU8(255, 255, 255, 12); /// the minor grid color
+	Color gridStrongColor = Color::fromU8(255, 255, 255, 28); /// the major grid color
+	Color axisColor = Color::fromU8(90, 95, 105); /// the axis frame and tick color
+	Color textColor = Color::fromU8(220, 224, 230); /// the title and axis label color
+	Color dimTextColor = Color::fromU8(150, 155, 165); /// the tick label color
+	Color legendBackgroundColor = Color::fromU8(30, 32, 38, 210); /// the legend background color
+	Color legendBorderColor = Color::fromU8(255, 255, 255, 28); /// the legend border color
+	Color crosshairColor = Color::fromU8(255, 255, 255, 70); /// the crosshair line color
+	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled plot
+};
+
+/// Various flags for the 3D plot widget
+enum class Plot3DFlags : u32
+{
+	None = 0,
+	NoTitle = HUI_BIT(0), /// hide the plot title
+	NoLegend = HUI_BIT(1), /// hide the legend
+	NoMouseText = HUI_BIT(2), /// hide the text showing the mouse plot coordinates
+	NoZoom = HUI_BIT(3), /// disable mouse wheel zooming
+	NoOrbit = HUI_BIT(4), /// disable orbit camera dragging
+	NoPan = HUI_BIT(5), /// disable camera panning
+	NoGrid = HUI_BIT(6), /// do not draw the wall grids
+	NoBox = HUI_BIT(7), /// do not draw the bounding box
+	NoAxes = HUI_BIT(8) /// do not draw the axis labels and tick labels
+};
+HUI_ENUM_AS_FLAGS(Plot3DFlags);
+
+/// Various flags for a 3D plot axis
+enum class Plot3DAxisFlags : u32
+{
+	None = 0,
+	NoLabel = HUI_BIT(0), /// hide the axis label
+	NoGridLines = HUI_BIT(1), /// do not draw the grid lines for this axis
+	NoTickLabels = HUI_BIT(2), /// do not draw the tick labels for this axis
+	Lock = HUI_BIT(3), /// prevent this axis from being changed by auto fitting
+	AutoFit = HUI_BIT(4) /// always fit the axis to the plotted data
+};
+HUI_ENUM_AS_FLAGS(Plot3DAxisFlags);
+
+/// Settings for the 3D plot widget
+struct Plot3DSettings
+{
+	bool useThemeColors = true; /// if true the colors are read from the 3D plot theme element
+	f32 defaultHeight = 380; /// the default widget height when no height is provided
+	f32 padding = 8; /// the outer padding at 100% UI scale
+	f32 titleHeight = 24; /// the title band height at 100% UI scale
+	f32 legendPadding = 6; /// the legend padding at 100% UI scale
+	f32 legendSwatchWidth = 18; /// the legend color swatch width at 100% UI scale
+	f32 legendRowHeight = 20; /// the legend row height at 100% UI scale
+	f32 labelSpacing = 4; /// the space between the legend swatch and its label at 100% UI scale
+	f32 mouseTextPadding = 6; /// the mouse coordinates text padding at 100% UI scale
+	f32 zoomStep = 1.15f; /// the camera zoom multiplier for a single wheel step
+	f32 minZoom = 0.5f; /// the minimum camera zoom, lower values move the camera closer
+	f32 maxZoom = 4.0f; /// the maximum camera zoom, higher values move the camera farther
+	f32 cameraDistance = 1.8f; /// the camera distance in bounding box diagonals at zoom 1
+	f32 projectionScale = 1.1f; /// the perspective projection scale relative to the smaller view side
+	f32 nearPlane = 0.01f; /// the near clipping distance relative to the camera distance
+	f32 autoFitPadding = 0.05f; /// the relative padding added around the auto fitted data
+	f32 minAxisRange = 0.0001f; /// the minimum visible axis range
+	f32 gridPixelSize = 70; /// the approximate screen spacing of the axis ticks
+	f32 lineWidth = 1.5f; /// the default line width at 100% UI scale
+	f32 pointSize = 4.0f; /// the default scatter point size at 100% UI scale
+	f32 barSize = 0.3f; /// the default bar size in plot units
+	u32 maxLinePoints = 4096; /// the maximum number of points drawn for a single 3D line series
+	f32 ambientLight = 0.45f; /// the ambient light amount of the solid series, 0..1
+	Point3 lightDirection = { 0.35f, 0.8f, 0.45f }; /// the light direction used to shade the solid series
+	f32 defaultYaw = 0.7f; /// the default camera yaw in radians
+	f32 defaultPitch = 0.45f; /// the default camera pitch in radians
+	f32 minPitch = -1.5f; /// the minimum camera pitch in radians
+	f32 maxPitch = 1.5f; /// the maximum camera pitch in radians
+	Color backgroundColor = Color::fromU8(24, 25, 29); /// the plot background color
+	Color gridColor = Color::fromU8(255, 255, 255, 12); /// the minor wall grid color
+	Color gridStrongColor = Color::fromU8(255, 255, 255, 28); /// the major wall grid color
+	Color axisColor = Color::fromU8(90, 95, 105); /// the box edge and tick color
+	Color boxColor = Color::fromU8(70, 75, 85); /// the bounding box color
+	Color textColor = Color::fromU8(220, 224, 230); /// the title and axis label color
+	Color dimTextColor = Color::fromU8(150, 155, 165); /// the tick label color
+	Color legendBackgroundColor = Color::fromU8(30, 32, 38, 210); /// the legend and mouse text background color
+	Color legendBorderColor = Color::fromU8(255, 255, 255, 28); /// the legend and mouse text border color
+	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled plot
+};
+
+/// Settings for the markdown widget, the fonts are theme font names
+struct MarkdownSettings
+{
+	const char* bodyFont = "normal"; /// the theme font used for the body text
+	const char* boldFont = "normal-bold"; /// the theme font used for bold text
+	const char* italicFont = "normal-italic"; /// the theme font used for italic text
+	const char* boldItalicFont = "normal-bold"; /// the theme font used for bold italic text
+	const char* codeFont = "markdown-code"; /// the theme font used for inline and block code
+	const char* headingFonts[6] = { "large-bold", "title", "heading", "medium-bold", "normal-bold", "small-bold" }; /// the theme fonts for heading levels 1 to 6
+	Color textColor = Color::fromU8(220, 224, 230); /// the body text color
+	Color headingColor = Color::fromU8(240, 242, 246); /// the heading text color
+	Color linkColor = Color::fromU8(110, 170, 255); /// the link text and underline color
+	Color linkHoverColor = Color::fromU8(160, 205, 255); /// the link color while hovered
+	Color codeTextColor = Color::fromU8(240, 200, 150); /// the inline and block code text color
+	Color codeBackgroundColor = Color::fromU8(255, 255, 255, 12); /// the code block background color
+	Color quoteBarColor = Color::fromU8(120, 130, 145); /// the block quote bar color
+	Color quoteTextColor = Color::fromU8(180, 186, 196); /// the block quote text color
+	Color ruleColor = Color::fromU8(255, 255, 255, 45); /// the horizontal rule color
+	Color bulletColor = Color::fromU8(180, 186, 196); /// the list bullet color
+	f32 lineSpacing = 3; /// extra spacing between the lines of a block at 100% ui scale
+	f32 blockSpacing = 10; /// spacing between blocks at 100% ui scale
+	f32 headingSpacing = 6; /// extra spacing above a heading at 100% ui scale
+	f32 listIndent = 20; /// list item indentation per level at 100% ui scale
+	f32 quoteIndent = 14; /// block quote content indentation at 100% ui scale
+	f32 quoteBarWidth = 3; /// block quote bar width at 100% ui scale
+	f32 codePadding = 8; /// code block background padding at 100% ui scale
+	f32 codeLineSpacing = 0; /// spacing between the lines of a code block at 100% ui scale
+	f32 ruleSpacing = 10; /// the height of the horizontal rule row at 100% ui scale
+	f32 bulletRadius = 2.0f; /// the list bullet radius at 100% ui scale
+	Color tableBorderColor = Color::fromU8(255, 255, 255, 36); /// the table grid color
+	Color tableHeaderBackgroundColor = Color::fromU8(255, 255, 255, 16); /// the table header row background color
+	Color findMatchColor = Color::fromU8(255, 205, 80, 80); /// the background of every find match
+	Color taskBoxColor = Color::fromU8(170, 178, 190); /// the task list checkbox frame color
+	Color taskCheckColor = Color::fromU8(120, 200, 140); /// the task list checkbox check color
+	Color codeButtonColor = Color::fromU8(255, 255, 255, 26); /// the code block copy button background color
+	Color codeButtonTextColor = Color::fromU8(210, 215, 225); /// the code block copy button text color
+	f32 tableCellPaddingX = 8; /// the horizontal table cell padding at 100% ui scale
+	f32 tableCellPaddingY = 4; /// the vertical table cell padding at 100% ui scale
+	f32 tableMinColumnWidth = 32; /// the minimum table column content width at 100% ui scale
+	f32 taskBoxSize = 11; /// the task list checkbox size at 100% ui scale
+	f32 codeButtonPadding = 6; /// the code block copy button padding at 100% ui scale
+	f32 codeButtonMargin = 8; /// the code block copy button margin from the panel corner at 100% ui scale
+};
+
 /// Various HorusUI per-context global settings
 struct Settings
 {
@@ -2567,6 +2933,9 @@ struct Settings
 	AnimationEditorSettings animationEditor; /// settings for the Animation editor widget
 	SequencerSettings sequencer; /// settings for the sequencer widget
 	FlowGraphSettings flowgraph; /// settings for the flowgraph widget
+	PlotSettings plot; /// settings for the plot widget
+	Plot3DSettings plot3d; /// settings for the 3D plot widget
+	MarkdownSettings markdown; /// settings for the markdown widget
 	Point defaultLayoutPadding = {10, 10};
 	Point defaultScrollViewPadding = { 10, 10 };
 	Point defaultWidgetPadding = { 0, 0 };
@@ -2600,6 +2969,7 @@ struct Settings
 	f32 customFileDialogWidth = 460; /// the popup width of the custom file dialog
 	f32 customFileDialogEntriesHeight = 220; /// the height of the entries list of the custom file dialog
 	f32 colorPickerPopupWidth = 520; /// the popup width of the color picker
+	f32 dateTimePickerPopupWidth = 300; /// the popup width of the date time picker
 	f32 customFileDialogPreviewWidth = 250; /// the width of the preview panel in the custom file dialog (when a preview callback is provided)
 	f32 defaultBulletTextSpacing = 5; /// space size between bullet/check/radio and the label, might get overriden by the theme settings
 	f32 defaultButtonGroupLabelSideSpacing = 6; /// horizontal spacing between text and segment border in button groups, might get overriden by the theme settings
@@ -2655,7 +3025,7 @@ HUI_API f32 frameTimeGetLastMs();
 /// Get the peak (maximum) UI frame time in milliseconds since app start
 HUI_API f32 frameTimeGetPeakMs();
 
-/// Get the average UI frame time in milliseconds (rolling 60 frame window)
+/// Get the average UI frame time in milliseconds (rolling one second window)
 HUI_API f32 frameTimeGetAvgMs();
 
 /// Add a render callback at the current UI command list position 
@@ -3585,8 +3955,9 @@ HUI_API IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButto
 /// \param flags various flags for text input
 /// \param defaultText the grayed default text when there is no text value
 /// \param img the image drawn in the widget
+/// \param textColor optional color override for the drawn text, null uses the theme color
 /// \return true if the text was modified
-HUI_API bool textInput(const char* id, char* text, u32 maxTextSize, TextInputFlags flags = TextInputFlags::None, const char* defaultText = nullptr, HImage img = 0, bool password = false, const char* passwordChar = "*");
+HUI_API bool textInput(const char* id, char* text, u32 maxTextSize, TextInputFlags flags = TextInputFlags::None, const char* defaultText = nullptr, HImage img = 0, bool password = false, const char* passwordChar = "*", const Color* textColor = nullptr);
 
 /// Start editing a text input by id, as if it had just been clicked
 HUI_API void textInputStartEdit(const char* id);
@@ -3665,6 +4036,12 @@ HUI_API bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 
 /// \param value the progress as a percentage
 HUI_API void progress(f32 value, f32 maxValue = 0.0f, bool showText = false, bool showRealValues = true, const char* indeterminateText = nullptr);
 
+/// Draw a loading spinner widget, the spinner always animates and requests a repaint
+/// \param style the spinner animation style
+/// \param size the spinner diameter, if zero it uses the current line height
+/// \param speed the animation speed multiplier
+HUI_API void spinner(SpinnerStyle style = SpinnerStyle::Arc, f32 size = 0.0f, f32 speed = 1.0f);
+
 /// Draw a check box widget
 /// \param label the check's label
 /// \param checked true if it has check mark on
@@ -3742,6 +4119,25 @@ HUI_API bool labelCustom(const char* label, HFont font, const Color& color, HAli
 /// \param horizontalAlign the text align mode horizontally in the current layout rectangle
 /// \return true if it was clicked on
 HUI_API bool labelCustomMultiline(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a markdown document. The whole document is laid out and drawn by this single widget, so a selection can span
+/// headings, paragraphs, lists and code blocks, and the copied text keeps the document order.
+/// \param id the unique widget id
+/// \param text the markdown source, UTF-8
+/// \param flags the markdown flags
+/// \param clickedLink if not null, receives the href of the link clicked this frame, valid until the document changes
+/// \return true if a link was clicked this frame
+HUI_API bool markdown(const char* id, const char* text, MarkdownFlags flags = MarkdownFlags::None, const char** clickedLink = nullptr);
+
+/// Draw a scrollable markdown document, a scroll view and a markdown widget wrapped together
+/// \param id the unique widget id
+/// \param text the markdown source, UTF-8
+/// \param height the scroll view height
+/// \param scrollPos the scroll position, returned by the function so it persists between frames
+/// \param flags the markdown flags
+/// \param clickedLink if not null, receives the href of the link clicked this frame
+/// \return the new scroll position
+HUI_API Point markdownView(const char* id, const char* text, f32 height, const Point& scrollPos, MarkdownFlags flags = MarkdownFlags::Selectable, const char** clickedLink = nullptr);
 
 /// Draw a expandable widget
 /// \param label the text of the widget
@@ -3881,6 +4277,439 @@ HUI_API bool flowgraph(const char* id, FlowGraphState* state, f32 height = 0.0f)
 /// \param state the flowgraph state
 /// \return true if the view was changed
 HUI_API bool flowgraphFitAll(FlowGraphState* state);
+
+//////////////////////////////////////////////////////////////////////////
+// Plots
+//////////////////////////////////////////////////////////////////////////
+
+/// Begin a 2D plot widget, inspired by implot. Call the plotXxx functions between
+/// plotBegin and plotEnd to add the series for the current frame. The widget keeps its
+/// own persistent view state (axes limits, pan and zoom, hidden legend entries) keyed by id.
+/// Pan with the left mouse button, zoom with the mouse wheel around the cursor, double click
+/// to fit the axes to the data again. Holding Shift zooms/pans only the X axis, holding
+/// Control only the Y axis.
+/// \param id unique widget id
+/// \param height the widget height, if zero it takes the remaining layout height or the settings default
+/// \param flags the plot flags
+/// \return true, plotEnd must always be called after a successful plotBegin
+HUI_API bool plotBegin(const char* id, f32 height = 0.0f, PlotFlags flags = PlotFlags::None);
+
+/// End the current plot and draw all the series added since plotBegin
+HUI_API void plotEnd();
+
+/// Set the title shown on top of the current plot
+/// \param title the plot title
+HUI_API void plotSetupTitle(const char* title);
+
+/// Set the axis labels and flags of the current plot
+/// \param xLabel the X axis label
+/// \param yLabel the Y axis label
+/// \param xFlags the X axis flags
+/// \param yFlags the Y axis flags
+HUI_API void plotSetupAxes(
+	const char* xLabel = nullptr,
+	const char* yLabel = nullptr,
+	PlotAxisFlags xFlags = PlotAxisFlags::None,
+	PlotAxisFlags yFlags = PlotAxisFlags::None);
+
+/// Set the axis limits of the current plot
+/// \param xMin the minimum X axis value
+/// \param xMax the maximum X axis value
+/// \param yMin the minimum Y axis value
+/// \param yMax the maximum Y axis value
+/// \param cond when the limits are applied
+HUI_API void plotSetupAxesLimits(
+	f32 xMin,
+	f32 xMax,
+	f32 yMin,
+	f32 yMax,
+	PlotLimitsCond cond = PlotLimitsCond::Once);
+
+/// Set the legend location and flags of the current plot
+/// \param location where the legend is drawn inside the plot area
+/// \param flags the legend flags
+HUI_API void plotSetupLegend(
+	PlotLocation location = PlotLocation::NorthWest,
+	PlotLegendFlags flags = PlotLegendFlags::None);
+
+/// Set the location of the mouse coordinates text of the current plot
+/// \param location where the mouse text is drawn inside the plot area
+HUI_API void plotSetupMouseText(PlotLocation location = PlotLocation::SouthEast);
+
+/// \return true if the last drawn plot is hovered
+HUI_API bool plotIsHovered();
+
+/// Get the visible limits of the last drawn plot
+/// \return true if there is a last drawn plot
+HUI_API bool plotGetLimits(f32* xMin, f32* xMax, f32* yMin, f32* yMax);
+
+/// Get the mouse position in plot coordinates of the last drawn plot
+/// \return true if the mouse is over the plot area
+HUI_API bool plotGetMousePosition(f32* x, f32* y);
+
+/// Add a line series to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the Y values, must contain count elements
+/// \param count the number of points
+/// \param color the line color
+/// \param lineWidth the line width at 100% UI scale
+HUI_API void plotLine(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	const Color& color = Color::white,
+	f32 lineWidth = 1.0f);
+
+/// Add a scatter series to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the Y values, must contain count elements
+/// \param count the number of points
+/// \param color the marker color
+/// \param markerSize the marker size at 100% UI scale, zero uses the settings default
+HUI_API void plotScatter(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	const Color& color = Color::white,
+	f32 markerSize = 0.0f);
+
+/// Add a stairs (step) series to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the Y values, must contain count elements
+/// \param count the number of points
+/// \param color the line color
+/// \param lineWidth the line width at 100% UI scale
+HUI_API void plotStairs(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	const Color& color = Color::white,
+	f32 lineWidth = 1.0f);
+
+/// Add a filled area between the series and a reference Y value
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the Y values, must contain count elements
+/// \param count the number of points
+/// \param yReference the Y value the area is filled from
+/// \param color the fill color, use its alpha channel for transparency
+HUI_API void plotShaded(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	f32 yReference,
+	const Color& color = Color::fromU8(80, 150, 240, 70));
+
+/// Add a bar series to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param xs the bar centers, must contain count elements
+/// \param ys the bar values, must contain count elements
+/// \param count the number of bars
+/// \param barWidth the bar width in plot units
+/// \param color the bar color
+HUI_API void plotBars(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	f32 barWidth = 0.67f,
+	const Color& color = Color::white);
+
+/// Add grouped bars to the current plot. The values are laid out item-major:
+/// values[item * groupCount + group]. Each item gets its own legend entry and color.
+/// \param labels the item labels, must contain itemCount elements
+/// \param values the values, must contain itemCount * groupCount elements
+/// \param itemCount the number of bars per group
+/// \param groupCount the number of groups
+/// \param groupWidth the width of a whole group in plot units
+/// \param shift the offset of the whole group along X in plot units
+HUI_API void plotBarGroups(
+	const char* const* labels,
+	const f32* values,
+	u32 itemCount,
+	u32 groupCount,
+	f32 groupWidth = 0.67f,
+	f32 shift = 0.0f);
+
+/// Add error bars to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the Y values, must contain count elements
+/// \param errNeg the negative errors, must contain count elements
+/// \param errPos the positive errors, must contain count elements
+/// \param count the number of points
+/// \param color the error bar color
+HUI_API void plotErrorBars(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	const f32* errNeg,
+	const f32* errPos,
+	u32 count,
+	const Color& color = Color::white);
+
+/// Add stem series to the current plot, a line from the reference value to each point
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the Y values, must contain count elements
+/// \param count the number of points
+/// \param yReference the Y value the stems start from
+/// \param color the stem and marker color
+HUI_API void plotStems(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	f32 yReference = 0.0f,
+	const Color& color = Color::white);
+
+/// Add lines spanning the whole plot at the given positions
+/// \param label the series label shown in the legend, optional
+/// \param values the positions, must contain count elements
+/// \param count the number of lines
+/// \param color the line color
+/// \param horizontal true to draw horizontal lines, false for vertical lines
+HUI_API void plotInfiniteLines(
+	const char* label,
+	const f32* values,
+	u32 count,
+	const Color& color = Color::white,
+	bool horizontal = false);
+
+/// Add a heatmap to the current plot. The values are row-major, rows * cols elements.
+/// The heatmap covers the plot area from X = 0 to cols and Y = 0 to rows.
+/// \param label the series label shown in the legend, optional
+/// \param values the heatmap values, must contain rows * cols elements
+/// \param rows the number of rows
+/// \param cols the number of columns
+/// \param scaleMin the value mapped to the low end of the color ramp, >= scaleMax to auto detect
+/// \param scaleMax the value mapped to the high end of the color ramp, <= scaleMin to auto detect
+HUI_API void plotHeatmap(
+	const char* label,
+	const f32* values,
+	u32 rows,
+	u32 cols,
+	f32 scaleMin = 0.0f,
+	f32 scaleMax = 0.0f);
+
+/// Add a histogram of the given samples to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param values the samples, must contain count elements
+/// \param count the number of samples
+/// \param bins the number of histogram bins, zero uses a bin count based on the sample count
+/// \param cumulative true to accumulate the bin counts
+/// \param color the bar color
+HUI_API void plotHistogram(
+	const char* label,
+	const f32* values,
+	u32 count,
+	u32 bins = 0,
+	bool cumulative = false,
+	const Color& color = Color::white);
+
+/// Add a digital (logic) series to the current plot, values above 0.5 are drawn high
+/// \param label the series label shown in the legend, optional
+/// \param xs the X values, must contain count elements
+/// \param ys the logic levels, must contain count elements
+/// \param count the number of points
+/// \param color the line color
+HUI_API void plotDigital(
+	const char* label,
+	const f32* xs,
+	const f32* ys,
+	u32 count,
+	const Color& color = Color::white);
+
+/// Draw text at a plot position
+/// \param x the X plot coordinate
+/// \param y the Y plot coordinate
+/// \param text the text to draw
+/// \param color the text color
+HUI_API void plotText(f32 x, f32 y, const char* text, const Color& color = Color::white);
+
+/// Add a legend only entry to the current plot, without drawing anything
+/// \param label the series label shown in the legend
+/// \param color the legend swatch color
+HUI_API void plotDummy(const char* label, const Color& color = Color::white);
+
+/// Begin a 3D plot widget. Add the series for the current frame with the plot3dXxx functions,
+/// then call plot3dEnd. The widget keeps its own persistent view state keyed by id: axis limits,
+/// auto fitting, the orbit camera and hidden legend entries. Drag with the left mouse button to
+/// orbit the camera, drag with the right or middle mouse button to pan, and use the wheel to zoom.
+/// Double click or press A to reset the view and fit the data again.
+/// \param id unique widget id
+/// \param height the widget height, if zero it takes the remaining layout height or the settings default
+/// \param flags the 3D plot flags
+/// \return true, plot3dEnd must always be called after a successful plot3dBegin
+HUI_API bool plot3dBegin(const char* id, f32 height = 0.0f, Plot3DFlags flags = Plot3DFlags::None);
+
+/// End the current 3D plot and draw all the series added since plot3dBegin
+HUI_API void plot3dEnd();
+
+/// Set the title shown on top of the current 3D plot
+/// \param title the plot title
+HUI_API void plot3dSetupTitle(const char* title);
+
+/// Set the axis labels and flags of the current 3D plot
+/// \param xLabel the X axis label
+/// \param yLabel the Y axis label
+/// \param zLabel the Z axis label
+/// \param xFlags the X axis flags
+/// \param yFlags the Y axis flags
+/// \param zFlags the Z axis flags
+HUI_API void plot3dSetupAxes(
+	const char* xLabel = nullptr,
+	const char* yLabel = nullptr,
+	const char* zLabel = nullptr,
+	Plot3DAxisFlags xFlags = Plot3DAxisFlags::None,
+	Plot3DAxisFlags yFlags = Plot3DAxisFlags::None,
+	Plot3DAxisFlags zFlags = Plot3DAxisFlags::None);
+
+/// Set the axis limits of the current 3D plot
+/// \param xMin the minimum X axis value
+/// \param xMax the maximum X axis value
+/// \param yMin the minimum Y axis value
+/// \param yMax the maximum Y axis value
+/// \param zMin the minimum Z axis value
+/// \param zMax the maximum Z axis value
+/// \param cond when the limits are applied
+HUI_API void plot3dSetupAxesLimits(
+	f32 xMin,
+	f32 xMax,
+	f32 yMin,
+	f32 yMax,
+	f32 zMin,
+	f32 zMax,
+	PlotLimitsCond cond = PlotLimitsCond::Once);
+
+/// Set the legend location and flags of the current 3D plot
+/// \param location where the legend is drawn inside the plot area
+/// \param flags the legend flags
+HUI_API void plot3dSetupLegend(
+	PlotLocation location = PlotLocation::NorthWest,
+	PlotLegendFlags flags = PlotLegendFlags::None);
+
+/// Set the location of the mouse coordinates text of the current 3D plot
+/// \param location where the mouse text is drawn inside the plot area
+HUI_API void plot3dSetupMouseText(PlotLocation location = PlotLocation::SouthEast);
+
+/// \return true if the last drawn 3D plot is hovered
+HUI_API bool plot3dIsHovered();
+
+/// Get the visible limits of the last drawn 3D plot
+/// \return true if there is a last drawn 3D plot
+HUI_API bool plot3dGetLimits(
+	f32* xMin,
+	f32* xMax,
+	f32* yMin,
+	f32* yMax,
+	f32* zMin,
+	f32* zMax);
+
+/// Get the mouse position in 3D plot coordinates on the view plane through the plot center
+/// \return true if the mouse is over the plot area
+HUI_API bool plot3dGetMousePosition(f32* x, f32* y, f32* z);
+
+/// Get the camera yaw, pitch and zoom of the last drawn 3D plot
+/// \return true if there is a last drawn 3D plot
+HUI_API bool plot3dGetCamera(f32* yaw, f32* pitch, f32* zoom);
+
+/// Set the camera yaw, pitch and zoom of the current or last 3D plot
+HUI_API void plot3dSetCamera(f32 yaw, f32 pitch, f32 zoom);
+
+/// Reset the camera and fit the axes of the current or last 3D plot to its data
+HUI_API void plot3dResetView();
+
+/// Add a 3D line series to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param points the points, must contain count elements
+/// \param count the number of points
+/// \param color the line color
+/// \param lineWidth the line width at 100% UI scale
+HUI_API void plot3dLine(
+	const char* label,
+	const Point3* points,
+	u32 count,
+	const Color& color = Color::white,
+	f32 lineWidth = 1.0f);
+
+/// Add a 3D scatter series to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param points the points, must contain count elements
+/// \param count the number of points
+/// \param color the marker color
+/// \param markerSize the marker size at 100% UI scale, zero uses the settings default
+HUI_API void plot3dScatter(
+	const char* label,
+	const Point3* points,
+	u32 count,
+	const Color& color = Color::white,
+	f32 markerSize = 0.0f);
+
+/// Add 3D bars to the current plot, each bar starts at a base point and extends along the Y axis
+/// \param label the series label shown in the legend, optional
+/// \param bases the bar base points, must contain count elements
+/// \param heights the bar heights along Y, must contain count elements
+/// \param count the number of bars
+/// \param barSize the square bar footprint size in plot units
+/// \param color the bar color
+HUI_API void plot3dBars(
+	const char* label,
+	const Point3* bases,
+	const f32* heights,
+	u32 count,
+	f32 barSize = 0.3f,
+	const Color& color = Color::white);
+
+/// Add a 3D surface built from a row-major grid of points
+/// \param label the series label shown in the legend, optional
+/// \param points the grid points, must contain rows * cols elements, row-major
+/// \param rows the number of grid rows
+/// \param cols the number of grid columns
+/// \param color the surface color, shaded by the surface normal
+/// \param wireframe true to draw only the surface grid lines
+HUI_API void plot3dSurface(
+	const char* label,
+	const Point3* points,
+	u32 rows,
+	u32 cols,
+	const Color& color = Color::white,
+	bool wireframe = false);
+
+/// Add a 3D triangle mesh to the current plot
+/// \param label the series label shown in the legend, optional
+/// \param vertices the mesh vertices, must contain vertexCount elements
+/// \param vertexCount the number of vertices
+/// \param indices the triangle indices, must contain indexCount elements
+/// \param indexCount the number of indices, a multiple of three
+/// \param color the mesh color, shaded by the triangle normals
+/// \param cullBackFaces true to cull back facing triangles, the mesh must use counter-clockwise outward winding
+HUI_API void plot3dMesh(
+	const char* label,
+	const Point3* vertices,
+	u32 vertexCount,
+	const u32* indices,
+	u32 indexCount,
+	const Color& color = Color::white,
+	bool cullBackFaces = true);
+
+/// Draw text at a 3D plot position
+/// \param position the 3D plot position
+/// \param text the text to draw
+/// \param color the text color
+HUI_API void plot3dText(const Point3& position, const char* text, const Color& color = Color::white);
+
+/// Add a legend only entry to the current 3D plot, without drawing anything
+/// \param label the series label shown in the legend
+/// \param color the legend swatch color
+HUI_API void plot3dDummy(const char* label, const Color& color = Color::white);
 
 /// Draw a selectable label
 /// \param label the selectable's text
@@ -4289,6 +5118,20 @@ HUI_API bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags fla
 /// \param customColorCount pointer to number of custom colors (in/out)
 /// \param maxCustomColors max capacity of the customColors array
 HUI_API bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags = (ColorPickerFlags)0, const Color* oldColor = nullptr, Color* customColors = nullptr, u32* customColorCount = nullptr, u32 maxCustomColors = 0);
+
+/// Draw a date time picker widget, with an inline calendar and optional time fields
+/// \param id unique widget id
+/// \param inOutDateTime the date and time to edit (in/out)
+/// \param flags the date time picker flags, use ShowDate and/or ShowTime to choose the visible parts
+/// \return true if the date or time was changed
+HUI_API bool dateTimePicker(const char* id, DateTime* inOutDateTime, DateTimePickerFlags flags = DateTimePickerFlags::None);
+
+/// Draw a date time picker popup (a date time button that opens the full date time picker in a popup on click)
+/// \param id unique widget id
+/// \param inOutDateTime the date and time to edit (in/out)
+/// \param flags the date time picker flags, use ShowDate and/or ShowTime to choose the visible parts
+/// \return true while the popup is open
+HUI_API bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePickerFlags flags = DateTimePickerFlags::None);
 
 /// Draw a custom file dialog widget, a popup like the OS file dialogs, that navigates
 /// a virtual file system provided by the listCallback

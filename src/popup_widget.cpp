@@ -31,8 +31,12 @@ void popupBegin(
 	if (popup.layerIncremented)
 		layerIndexIncrement();
 
+	// a popup opened from inside another popup must draw above the parent popup
+	bool parentOnUpperLayer = ctx->renderer.currentWindowContext
+		&& ctx->renderer.currentWindowContext->currentDrawCmdLayer != DrawCmdLayerType::Normal;
+
 	ctx->renderer.pushWindowDrawCmdLayer(
-		has(flags, PopupFlags::IsMenu)
+		has(flags, PopupFlags::IsMenu) || parentOnUpperLayer
 			? DrawCmdLayerType::Overlay
 			: DrawCmdLayerType::Foreground);
 	ctx->popupIndex++;

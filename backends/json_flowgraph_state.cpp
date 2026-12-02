@@ -1,0 +1,391 @@
+#include "json_flowgraph_state.h"
+#include <json/json.h>
+#include <json/reader.h>
+#include <json/writer.h>
+#include <algorithm>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace hui
+{
+static std::string readFlowGraphStateFile(const char* path)
+{
+	auto file = contextGetSettings().services.open(path, "rb");
+
+	if (!file)
+		return std::string();
+
+	contextGetSettings().services.seek(file, FileSeekMode::End, 0);
+	auto size = contextGetSettings().services.tell(file);
+	std::string text;
+
+	if (size > 0)
+	{
+		contextGetSettings().services.seek(file, FileSeekMode::Set, 0);
+		std::vector<char> buffer(size + 1, 0);
+
+		if (contextGetSettings().services.read(file, buffer.data(), size) == size)
+			text.assign(buffer.data(), size);
+	}
+
+	contextGetSettings().services.close(file);
+
+	return text;
+}
+
+static bool writeFlowGraphStateFile(const char* path, const std::string& text)
+{
+	auto file = contextGetSettings().services.open(path, "wb");
+
+	if (!file)
+		return false;
+
+	auto written = contextGetSettings().services.write(file, (void*)text.data(), text.size());
+
+	contextGetSettings().services.close(file);
+
+	return written == text.size();
+}
+
+static Json::Value pointToJson(const Point& point)
+{
+	Json::Value value(Json::arrayValue);
+
+	value.append(point.x);
+	value.append(point.y);
+
+	return value;
+}
+
+static Point pointFromJson(const Json::Value& value, const Point& fallback)
+{
+	if (!value.isArray() || value.size() != 2)
+		return fallback;
+
+	return { value[0].asFloat(), value[1].asFloat() };
+}
+
+static Json::Value colorToJson(const Color& color)
+{
+	Json::Value value(Json::arrayValue);
+
+	value.append(color.r);
+	value.append(color.g);
+	value.append(color.b);
+	value.append(color.a);
+
+	return value;
+}
+
+static Color colorFromJson(const Json::Value& value, const Color& fallback)
+{
+	if (!value.isArray() || value.size() != 4)
+		return fallback;
+
+	return { value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat() };
+}
+
+static const char* linkStyleToText(FlowGraphLinkStyle style)
+{
+	switch (style)
+	{
+	case FlowGraphLinkStyle::RightAngle: return "rightAngle";
+	case FlowGraphLinkStyle::Diagonal: return "diagonal";
+	default: return "curve";
+	}
+}
+
+static FlowGraphLinkStyle linkStyleFromText(const std::string& text)
+{
+	if (text == "rightAngle")
+		return FlowGraphLinkStyle::RightAngle;
+
+	if (text == "diagonal")
+		return FlowGraphLinkStyle::Diagonal;
+
+	return FlowGraphLinkStyle::Curve;
+}
+
+static Json::Value slotToJson(const FlowGraphSlot& slot)
+{
+	Json::Value value;
+
+	value["name"] = slot.name;
+	value["type"] = (Json::UInt)slot.type;
+
+	return value;
+}
+
+static FlowGraphSlot slotFromJson(const Json::Value& value)
+{
+	FlowGraphSlot slot;
+
+	if (!value.isObject())
+		return slot;
+
+	slot.name = value.get("name", "").asString();
+	slot.type = value.get("type", 0u).asUInt();
+
+	return slot;
+}
+
+static Json::Value nodeToJson(const FlowGraphNode& node)
+{
+	Json::Value value;
+
+	value["title"] = node.title;
+	value["position"] = pointToJson(node.position);
+	value["isGroup"] = node.isGroup;
+	value["collapsed"] = node.collapsed;
+	value["groupSize"] = pointToJson(node.groupSize);
+	value["previewHeight"] = node.previewHeight;
+
+	Json::Value inputs(Json::arrayValue);
+
+	for (const auto& input : node.inputs)
+		inputs.append(slotToJson(input));
+
+	value["inputs"] = inputs;
+
+	Json::Value outputs(Json::arrayValue);
+
+	for (const auto& output : node.outputs)
+		outputs.append(slotToJson(output));
+
+	value["outputs"] = outputs;
+
+	return value;
+}
+
+static FlowGraphNode nodeFromJson(const Json::Value& value)
+{
+	FlowGraphNode node;
+
+	if (!value.isObject())
+		return node;
+
+	node.title = value.get("title", "").asString();
+	node.position = pointFromJson(value["position"], node.position);
+	node.isGroup = value.get("isGroup", false).asBool();
+	node.collapsed = value.get("collapsed", false).asBool();
+	node.groupSize = pointFromJson(value["groupSize"], node.groupSize);
+	node.previewHeight = value.get("previewHeight", 0.0f).asFloat();
+
+	const auto& inputs = value["inputs"];
+
+	if (inputs.isArray())
+	{
+		for (const auto& input : inputs)
+			node.inputs.push_back(slotFromJson(input));
+	}
+
+	const auto& outputs = value["outputs"];
+
+	if (outputs.isArray())
+	{
+		for (const auto& output : outputs)
+			node.outputs.push_back(slotFromJson(output));
+	}
+
+	return node;
+}
+
+static Json::Value linkToJson(const FlowGraphLink& link)
+{
+	Json::Value value;
+
+	value["fromNode"] = link.fromNode;
+	value["fromSlot"] = link.fromSlot;
+	value["toNode"] = link.toNode;
+	value["toSlot"] = link.toSlot;
+
+	return value;
+}
+
+static FlowGraphLink linkFromJson(const Json::Value& value)
+{
+	FlowGraphLink link;
+
+	if (!value.isObject())
+		return link;
+
+	link.fromNode = value.get("fromNode", -1).asInt();
+	link.fromSlot = value.get("fromSlot", 0).asInt();
+	link.toNode = value.get("toNode", -1).asInt();
+	link.toSlot = value.get("toSlot", 0).asInt();
+
+	return link;
+}
+
+std::string flowGraphStateToJson(const FlowGraphState& state)
+{
+	Json::Value root;
+
+	root["version"] = 1;
+	root["pan"] = pointToJson(state.pan);
+	root["zoom"] = state.zoom;
+	root["snapToGrid"] = state.snapToGrid;
+	root["linkStyle"] = linkStyleToText(state.linkStyle);
+
+	Json::Value connectionRules(Json::arrayValue);
+
+	for (const auto& rule : state.connectionRules)
+	{
+		Json::Value value;
+
+		value["outputType"] = (Json::UInt)rule.outputType;
+		value["inputType"] = (Json::UInt)rule.inputType;
+		connectionRules.append(value);
+	}
+
+	root["connectionRules"] = connectionRules;
+
+	Json::Value slotTypeColors(Json::arrayValue);
+
+	for (const auto& slotTypeColor : state.slotTypeColors)
+	{
+		Json::Value value;
+
+		value["type"] = (Json::UInt)slotTypeColor.type;
+		value["color"] = colorToJson(slotTypeColor.color);
+		slotTypeColors.append(value);
+	}
+
+	root["slotTypeColors"] = slotTypeColors;
+
+	Json::Value nodes(Json::arrayValue);
+
+	for (const auto& node : state.nodes)
+		nodes.append(nodeToJson(node));
+
+	root["nodes"] = nodes;
+
+	Json::Value links(Json::arrayValue);
+
+	for (const auto& link : state.links)
+		links.append(linkToJson(link));
+
+	root["links"] = links;
+
+	Json::StreamWriterBuilder builder;
+
+	builder["indentation"] = "\t";
+
+	return Json::writeString(builder, root);
+}
+
+bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
+{
+	if (!json)
+		return false;
+
+	Json::CharReaderBuilder builder;
+	Json::CharReader* reader = builder.newCharReader();
+	Json::Value root;
+	std::string errors;
+	bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
+
+	delete reader;
+
+	if (!parsed || !root.isObject())
+		return false;
+
+	std::vector<FlowGraphNode> nodes;
+	const auto& jsonNodes = root["nodes"];
+
+	if (jsonNodes.isArray())
+	{
+		for (const auto& node : jsonNodes)
+			nodes.push_back(nodeFromJson(node));
+	}
+
+	std::vector<FlowGraphLink> links;
+	const auto& jsonLinks = root["links"];
+
+	if (jsonLinks.isArray())
+	{
+		for (const auto& linkValue : jsonLinks)
+		{
+			FlowGraphLink link = linkFromJson(linkValue);
+
+			if (link.fromNode < 0 || link.fromNode >= (i32)nodes.size()
+				|| link.toNode < 0 || link.toNode >= (i32)nodes.size())
+				continue;
+
+			const auto& fromNode = nodes[link.fromNode];
+			const auto& toNode = nodes[link.toNode];
+
+			if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
+				|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
+				continue;
+
+			links.push_back(link);
+		}
+	}
+
+	state.pan = pointFromJson(root["pan"], state.pan);
+	state.zoom = (std::max)(0.001f, root.get("zoom", state.zoom).asFloat());
+	state.snapToGrid = root.get("snapToGrid", state.snapToGrid).asBool();
+	state.linkStyle = linkStyleFromText(root.get("linkStyle", "curve").asString());
+	state.nodes = std::move(nodes);
+	state.links = std::move(links);
+
+	if (root.isMember("connectionRules") && root["connectionRules"].isArray())
+	{
+		state.connectionRules.clear();
+
+		for (const auto& value : root["connectionRules"])
+		{
+			FlowGraphConnectionRule rule;
+
+			rule.outputType = value.get("outputType", 0u).asUInt();
+			rule.inputType = value.get("inputType", 0u).asUInt();
+			state.connectionRules.push_back(rule);
+		}
+	}
+
+	if (root.isMember("slotTypeColors") && root["slotTypeColors"].isArray())
+	{
+		state.slotTypeColors.clear();
+
+		for (const auto& value : root["slotTypeColors"])
+		{
+			FlowGraphSlotTypeColor slotTypeColor;
+
+			slotTypeColor.type = value.get("type", 0u).asUInt();
+			slotTypeColor.color = colorFromJson(value["color"], slotTypeColor.color);
+			state.slotTypeColors.push_back(slotTypeColor);
+		}
+	}
+
+	state.selectedNode = -1;
+	state.selectedNodes.clear();
+	state.flowAnimationPlaying = false;
+	state.flowAnimationTime = 0.0f;
+
+	return true;
+}
+
+bool flowGraphStateSaveToFile(const FlowGraphState& state, const char* filename)
+{
+	if (!filename)
+		return false;
+
+	return writeFlowGraphStateFile(filename, flowGraphStateToJson(state));
+}
+
+bool flowGraphStateLoadFromFile(FlowGraphState& state, const char* filename)
+{
+	if (!filename)
+		return false;
+
+	auto text = readFlowGraphStateFile(filename);
+
+	if (text.empty())
+		return false;
+
+	return flowGraphStateFromJson(state, text.c_str());
+}
+}
