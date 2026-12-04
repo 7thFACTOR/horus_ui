@@ -199,6 +199,22 @@
 		<p class="brief">A loaded font face and its metrics, filled by <code>Services::loadFont</code>.</p>
 	</div>
 
+	<h2>Translation types</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">TranslationVar</span> { <span class="kw">std::string</span> name; <span class="kw">std::string</span> value; };</code></div>
+		<p class="brief">A named value substituted in a translated text at runtime, where the text contains <code>{{name}}</code> tokens. Built from a name and a string or common numeric value, then passed in the initializer list of <code>tr</code>.</p>
+	</div>
+
+	<h2>History types</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">typedef void</span> (*<span class="fn">HistoryCallback</span>)(<span class="prm">void*</span> userData)</code></div>
+		<p class="brief">Callback used by the undo history to revert or reapply an entry, receiving the user data passed to <code>historyPush</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">typedef void</span> (*<span class="fn">HistoryDiscardCallback</span>)(<span class="prm">void*</span> userData)</code></div>
+		<p class="brief">Callback used to release the user data of a history entry that is discarded.</p>
+	</div>
+
 	<h2>Display &amp; docking structs</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">DisplayInfo</span></code></div>
@@ -270,6 +286,33 @@
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">SequencerSettings</span></code></div>
 		<p class="brief">Sequencer geometry, color and interaction settings, available as <code>Settings::sequencer</code>. When <code>useThemeColors</code> is true (the default), the sequencer palette is derived from the active theme. Set <code>showToolbar</code> to false to hide the built in toolbar and build a custom one from <code>sequencerAction</code>. Also holds <code>minSegmentDuration</code>, the segment edge hit width and the snap distance.</p>
 	</div>
+
+	<h2>Performance profiler types</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerBlock</span></code></div>
+		<p class="brief">A timed block (marker) recorded by the performance profiler: <code>name</code>, the optional source <code>file</code> and <code>line</code> captured by the marker macros, the recording <code>threadName</code> and <code>threadId</code>, the <code>start</code> time and <code>duration</code> in seconds relative to the frame start, the nesting <code>depth</code> on its thread and an optional <code>color</code> generated from the name when transparent.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerFrame</span></code></div>
+		<p class="brief">One captured performance profiler frame: its <code>number</code>, the frame <code>name</code>, the monotonic <code>timestamp</code>, the frame <code>duration</code> in seconds and the <code>blocks</code> recorded during the frame.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerState</span></code></div>
+		<p class="brief">The state of a performance profiler widget, owned by the caller and passed to <code>perfProfiler</code>: the captured <code>frames</code> (oldest first), <code>maxFrames</code>, the selected <code>selectedFrame</code> number and <code>selectedBlock</code> index, the view <code>viewStart</code>/<code>viewDuration</code>/<code>scrollY</code>, and the <code>followLatest</code>, <code>fitView</code> and <code>paused</code> flags.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerSettings</span></code></div>
+		<p class="brief">Performance profiler geometry, color and interaction settings, available as <code>Settings::perfProfiler</code>. When <code>useThemeColors</code> is true the palette is read from the perf profiler theme element. Set <code>showToolbar</code> to false to hide the built in toolbar and build a custom one from <code>perfProfilerAction</code>. Holds the toolbar, ruler, status bar and thread list sizes, block row metrics, zoom step and block color darkness, the capture limits <code>maxFinishedFrames</code> and <code>maxBlocksPerFrame</code>, and the theme fallback colors.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerScope</span></code></div>
+		<p class="brief">An automatic profiler marker scope, begins a marker on construction and ends it on destruction. <code>HUI_PERF_SCOPE(name)</code> and <code>HUI_PERF_SCOPE_COLOR(name, color)</code> create one at the current scope.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerFrameScope</span></code></div>
+		<p class="brief">An automatic profiler frame scope, begins a frame on construction and ends it on destruction. <code>HUI_PERF_FRAME(name)</code> creates one at the current scope.</p>
+	</div>
+
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphSlot</span> { <span class="kw">std::string</span> name; <span class="kw">u32</span> type; };</code></div>
 		<p class="brief">A flowgraph slot (pin): the label drawn next to it and a user defined type used by the connection rules. Use <code>flowGraphSignalSlotType</code> for logic signal slots; signal slots connect only to other signal slots, signal inputs always take one connection, and <code>FlowGraphState::signalOneToOne</code> (default true) limits each signal output to one connection too.</p>
@@ -319,7 +362,7 @@
 	<h2>Settings</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Settings</span></code></div>
-		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code> and <code>markdown</code>.</p>
+		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling, the undo history limit and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code>, <code>perfProfiler</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code> and <code>markdown</code>.</p>
 	</div>
 
 	<h2>Services</h2>
@@ -397,6 +440,7 @@
 				<tr><td><code>AnimationEditorViewMode</code></td><td><code>Keyframes, Curves</code></td><td>Animation editor view modes.</td></tr>
 				<tr><td><code>AnimationEditorAction</code></td><td><code>Play, KeyframesMode, CurvesMode, AddKey, DeleteSelected, ToggleSnap, ZoomOut, ZoomIn, FitView</code></td><td>Animation editor toolbar actions, applied with <code>animationEditorAction</code>.</td></tr>
 				<tr><td><code>SequencerAction</code></td><td><code>Play, AddSegment, DeleteSelected, ToggleSnap, ZoomOut, ZoomIn, FitView</code></td><td>Sequencer toolbar actions, applied with <code>sequencerAction</code>.</td></tr>
+				<tr><td><code>PerfProfilerAction</code></td><td><code>PreviousFrame, NextFrame, LatestFrame, FitView, TogglePause, Clear</code></td><td>Performance profiler toolbar actions, applied with <code>perfProfilerAction</code>.</td></tr>
 			</tbody>
 		</table>
 	</div>
