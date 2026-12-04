@@ -214,6 +214,29 @@
 				"focused": { "image": "default/check_mark_indeterminate", "border": 3, "color": "cyan", "textColor": "white", "font": "normal" }
 			}
 		},
+		"toggle":
+		{
+			"toggleBody":
+			{
+				"width": 40,
+				"height": 20,
+				"normal": { "color": "120 120 120 255", "textColor": "white", "font": "normal" },
+				"disabled": { "color": "120 120 120 155", "textColor": "128 128 128 255", "font": "normal", "textShadow": { "color": "255 255 255 255", "offsetX": 1, "offsetY": 1 } },
+				"hovered": { "color": "155 200 200 255", "textColor": "white", "font": "normal" },
+				"pressed": { "color": "50 150 150 255", "textColor": "white", "font": "normal" },
+				"focused": { "color": "115 115 115 255", "textColor": "white", "font": "normal" }
+			},
+			"toggleKnob":
+			{
+				"width": 16,
+				"height": 16,
+				"normal": { "color": "200 200 200 255", "textColor": "white", "font": "normal" },
+				"disabled": { "color": "150 150 150 255", "textColor": "white", "font": "normal" },
+				"hovered": { "color": "white", "textColor": "white", "font": "normal" },
+				"pressed": { "color": "white", "textColor": "white", "font": "normal" },
+				"focused": { "color": "white", "textColor": "white", "font": "normal" }
+			}
+		},
 		"radio":
 		{
 			"radioBody":
@@ -890,6 +913,19 @@
 				"legendBackgroundColor": "30 32 38 210",
 				"legendBorderColor": "255 255 255 28",
 				"normal": { "color": "24 25 29 255", "textColor": "220 224 230 255", "font": "normal" }
+			}
+		},
+		"perfProfiler":
+		{
+			"perfProfilerBody":
+			{
+				"backgroundColor": "18 19 22 255",
+				"threadListColor": "22 25 30 255",
+				"headerColor": "30 34 40 255",
+				"gridColor": "44 48 56 255",
+				"gridStrongColor": "62 68 78 255",
+				"dimTextColor": "140 146 156 255",
+				"normal": { "color": "18 19 22 255", "textColor": "220 224 230 255", "font": "normal" }
 			}
 		}
 	}

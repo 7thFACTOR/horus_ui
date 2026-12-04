@@ -555,6 +555,54 @@
                 }
             }
         },
+        "toggle": {
+            "toggleBody": {
+                "width": 40,
+                "height": 20,
+                "normal": {
+                    "color": "192 192 192 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                },
+                "disabled": {
+                    "color": "192 192 192 128",
+                    "textColor": "128 128 128 255",
+                    "textShadow": {
+                        "color": "255 255 255 255",
+                        "offsetX": 1,
+                        "offsetY": 1
+                    }
+                },
+                "hovered": {
+                    "color": "208 208 208 255"
+                },
+                "pressed": {
+                    "color": "0 128 128 255"
+                },
+                "focused": {
+                    "color": "192 192 192 255"
+                }
+            },
+            "toggleKnob": {
+                "width": 16,
+                "height": 16,
+                "normal": {
+                    "color": "255 255 255 255"
+                },
+                "disabled": {
+                    "color": "192 192 192 255"
+                },
+                "hovered": {
+                    "color": "255 255 255 255"
+                },
+                "pressed": {
+                    "color": "255 255 255 255"
+                },
+                "focused": {
+                    "color": "255 255 255 255"
+                }
+            }
+        },
         "radio": {
             "radioBody": {
                 "width": 14,
@@ -2056,6 +2104,21 @@
                 "legendBorderColor": "0 0 0 48",
                 "normal": {
                     "color": "192 192 192 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                }
+            }
+        },
+        "perfProfiler": {
+            "perfProfilerBody": {
+                "backgroundColor": "240 240 240 255",
+                "threadListColor": "224 224 224 255",
+                "headerColor": "192 192 192 255",
+                "gridColor": "0 0 0 18",
+                "gridStrongColor": "0 0 0 36",
+                "dimTextColor": "48 48 48 255",
+                "normal": {
+                    "color": "240 240 240 255",
                     "textColor": "0 0 0 255",
                     "font": "normal"
                 }

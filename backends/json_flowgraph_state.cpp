@@ -227,6 +227,7 @@ std::string flowGraphStateToJson(const FlowGraphState& state)
 	root["pan"] = pointToJson(state.pan);
 	root["zoom"] = state.zoom;
 	root["snapToGrid"] = state.snapToGrid;
+	root["signalOneToOne"] = state.signalOneToOne;
 	root["linkStyle"] = linkStyleToText(state.linkStyle);
 
 	Json::Value connectionRules(Json::arrayValue);
@@ -328,6 +329,7 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 	state.pan = pointFromJson(root["pan"], state.pan);
 	state.zoom = (std::max)(0.001f, root.get("zoom", state.zoom).asFloat());
 	state.snapToGrid = root.get("snapToGrid", state.snapToGrid).asBool();
+	state.signalOneToOne = root.get("signalOneToOne", state.signalOneToOne).asBool();
 	state.linkStyle = linkStyleFromText(root.get("linkStyle", "curve").asString());
 	state.nodes = std::move(nodes);
 	state.links = std::move(links);

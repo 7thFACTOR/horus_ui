@@ -4,7 +4,7 @@
 namespace hui
 {
 /// Serialize a flowgraph state to a JSON string.
-/// Nodes (including their collapsed flags), links, pan, zoom, snap to grid, link style, connection rules and slot type colors are written.
+/// Nodes (including their collapsed flags), links, pan, zoom, snap to grid, the signal one-to-one option, link style, connection rules and slot type colors are written.
 /// Node templates, preview callbacks, user data, selection and the flow animation are not serialized.
 /// \param state the flowgraph state to serialize
 HUI_API std::string flowGraphStateToJson(const FlowGraphState& state);

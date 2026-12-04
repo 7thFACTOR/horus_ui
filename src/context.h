@@ -1,5 +1,6 @@
 #pragma once
 #include <chrono>
+#include <mutex>
 #include "types.h"
 #include "text_input_state.h"
 #include "multiline_text_input_state.h"
@@ -10,6 +11,25 @@
 
 namespace hui
 {
+struct PerfProfilerOpenBlock
+{
+	u32 blockIndex = 0;
+	f64 startTime = 0.0;
+};
+
+struct PerfProfilerCaptureState
+{
+	std::mutex mutex;
+	bool frameOpen = false;
+	bool autoFrame = false;
+	u32 currentContextFrame = 0;
+	u32 nextFrameNumber = 1;
+	f64 frameStartTime = 0.0;
+	PerfProfilerFrame currentFrame;
+	std::deque<PerfProfilerFrame> finishedFrames;
+	std::unordered_map<u64, std::vector<PerfProfilerOpenBlock>> openBlocks;
+};
+
 struct Context
 {
 	static const size_t maxLayerCount = 256;
@@ -171,6 +191,10 @@ struct Context
 
 	// Sequencer
 	std::unordered_map<WidgetId, SequencerWidgetState> sequencerStates;
+
+	// Performance profiler
+	PerfProfilerCaptureState perfProfiler;
+	std::unordered_map<WidgetId, PerfProfilerWidgetState> perfProfilerStates;
 
 	// Flowgraph
 	std::unordered_map<WidgetId, FlowGraphWidgetState> flowGraphStates;
