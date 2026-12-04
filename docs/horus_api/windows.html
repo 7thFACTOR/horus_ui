@@ -201,6 +201,21 @@
 		<p class="returns">Returns true if the state was valid and was loaded.</p>
 	</div>
 	<div class="member">
+		<div class="prototype"><code><span class="ret">std::string</span> <span class="fn">dockingStateToJson</span>(<span class="prm">const WindowsDockingState&amp;</span> dockingState)</code></div>
+		<p class="brief">Serialize a docking layout state to a JSON string, declared in <code>backends/json_docking_state.h</code>.</p>
+		<ul class="params"><li><span class="pname">dockingState</span> the state to serialize</li></ul>
+		<p class="returns">Returns the JSON text.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">dockingStateFromJson</span>(<span class="prm">WindowsDockingState&amp;</span> dockingState, <span class="prm">const char*</span> json)</code></div>
+		<p class="brief">Parse a docking layout state from a JSON string, declared in <code>backends/json_docking_state.h</code>.</p>
+		<ul class="params">
+			<li><span class="pname">dockingState</span> the state to fill</li>
+			<li><span class="pname">json</span> the JSON text</li>
+		</ul>
+		<p class="returns">Returns true if the JSON was valid.</p>
+	</div>
+	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">dockingStateSaveToFile</span>(<span class="prm">const char*</span> filename, <span class="prm">u32</span> version = 0)</code></div>
 		<p class="brief">Save the current docking layout to a JSON file, provided by the JSON docking state backend (<code>backends/json_docking_state.h</code>). Uses the file I/O services.</p>
 		<ul class="params">

@@ -668,6 +668,77 @@
 		<p class="brief">Add a legend only entry without drawing anything.</p>
 	</div>
 
+	<h2>Performance profiler</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">perfProfiler</span>(<span class="prm">const char*</span> id, <span class="prm">PerfProfilerState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
+		<p class="brief">Draw a single frame performance profiler widget with a time ruler, one lane per thread, nested linear blocks, zoom and pan. The mouse wheel zooms around the cursor, middle dragging pans, clicking a block selects it and the arrow keys navigate frames. Frames are collected with <code>perfProfilerFrameBegin</code>/<code>perfProfilerFrameEnd</code> and markers with <code>perfProfilerBegin</code>/<code>perfProfilerEnd</code>, <code>PerfProfilerScope</code>, <code>HUI_PERF_SCOPE</code> or <code>perfProfilerAddBlock</code>.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">state</span> the profiler state, owned by the caller and passed to the widget every frame</li>
+			<li><span class="pname">height</span> the widget height, if zero it takes the remaining layout height or the settings default</li>
+		</ul>
+		<p class="returns">Returns true if the profiler state changed (new frames, selection, view, pause, etc.).</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerFrameBegin</span>(<span class="prm">const char*</span> name = nullptr)</code></div>
+		<p class="brief">Begin a new performance profiler frame, any frame still open is finished first. Finished frames are picked up by the <code>perfProfiler</code> widget, so normally call this around a whole application frame. When markers are recorded without an open frame, a frame is started automatically.</p>
+		<ul class="params"><li><span class="pname">name</span> optional frame name, shown in the profiler toolbar</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerFrameEnd</span>()</code></div>
+		<p class="brief">End the current performance profiler frame, closing any still open markers at the current time.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerBegin</span>(<span class="prm">const char*</span> name, <span class="prm">const Color&</span> color = Color::transparent, <span class="prm">const char*</span> file = nullptr, <span class="prm">u32</span> line = 0)</code></div>
+		<p class="brief">Begin a named marker (block) on the current thread. Must be paired with <code>perfProfilerEnd</code>, or use <code>PerfProfilerScope</code>/<code>HUI_PERF_SCOPE</code> for automatic pairing. A frame is started automatically when none is open.</p>
+		<ul class="params">
+			<li><span class="pname">name</span> the block name shown in the graph</li>
+			<li><span class="pname">color</span> optional block color, generated from the name when transparent</li>
+			<li><span class="pname">file</span> optional source file shown in the block tooltip</li>
+			<li><span class="pname">line</span> optional source line shown in the block tooltip</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerEnd</span>()</code></div>
+		<p class="brief">End the last marker opened on the current thread.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerAddBlock</span>(<span class="prm">const char*</span> name, <span class="prm">f32</span> start, <span class="prm">f32</span> duration, <span class="prm">const char*</span> threadName = nullptr, <span class="prm">i32</span> depth = -1, <span class="prm">const Color&</span> color = Color::transparent, <span class="prm">const char*</span> file = nullptr, <span class="prm">u32</span> line = 0)</code></div>
+		<p class="brief">Add a complete block to the current frame without pairing begin/end calls, useful for data recorded by external profilers or worker systems. The times are relative to the frame start.</p>
+		<ul class="params">
+			<li><span class="pname">name</span> the block name</li>
+			<li><span class="pname">start</span> the block start time in seconds, relative to the frame start</li>
+			<li><span class="pname">duration</span> the block duration in seconds</li>
+			<li><span class="pname">threadName</span> optional thread name, the calling thread name is used when null</li>
+			<li><span class="pname">depth</span> optional nesting depth, 0 is used when negative</li>
+			<li><span class="pname">color</span> optional block color, generated from the name when transparent</li>
+			<li><span class="pname">file</span> optional source file shown in the block tooltip</li>
+			<li><span class="pname">line</span> optional source line shown in the block tooltip</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerSetThreadName</span>(<span class="prm">const char*</span> name)</code></div>
+		<p class="brief">Set the name of the calling thread, shown on the profiler thread lanes. When it is never set the profiler tries to read the OS thread name. An empty or null value clears it.</p>
+		<ul class="params"><li><span class="pname">name</span> the thread name</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">perfProfilerGetThreadName</span>()</code></div>
+		<p class="brief">Return the name of the calling thread used by the profiler, never null.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">perfProfilerClear</span>()</code></div>
+		<p class="brief">Clear all the captured frames and any open markers. The profiler state <code>frames</code> must be cleared by the caller.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">perfProfilerAction</span>(<span class="prm">PerfProfilerState*</span> state, <span class="prm">PerfProfilerAction</span> action)</code></div>
+		<p class="brief">Apply a profiler toolbar action to the state: <code>PreviousFrame</code>, <code>NextFrame</code>, <code>LatestFrame</code>, <code>FitView</code>, <code>TogglePause</code> or <code>Clear</code>. Useful for a custom toolbar when <code>PerfProfilerSettings::showToolbar</code> is false.</p>
+		<ul class="params">
+			<li><span class="pname">state</span> the profiler state</li>
+			<li><span class="pname">action</span> the action to apply</li>
+		</ul>
+		<p class="returns">Returns true if the state changed.</p>
+	</div>
+
 	<h2>Separators & spacing</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">line</span>()</code></div>

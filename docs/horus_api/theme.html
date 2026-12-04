@@ -129,6 +129,50 @@
 		<p class="returns">Returns true if the atlas was rebuilt, false if it was already up to date.</p>
 	</div>
 
+	<h2>Theme JSON backend</h2>
+	<p class="note">These functions are declared in <code>backends/json_theme_loader.h</code> and use the Horus file I/O services.</p>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">HTheme</span> <span class="fn">loadThemeFromJson</span>(<span class="prm">const char*</span> filename, <span class="prm">char*</span> errorTextBuffer = 0, <span class="prm">size_t</span> errorTextBufferSize = 0)</code></div>
+		<p class="brief">Load a theme from a JSON file. The filename is relative to the executable. When an error buffer is provided it receives the parse error text.</p>
+		<ul class="params">
+			<li><span class="pname">filename</span> the theme JSON filename</li>
+			<li><span class="pname">errorTextBuffer</span> optional buffer for the error text</li>
+			<li><span class="pname">errorTextBufferSize</span> the error buffer size</li>
+		</ul>
+		<p class="returns">Returns the loaded theme, null on failure.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">HImage</span> <span class="fn">loadThemeImage</span>(<span class="prm">HTheme</span> theme, <span class="prm">const char*</span> pngFilename)</code></div>
+		<p class="brief">Load a PNG image into a theme and return its image handle.</p>
+		<ul class="params">
+			<li><span class="pname">theme</span> the theme that receives the image</li>
+			<li><span class="pname">pngFilename</span> the PNG filename</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">loadPngImage</span>(<span class="prm">const char*</span> path, <span class="prm">ImageData&amp;</span> outImage)</code></div>
+		<p class="brief">Load a PNG file into an <code>ImageData</code> buffer (pixels, width, height).</p>
+		<ul class="params">
+			<li><span class="pname">path</span> the PNG file path</li>
+			<li><span class="pname">outImage</span> the destination image data</li>
+		</ul>
+		<p class="returns">Returns true if the image was loaded.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">savePngImage</span>(<span class="prm">const char*</span> path, <span class="prm">const ImageData&amp;</span> image)</code></div>
+		<p class="brief">Write an <code>ImageData</code> buffer to a PNG file.</p>
+		<ul class="params">
+			<li><span class="pname">path</span> the PNG file path</li>
+			<li><span class="pname">image</span> the source image data</li>
+		</ul>
+		<p class="returns">Returns true if the image was written.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">deleteImageData</span>(<span class="prm">ImageData&amp;</span> image)</code></div>
+		<p class="brief">Release the pixel buffer of an <code>ImageData</code> loaded with <code>loadPngImage</code>.</p>
+		<ul class="params"><li><span class="pname">image</span> the image data to release</li></ul>
+	</div>
+
 	<h2>Widget element styles</h2>
 	<p>Widgets look up their theme style by widget type and element id. These functions select which style is used.</p>
 	<div class="member">
@@ -359,8 +403,76 @@
 		<p class="brief">Return the pixel size of the given text when rendered with the given font.</p>
 	</div>
 	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">fontPrecacheText</span>(<span class="prm">HFont</span> font, <span class="prm">const char*</span> text)</code></div>
+		<p class="brief">Precache all the glyphs of a UTF8 text on a font. The glyphs are packed into the theme atlas the next time the theme atlas is rebuilt.</p>
+		<ul class="params">
+			<li><span class="pname">font</span> the font to cache the glyphs on</li>
+			<li><span class="pname">text</span> the UTF8 text</li>
+		</ul>
+	</div>
+	<div class="member">
 		<div class="prototype"><code><span class="ret">FontMetrics</span> <span class="fn">fontGetMetrics</span>(<span class="prm">HFont</span> font)</code></div>
 		<p class="brief">Return the line metrics (height, ascender, descender) of the given font.</p>
+	</div>
+
+	<h2>Translations</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">TranslationVar</span></code></div>
+		<p class="brief">A named value substituted in a translated text at runtime, where the text contains <code>{{name}}</code> tokens. The value can be a string or any common numeric type. Built from a name and a value, then passed in the initializer list of <code>tr</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">translationLoadFolder</span>(<span class="prm">const char*</span> folderPath)</code></div>
+		<p class="brief">Load all translation files from a folder. Every <code>.json</code> file is loaded as one language, the language code is the file name without extension (for example <code>en-us.json</code>). The previously loaded languages are replaced. If no language is selected, <code>en-us</code> is selected when present, otherwise the first language found.</p>
+		<ul class="params"><li><span class="pname">folderPath</span> the folder containing the translation JSON files</li></ul>
+		<p class="returns">Returns true if at least one valid translation file was loaded.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">translationLoadFile</span>(<span class="prm">const char*</span> filePath)</code></div>
+		<p class="brief">Load or replace a single translation JSON file. The language code is read from the optional <code>code</code> field, otherwise it is taken from the file name without extension.</p>
+		<ul class="params"><li><span class="pname">filePath</span> the translation JSON file</li></ul>
+		<p class="returns">Returns true if the file was loaded.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">translationSetLanguage</span>(<span class="prm">const char*</span> code)</code></div>
+		<p class="brief">Set the current translation language. The language code or the language display name can be used.</p>
+		<ul class="params"><li><span class="pname">code</span> the language code (<code>en-us</code>, <code>ro</code>, <code>jp</code>&hellip;) or the language display name</li></ul>
+		<p class="returns">Returns true if the language exists and was selected.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">translationGetLanguageCode</span>()</code></div>
+		<p class="brief">Return the current language code, an empty string when no language is loaded.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">translationGetLanguageName</span>()</code></div>
+		<p class="brief">Return the current language display name, an empty string when no language is loaded.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">u32</span> <span class="fn">translationGetLanguageCount</span>()</code></div>
+		<p class="brief">Return the loaded language count.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">translationGetLanguageCodeAt</span>(<span class="prm">u32</span> index)</code></div>
+		<p class="brief">Return the code of the language at the given index, an empty string when out of range.</p>
+		<ul class="params"><li><span class="pname">index</span> the language index</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">translationGetLanguageNameAt</span>(<span class="prm">u32</span> index)</code></div>
+		<p class="brief">Return the display name of the language at the given index, an empty string when out of range.</p>
+		<ul class="params"><li><span class="pname">index</span> the language index</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">tr</span>(<span class="prm">const char*</span> labelKey, <span class="prm">std::initializer_list&lt;TranslationVar&gt;</span> vars = {})</code></div>
+		<p class="brief">Translate a label key with optional inline variables. Missing labels return the key itself. Example: <code>tr("score_message", { {"score", 100}, {"type", "gold"} })</code>.</p>
+		<ul class="params">
+			<li><span class="pname">labelKey</span> the label key from the translation files</li>
+			<li><span class="pname">vars</span> named values replacing the <code>{{name}}</code> tokens in the translated text</li>
+		</ul>
+		<p class="returns">Returns the translated text, valid until the next few <code>tr</code> calls; copy it if you need to keep it.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">translationPrecacheLabels</span>(<span class="prm">HFont</span> font)</code></div>
+		<p class="brief">Precache the glyphs of all labels in the current language on a font, usually called after switching the language and before rebuilding the theme atlas, so the new glyphs get packed.</p>
+		<ul class="params"><li><span class="pname">font</span> the font to cache the glyphs on</li></ul>
 	</div>
 
 	<h2>Images</h2>

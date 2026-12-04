@@ -138,6 +138,10 @@
 		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">frameTimeGetAvgMs</span>()</code></div>
 		<p class="brief">Get the average UI frame time in milliseconds (rolling one second window).</p>
 	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">getSdl3DeltaTime</span>()</code></div>
+		<p class="brief">Return the time elapsed since the last call in seconds, from the SDL3 input backend (<code>backends/sdl3_input.h</code>). Assign it to <code>contextGetSettings().deltaTime</code> so the built-in animations advance.</p>
+	</div>
 
 	<h2>Clipboard</h2>
 	<div class="member">
@@ -230,6 +234,87 @@
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">mouseCursorSet</span>(<span class="prm">HMouseCursor</span> cursor)</code></div>
 		<p class="brief">Set a custom mouse cursor as current.</p>
 		<ul class="params"><li><span class="pname">cursor</span> the cursor to set</li></ul>
+	</div>
+
+	<h2>Undo / redo history</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">typedef void</span> (*<span class="fn">HistoryCallback</span>)(<span class="prm">void*</span> userData)</code></div>
+		<p class="brief">Callback used by the undo history to revert or reapply an entry. The <code>userData</code> is the pointer passed to <code>historyPush</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">typedef void</span> (*<span class="fn">HistoryDiscardCallback</span>)(<span class="prm">void*</span> userData)</code></div>
+		<p class="brief">Callback used to release the user data of an entry that is discarded, called when the entry is cleared, replaced by a newer action or removed by the history limit.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">historyPush</span>(<span class="prm">const char*</span> name, <span class="prm">HistoryCallback</span> undo, <span class="prm">HistoryCallback</span> redo, <span class="prm">void*</span> userData, <span class="prm">HistoryDiscardCallback</span> discard = nullptr)</code></div>
+		<p class="brief">Add an undoable action to the current context history, clearing all redoable entries.</p>
+		<ul class="params">
+			<li><span class="pname">name</span> the action name, shown in custom history UIs</li>
+			<li><span class="pname">undo</span> callback that reverts the action, called by <code>historyUndo</code></li>
+			<li><span class="pname">redo</span> callback that reapplies the action, called by <code>historyRedo</code></li>
+			<li><span class="pname">userData</span> user data passed to the callbacks</li>
+			<li><span class="pname">discard</span> optional callback that releases <code>userData</code> when the entry is discarded</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">historyUndo</span>()</code></div>
+		<p class="brief">Undo the last action.</p>
+		<p class="returns">Returns true if an action was undone.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">historyRedo</span>()</code></div>
+		<p class="brief">Redo the last undone action.</p>
+		<p class="returns">Returns true if an action was redone.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">historyCanUndo</span>()</code></div>
+		<p class="brief">Return true if there is an action to undo.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">historyCanRedo</span>()</code></div>
+		<p class="brief">Return true if there is an action to redo.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">historyClear</span>()</code></div>
+		<p class="brief">Remove all history entries, discarding their user data.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">historySetMaxEntries</span>(<span class="prm">u32</span> maxEntries)</code></div>
+		<p class="brief">Set the maximum number of entries kept in the history, older entries are discarded. Zero keeps an unlimited amount of entries.</p>
+		<ul class="params"><li><span class="pname">maxEntries</span> the maximum entry count, zero means unlimited</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">u32</span> <span class="fn">historyGetMaxEntries</span>()</code></div>
+		<p class="brief">Return the maximum number of entries kept in the history, zero means unlimited.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">u32</span> <span class="fn">historyGetUndoCount</span>()</code></div>
+		<p class="brief">Return the number of undoable entries.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">u32</span> <span class="fn">historyGetRedoCount</span>()</code></div>
+		<p class="brief">Return the number of redoable entries.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">u32</span> <span class="fn">historyGetCount</span>()</code></div>
+		<p class="brief">Return the total number of entries, undoable and redoable.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">u32</span> <span class="fn">historyGetPosition</span>()</code></div>
+		<p class="brief">Return the index of the current position in the history, entries before it are applied.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">historyGetEntryName</span>(<span class="prm">u32</span> index)</code></div>
+		<p class="brief">Return the name of the entry at <code>index</code>, the oldest entry has index zero. The returned string is valid until the history changes.</p>
+		<ul class="params"><li><span class="pname">index</span> the history entry index</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">historyGetUndoName</span>()</code></div>
+		<p class="brief">Return the name of the action that <code>historyUndo</code> will revert, an empty string if none. The returned string is valid until the history changes.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">const char*</span> <span class="fn">historyGetRedoName</span>()</code></div>
+		<p class="brief">Return the name of the action that <code>historyRedo</code> will reapply, an empty string if none. The returned string is valid until the history changes.</p>
 	</div>
 
 	<div class="footer">

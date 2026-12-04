@@ -48,6 +48,25 @@ For purists: the library was 80% done pre-AI, work done for over 5 years before.
   <img src="docs/images/demo11.png" width="60%" />
 </p>
 
+<p align="center">
+  <img src="docs/images/demo12.png" width="30%" />
+  <img src="docs/images/demo14.png" width="30%" />
+  <img src="docs/images/demo17.png" width="30%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/demo13.png" width="60%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/demo15.png" width="45%" />
+  <img src="docs/images/demo16.png" width="45%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/demo18.png" width="60%" />
+</p>
+
 ## SETUP (first checkout)
 - Windows: ```setup.cmd```
 - Linux: ```sh ./setup.sh```
@@ -94,6 +113,7 @@ X11/Xext/Xi and OpenGL development headers are needed, use:
 - Compound Widgets: color picker, date time picker (date only, time only or both), vector (max 4 components) editor, object reference editor (with dragdrop support)
 - Animation editor and sequencer widgets with keyframe/segment editing, snapping and playback
 - Flowgraph node editor with per-type slot colors and faded unconnected slots, user-defined connection rules, curved/right-angle/diagonal links, slot-hover and connection-path hover highlighting with connected-slot tooltips, optional one-to-one signal slots, grid snapping, input/output link dragging, drag-to-create and right-click node popup with filtering and categories, play/stop downstream flow animation with travelling width/color pulses and glow dots, resizable, differently colored background group nodes that move the nodes over them, RMB slot disconnect, marquee node selection, click-to-front nodes, in-place node rename, node previews, node collapse, fit-all, JSON save/load, zoom/pan and an adaptive themed grid
+- Performance profiler widget with frame capture, per-thread lanes, nested markers, zoom/pan and toolbar actions
 - Implot-inspired 2D plotting widget with line, scatter, stairs, shaded, bars, bar groups, error bars, stems, infinite lines, heatmap, histogram, digital and text series, auto fitting, pan/zoom, legend toggling, crosshairs and themed rendering
 - 3D plotting widget with line, scatter, bars, surface, wireframe, triangle mesh and text series, an orbit camera, perspective projection, depth sorted shaded solids, wall grids, bounding box, axis labels and themed rendering
 - Markdown widget that lays out and draws headings, paragraphs, lists, task lists, quotes, rules, pipe tables, inline styles, fenced and indented code blocks as one selectable text flow, with find, a copy/copy as markdown context menu, link URL tooltips, code block copy buttons, Ctrl+C copying the plain text and Ctrl+Shift+C the markdown source
