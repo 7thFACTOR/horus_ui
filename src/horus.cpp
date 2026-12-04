@@ -1350,6 +1350,13 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 	case WidgetType::Plot3D:
 		ctx->theme->elements[(u32)WidgetElementId::Plot3DBody].setStyle(styleName);
 		break;
+	case WidgetType::PerfProfiler:
+		ctx->theme->elements[(u32)WidgetElementId::PerfProfilerBody].setStyle(styleName);
+		break;
+	case WidgetType::Toggle:
+		ctx->theme->elements[(u32)WidgetElementId::ToggleBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::ToggleKnob].setStyle(styleName);
+		break;
 	}
 }
 

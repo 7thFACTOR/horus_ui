@@ -213,6 +213,10 @@ struct DemoState
 	// checkFlag
 	u32 checkFlags = 0;
 
+	// toggle
+	bool toggleA = true;
+	bool toggleB = false;
+
 	// button Group
 	u32 buttonGroupVal = 0;
 
@@ -244,6 +248,7 @@ struct DemoState
 	bool expandProgress = false;
 	bool expandSpinner = false;
 	bool expandCheck = false;
+	bool expandToggle = false;
 	bool expandRadio = false;
 	bool expandLabel = false;
 	bool expandExpandable = false;
@@ -281,6 +286,7 @@ struct DemoState
 	bool disableCircularSlider = false;
 	bool disableProgress = false;
 	bool disableCheck = false;
+	bool disableToggle = false;
 	bool disableRadio = false;
 	bool disableLabel = false;
 	bool disableExpandable = false;
@@ -408,6 +414,12 @@ struct DemoState
 	bool expandSequencer = false;
 	bool disableSequencer = false;
 
+	// Performance profiler
+	PerfProfilerState perfProfilerState;
+	bool expandPerfProfiler = false;
+	bool disablePerfProfiler = false;
+	bool perfProfilerCaptureDemo = true;
+
 	// Flowgraph
 	FlowGraphState flowGraphState;
 	bool flowGraphInitialized = false;
@@ -501,7 +513,6 @@ struct DemoState
 	// property grid (mesh inspector)
 	bool expandPropertyGrid = false;
 	bool disablePropertyGrid = false;
-	bool pgAltRowBg = false;
 	char pgMeshName[128] = "MonkeyMesh.obj";
 	char pgTag[64] = "enemy_medium";
 	i32 pgLayer = 3;
@@ -1467,7 +1478,6 @@ static void demoInitSequencer(SequencerState& state)
 	state.snapToSegments = true;
 	state.playing = false;
 	state.loopPlayback = true;
-	state.ripple = false;
 	state.push = false;
 	state.extendEndTime = false;
 
@@ -1509,6 +1519,11 @@ static void demoInitSequencer(SequencerState& state)
 
 void showDemo()
 {
+	perfProfilerSetThreadName("Main Thread");
+
+	PerfProfilerFrameScope perfFrameScope("Demo frame");
+	PerfProfilerScope showDemoScope("showDemo");
+
 	if (!demo.initialized)
 	{
 		demo.initialized = true;
@@ -1572,6 +1587,8 @@ void showDemo()
 	// ------------------------------------------------------------------
 	if (expandableBegin("Animation Editor", &demo.expandAnimationEditor))
 	{
+		HUI_PERF_SCOPE("Animation editor");
+
 		check("Disable##Animation Editor", &demo.disableAnimationEditor);
 		check("Show toolbar##Animation Editor", &contextGetSettings().animationEditor.showToolbar);
 		widgetPushDisabled(demo.disableAnimationEditor);
@@ -1598,7 +1615,10 @@ void showDemo()
 
 		label("Animation editor:");
 		labelMultiline("Drag keys to retime, drag values in Curves mode, wheel to zoom around the mouse, middle-drag to pan, double-click the canvas to add a key and Delete to remove selected keys. With Auto value range off, the wheel zooms both axes freely. In Curves mode the curves are Hermite; select a key to show its tangent handles and drag them to bend the curve. With Push enabled, dragging a key pushes the keys it reaches.", HAlignType::Left);
-		animationEditor("##demoAnimationEditor", &demo.animationEditorState, 220.0f);
+		{
+			HUI_PERF_SCOPE("Animation editor timeline");
+			animationEditor("##demoAnimationEditor", &demo.animationEditorState, 220.0f);
+		}
 
 		space();
 		check("Snap to frames##Animation Editor", &demo.animationEditorState.snapToFrames);
@@ -1873,6 +1893,26 @@ void showDemo()
 		widgetSetNextDisabled();
 		bool disabledCheck = true;
 		check("Cannot change", &disabledCheck);
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// toggle
+	// ------------------------------------------------------------------
+	if (expandableBegin("Toggle Switches", &demo.expandToggle))
+	{
+		check("Disable##Toggle", &demo.disableToggle);
+		widgetPushDisabled(demo.disableToggle);
+
+		toggle("Option A (on)", &demo.toggleA);
+		toggle("Option B (off)", &demo.toggleB);
+
+		space();
+		label("Disabled toggle:");
+		widgetSetNextDisabled();
+		bool disabledToggle = true;
+		toggle("Cannot change", &disabledToggle);
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -2473,6 +2513,8 @@ void showDemo()
 	// ------------------------------------------------------------------
 	if (expandableBegin("Flowgraph", &demo.expandFlowGraph))
 	{
+		HUI_PERF_SCOPE("Flowgraph");
+
 		check("Disable##Flowgraph", &demo.disableFlowGraph);
 		widgetPushDisabled(demo.disableFlowGraph);
 
@@ -2482,6 +2524,7 @@ void showDemo()
 		dropdown("##flowGraphLinkStyle", demo.flowGraphLinkStyle, linkStyles, 3);
 		demo.flowGraphState.linkStyle = (FlowGraphLinkStyle)demo.flowGraphLinkStyle;
 		check("Snap To Grid##FlowGraph", &demo.flowGraphState.snapToGrid);
+		check("Signal One-To-One##FlowGraph", &demo.flowGraphState.signalOneToOne);
 
 		if (button("Add Node##FlowGraph"))
 		{
@@ -2548,7 +2591,10 @@ void showDemo()
 		if (button("Reset##FlowGraph"))
 			demoInitFlowgraph(demo.flowGraphState);
 
-		flowgraph("##demoFlowGraph", &demo.flowGraphState, 560.0f);
+		{
+			HUI_PERF_SCOPE("Flowgraph canvas");
+			flowgraph("##demoFlowGraph", &demo.flowGraphState, 560.0f);
+		}
 
 		widgetPopDisabled();
 		expandableEnd();
@@ -4179,19 +4225,25 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	// ------------------------------------------------------------------
 	if (expandableBegin("Plot", &demo.expandPlot))
 	{
+		HUI_PERF_SCOPE("Plot");
+
 		check("Disable##Plot", &demo.disablePlot);
 		widgetPushDisabled(demo.disablePlot);
 
-		if (!demo.plotInitialized)
-			demoInitPlot(demo);
-
-		if (demo.plotAnimate)
 		{
-			demo.plotPhase += contextGetSettings().deltaTime;
-			forceRepaint();
-		}
+			HUI_PERF_SCOPE("Plot data");
 
-		demoUpdatePlotData(demo);
+			if (!demo.plotInitialized)
+				demoInitPlot(demo);
+
+			if (demo.plotAnimate)
+			{
+				demo.plotPhase += contextGetSettings().deltaTime;
+				forceRepaint();
+			}
+
+			demoUpdatePlotData(demo);
+		}
 
 		static const char* plotTypes[] =
 		{
@@ -4217,6 +4269,8 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 		if (plotBegin("##demoPlot", 420.0f, PlotFlags::Crosshairs))
 		{
+			HUI_PERF_SCOPE("Plot series");
+
 			if (demo.plotResetView)
 			{
 				plotSetupAxesLimits(0.0f, 1.0f, 0.0f, 1.0f, PlotLimitsCond::AutoFit);
@@ -4299,19 +4353,25 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	// ------------------------------------------------------------------
 	if (expandableBegin("Plot 3D", &demo.expandPlot3D))
 	{
+		HUI_PERF_SCOPE("Plot 3D");
+
 		check("Disable##Plot3D", &demo.disablePlot3D);
 		widgetPushDisabled(demo.disablePlot3D);
 
-		if (!demo.plot3dInitialized)
-			demoInitPlot3D(demo);
-
-		if (demo.plot3dAnimate)
 		{
-			demo.plot3dPhase += contextGetSettings().deltaTime;
-			forceRepaint();
-		}
+			HUI_PERF_SCOPE("Plot 3D data");
 
-		demoUpdatePlot3DData(demo);
+			if (!demo.plot3dInitialized)
+				demoInitPlot3D(demo);
+
+			if (demo.plot3dAnimate)
+			{
+				demo.plot3dPhase += contextGetSettings().deltaTime;
+				forceRepaint();
+			}
+
+			demoUpdatePlot3DData(demo);
+		}
 
 		static const char* plot3dTypes[] =
 		{
@@ -4336,6 +4396,8 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 		if (plot3dBegin("##demoPlot3D", 460.0f))
 		{
+			HUI_PERF_SCOPE("Plot 3D series");
+
 			if (demo.plot3dResetView)
 			{
 				plot3dResetView();
@@ -4491,7 +4553,6 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	if (expandableBegin("Property Grid (Mesh Inspector)", &demo.expandPropertyGrid))
 	{
 		check("Disable##PropertyGrid", &demo.disablePropertyGrid);
-		check("Alternate Row Background##PropertyGrid", &demo.pgAltRowBg);
 		widgetPushDisabled(demo.disablePropertyGrid);
 
 		static const char* layers[] = { "Default", "Environment", "Player", "Enemy", "UI" };
@@ -4502,7 +4563,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		label("A two-column property table with expandable groups:");
 		space();
 
-		if (tableBegin("##propGrid", 2, 0, TableFlags::Resizable | TableFlags::FixedSize | (demo.pgAltRowBg ? TableFlags::AltRowBg : TableFlags::None)))
+		if (tableBegin("##propGrid", 2, 0, TableFlags::Resizable | TableFlags::FixedSize))
 		{
 			tableColumnSetup(0, 150, TableColumnFlags::FixedResize);
 			tableColumnSetup(1, 0, TableColumnFlags::Stretch);
@@ -4752,6 +4813,8 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	// ------------------------------------------------------------------
 	if (expandableBegin("Sequencer", &demo.expandSequencer))
 	{
+		HUI_PERF_SCOPE("Sequencer");
+
 		check("Disable##Sequencer", &demo.disableSequencer);
 		check("Show toolbar##Sequencer", &contextGetSettings().sequencer.showToolbar);
 		widgetPushDisabled(demo.disableSequencer);
@@ -4777,8 +4840,11 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		}
 
 		label("Sequencer:");
-		labelMultiline("Tracks with start/end segments, like an engine sequencer. Drag segment bodies to move them, drag the edges to resize, double-click an empty lane to add a segment at the clicked position, box select on empty space, Delete removes selected segments, wheel zooms around the mouse and middle-drag pans. Segment edges snap to other segments' edges on all tracks (dashed guide line). With Ripple enabled, dragging a segment pushes the segments after it (or before it when dragging left); with Push enabled, dragged and resized segments push the segments blocking them.", HAlignType::Left);
-		sequencer("##demoSequencer", &demo.sequencerState, 200.0f);
+		labelMultiline("Tracks with start/end segments, like an engine sequencer. Drag segment bodies to move them, drag the edges to resize, double-click an empty lane to add a segment at the clicked position, box select on empty space, Delete removes selected segments, wheel zooms around the mouse and middle-drag pans. Segment edges snap to other segments' edges on all tracks (dashed guide line). With Push enabled, dragged and resized segments push the segments blocking them.", HAlignType::Left);
+		{
+			HUI_PERF_SCOPE("Sequencer timeline");
+			sequencer("##demoSequencer", &demo.sequencerState, 200.0f);
+		}
 
 		space();
 		check("Snap to frames##Sequencer", &demo.sequencerState.snapToFrames);
@@ -4790,14 +4856,112 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		sameLine();
 		check("Loop playback", &demo.sequencerState.loopPlayback);
 		sameLine();
-		check("Ripple##Sequencer", &demo.sequencerState.ripple);
-		sameLine();
 		check("Push##Sequencer", &demo.sequencerState.push);
 		sameLine();
 		check("Extend End##Sequencer", &demo.sequencerState.extendEndTime);
 		sameLine();
 		if (button("Reset Sequencer"))
 			demoInitSequencer(demo.sequencerState);
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// Performance profiler
+	// ------------------------------------------------------------------
+	if (expandableBegin("Performance Profiler", &demo.expandPerfProfiler))
+	{
+		HUI_PERF_SCOPE("Performance profiler");
+
+		{
+			HUI_PERF_SCOPE("Profiler controls");
+
+			check("Disable##PerfProfiler", &demo.disablePerfProfiler);
+			sameLine();
+			check("Add manual blocks##PerfProfiler", &demo.perfProfilerCaptureDemo);
+			sameLine();
+			check("Pause##PerfProfiler", &demo.perfProfilerState.paused);
+			sameLine();
+			check("Show toolbar##PerfProfiler", &contextGetSettings().perfProfiler.showToolbar);
+			sameLine();
+			if (button("Clear##PerfProfiler"))
+			{
+				demo.perfProfilerState.frames.clear();
+				demo.perfProfilerState.selectedFrame = 0;
+				demo.perfProfilerState.selectedBlock = -1;
+				demo.perfProfilerState.followLatest = true;
+				demo.perfProfilerState.fitView = true;
+				demo.perfProfilerState.viewFrameNumber = 0;
+				demo.perfProfilerState.lastFrameNumber = 0;
+				perfProfilerClear();
+			}
+		}
+
+		widgetPushDisabled(demo.disablePerfProfiler);
+
+		// standard button toolbar shown when the built in one is hidden
+		if (!contextGetSettings().perfProfiler.showToolbar)
+		{
+			if (button(demo.perfProfilerState.paused ? "Resume##PerfProfiler Toolbar" : "Pause##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::TogglePause);
+
+			sameLine();
+			if (button("Prev##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::PreviousFrame);
+
+			sameLine();
+			if (button("Next##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::NextFrame);
+
+			sameLine();
+			if (button("Latest##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::LatestFrame);
+
+			sameLine();
+			if (button("Fit##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::FitView);
+
+			sameLine();
+			if (button("Clear##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::Clear);
+		}
+
+		labelMultiline("A single frame performance profiler. The demo records a frame and animated scoped markers every UI frame, next to manual blocks added through perfProfilerAddBlock for extra worker and audio lanes. Drag with the middle mouse button to pan, wheel to zoom around the cursor, click a block for details, and use the arrow keys or the toolbar to browse the captured frames. Thread names are read from the OS or set with perfProfilerSetThreadName.", HAlignType::Left);
+
+		{
+			HUI_PERF_SCOPE("Profiler manual blocks");
+
+			if (demo.perfProfilerCaptureDemo)
+			{
+				perfProfilerAddBlock("Manual block", 0.0006f, 0.0038f + demo.progressValue * 0.0015f, "Worker Thread", 0);
+				perfProfilerAddBlock("Prepare buffers", 0.0007f, 0.0012f, "Worker Thread", 1);
+				perfProfilerAddBlock("Decode", 0.0009f, 0.0007f, "Worker Thread", 2);
+				perfProfilerAddBlock("Copy", 0.0010f, 0.0004f, "Worker Thread", 3);
+				perfProfilerAddBlock("Finish", 0.0022f, 0.0010f, "Worker Thread", 1);
+				perfProfilerAddBlock("Audio mix", 0.0004f, 0.0028f + (1.0f - demo.progressValue) * 0.0010f, "Audio Thread", 0);
+				perfProfilerAddBlock("Mix voice", 0.0006f, 0.0014f, "Audio Thread", 1);
+				perfProfilerAddBlock("Reverb", 0.0010f, 0.0008f, "Audio Thread", 2);
+
+				// a long chain of sequential blocks so zooming has plenty to explore
+				for (u32 i = 0; i < 24; i++)
+				{
+					char jobName[32];
+					f32 jobStart = 0.0002f + (f32)i * 0.00055f;
+
+					snprintf(jobName, sizeof(jobName), "Job %02u", i + 1);
+					perfProfilerAddBlock(jobName, jobStart, 0.00038f + (f32)(i % 3) * 0.00004f, "Jobs Thread", 0);
+
+					if (i % 4 == 0)
+						perfProfilerAddBlock("Job step", jobStart + 0.00005f, 0.00018f, "Jobs Thread", 1);
+				}
+			}
+		}
+
+		{
+			HUI_PERF_SCOPE("Profiler widget");
+			perfProfiler("##demoPerfProfiler", &demo.perfProfilerState, 360.0f);
+		}
 
 		widgetPopDisabled();
 		expandableEnd();

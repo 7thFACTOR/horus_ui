@@ -1968,51 +1968,48 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 						bool controlDown = has(event.mouse.modifiers, KeyModifiers::Control);
 						bool onComponentLane = state->viewMode == AnimationEditorViewMode::Keyframes && hit.component >= 0;
 						i32 keyIndex = hit.key;
+						u32 componentBit = onComponentLane ? (1u << hit.component) : 0;
+						bool keyWasSelected = channel.keys[keyIndex].selected || channel.keys[keyIndex].selectedComponents != 0;
+						bool componentWasSelected = onComponentLane
+							&& (channel.keys[keyIndex].selected || (channel.keys[keyIndex].selectedComponents & componentBit));
 
-						// clicking a key on a component lane splits it so the
-						// component gets its own independent key
-						if (onComponentLane)
+						// dragging a key that already belongs to the selection must
+						// keep the whole selection, only an unselected key is split
+						// and becomes the new single selection
+						bool keepSelection = !controlDown && (onComponentLane ? componentWasSelected : keyWasSelected);
+
+						if (onComponentLane && !keepSelection)
 							keyIndex = animationEditorSplitKey(channel, keyIndex, hit.component);
 
 						AnimationEditorKey& key = channel.keys[keyIndex];
 
-						if (onComponentLane)
+						if (controlDown)
 						{
-							// select just the lane component
-							if (controlDown)
-							{
-								key.selectedComponents ^= (1u << hit.component);
-								changed = true;
-							}
-							else if (!(key.selectedComponents & (1u << hit.component)))
-							{
-								animationEditorClearSelection(*state);
-								key.selectedComponents = (1u << hit.component);
-								changed = true;
-							}
+							if (onComponentLane)
+								key.selectedComponents ^= componentBit;
+							else
+								key.selected = !key.selected;
 
 							state->selectedChannel = hit.channel;
+							changed = true;
+						}
+						else if (keepSelection)
+						{
+							state->selectedChannel = hit.channel;
+						}
+						else if (onComponentLane)
+						{
+							animationEditorClearSelection(*state);
+							key.selectedComponents = componentBit;
+							state->selectedChannel = hit.channel;
+							changed = true;
 						}
 						else
 						{
-							// whole key selection (parent lane or curves view)
-							if (controlDown)
-							{
-								key.selected = !key.selected;
-								state->selectedChannel = hit.channel;
-								changed = true;
-							}
-							else if (!key.selected)
-							{
-								animationEditorClearSelection(*state);
-								key.selected = true;
-								state->selectedChannel = hit.channel;
-								changed = true;
-							}
-							else
-							{
-								state->selectedChannel = hit.channel;
-							}
+							animationEditorClearSelection(*state);
+							key.selected = true;
+							state->selectedChannel = hit.channel;
+							changed = true;
 						}
 
 						if (key.selected || key.selectedComponents != 0)

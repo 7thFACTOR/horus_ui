@@ -488,6 +488,13 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	setElementImage(WidgetElementId::RadioMark, imgRadioMark);
 	setElementColors(WidgetElementId::RadioMark, cAccent, cAccentHovered, cAccent, cAccent, Color::fromU8(235, 145, 55, 128));
 
+	// --- Toggle ---
+	setSize(WidgetElementId::ToggleBody, 40, 20, 0);
+	setElementColors(WidgetElementId::ToggleBody, Color::fromU8(52, 52, 56), Color::fromU8(62, 62, 68), cAccent, Color::fromU8(52, 52, 56), Color::fromU8(52, 52, 56, 128));
+
+	setSize(WidgetElementId::ToggleKnob, 16, 16, 0);
+	setElementColors(WidgetElementId::ToggleKnob, Color::fromU8(210, 210, 215), Color::white, Color::white, Color::white, Color::fromU8(150, 150, 155, 128));
+
 	// --- Dropdown ---
 	setSize(WidgetElementId::DropdownBody, 0, 22, 0);
 	setSize(WidgetElementId::DropdownArrowBox, 20, 22, 0);
@@ -611,6 +618,16 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 
 	setSize(WidgetElementId::SpinnerTrack, 22, 22, 0);
 	setElementColors(WidgetElementId::SpinnerTrack, Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 50), Color::fromU8(235, 145, 55, 25));
+
+	setSize(WidgetElementId::PerfProfilerBody, 0, 0, 0);
+	setElementColors(WidgetElementId::PerfProfilerBody, Color::fromU8(18, 19, 22), Color::fromU8(18, 19, 22), Color::fromU8(18, 19, 22), Color::fromU8(18, 19, 22), Color::fromU8(18, 19, 22));
+	HUI_DEFAULT_STYLE(PerfProfilerBody).states[(u32)WidgetStateType::Normal].textColor = cText;
+	HUI_DEFAULT_STYLE(PerfProfilerBody).cachedColorParameters["backgroundColor"] = Color::fromU8(18, 19, 22);
+	HUI_DEFAULT_STYLE(PerfProfilerBody).cachedColorParameters["threadListColor"] = Color::fromU8(22, 25, 30);
+	HUI_DEFAULT_STYLE(PerfProfilerBody).cachedColorParameters["headerColor"] = Color::fromU8(30, 34, 40);
+	HUI_DEFAULT_STYLE(PerfProfilerBody).cachedColorParameters["gridColor"] = Color::fromU8(44, 48, 56);
+	HUI_DEFAULT_STYLE(PerfProfilerBody).cachedColorParameters["gridStrongColor"] = Color::fromU8(62, 68, 78);
+	HUI_DEFAULT_STYLE(PerfProfilerBody).cachedColorParameters["dimTextColor"] = Color::fromU8(140, 146, 156);
 
 	setSize(WidgetElementId::TableHeaderBodyLeft, 0, 25, 0);
 	setElementColors(WidgetElementId::TableHeaderBodyLeft, cButtonNormal, cButtonNormal, cButtonNormal, cButtonNormal, cButtonNormal);

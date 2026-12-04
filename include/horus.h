@@ -254,6 +254,8 @@ enum class WidgetType
 	Plot,
 	Plot3D,
 	Spinner,
+	PerfProfiler,
+	Toggle,
 
 	Count
 };
@@ -359,6 +361,9 @@ enum class WidgetElementId
 	Plot3DBody,
 	SpinnerBody,
 	SpinnerTrack,
+	PerfProfilerBody,
+	ToggleBody,
+	ToggleKnob,
 
 	Count
 };
@@ -2517,7 +2522,6 @@ struct SequencerState
 	bool snapToSegments = true; /// if true dragged and resized segment edges snap to other segment edges
 	bool playing = false; /// true while the sequencer is playing back
 	bool loopPlayback = true; /// true if playback wraps back to startTime when reaching endTime
-	bool ripple = false; /// if true, moving segments pushes the segments after them (dragging right) or before them (dragging left) in time
 	bool push = false; /// if true, dragged and resized segments push the segments blocking them instead of stopping at them
 	bool extendEndTime = false; /// true if moving segments past endTime grows endTime instead of clamping them
 };
@@ -2564,6 +2568,82 @@ struct SequencerSettings
 	Color selectionFillColor = Color::fromU8(55, 185, 255, 35); /// the box selection fill color
 	Color selectionBorderColor = Color::fromU8(55, 185, 255, 180); /// the box selection border color
 	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled sequencer
+};
+
+/// A timed block (marker) recorded by the performance profiler
+struct PerfProfilerBlock
+{
+	std::string name; /// the block name
+	std::string file; /// the source file captured by the marker macros
+	std::string threadName; /// the name of the thread that recorded the block
+	u64 threadId = 0; /// the id of the thread that recorded the block
+	f32 start = 0.0f; /// the block start time in seconds, relative to the frame start
+	f32 duration = 0.0f; /// the block duration in seconds
+	u32 depth = 0; /// the nesting depth of the block on its thread
+	u32 line = 0; /// the source line captured by the marker macros
+	Color color = Color::transparent; /// optional block color, generated from the name when transparent
+};
+
+/// One captured frame of the performance profiler
+struct PerfProfilerFrame
+{
+	u32 number = 0; /// the frame number, incremented for each captured frame
+	std::string name; /// the frame name passed to perfProfilerFrameBegin
+	f64 timestamp = 0.0; /// the frame start time in seconds, from a monotonic clock
+	f32 duration = 0.0f; /// the frame duration in seconds
+	std::vector<PerfProfilerBlock> blocks; /// the blocks recorded during the frame
+};
+
+/// The state of a performance profiler widget, owned by the caller and passed to perfProfiler()
+struct PerfProfilerState
+{
+	std::vector<PerfProfilerFrame> frames; /// the captured frames, oldest first
+	u32 maxFrames = 240; /// the maximum number of frames kept by the state
+	u32 selectedFrame = 0; /// the number of the selected frame, ignored while followLatest is true
+	i32 selectedBlock = -1; /// the selected block index in the selected frame, -1 if none
+	f32 viewStart = 0.0f; /// the time at the left edge of the graph in seconds
+	f32 viewDuration = 0.0f; /// the visible time range in seconds, 0 until the view is fitted
+	f32 scrollY = 0.0f; /// the vertical scroll offset of the thread lanes in pixels
+	bool followLatest = true; /// if true the newest frame is always selected
+	bool fitView = true; /// if true the whole selected frame is visible
+	bool paused = false; /// if true new frames are not added to the state
+	u32 lastFrameNumber = 0; /// internal, the last captured frame number copied into this state
+	u32 viewFrameNumber = 0; /// internal, the frame number the view was last clamped to
+};
+
+/// Settings for the performance profiler widget
+struct PerfProfilerSettings
+{
+	bool useThemeColors = true; /// if true the colors are read from the perf profiler theme element
+	bool showToolbar = true; /// if false the built in toolbar is hidden, use perfProfilerAction for a custom toolbar
+	f32 defaultHeight = 320; /// the default widget height when no height is provided
+	f32 toolbarHeight = 30; /// the height of the toolbar
+	f32 rulerHeight = 22; /// the height of the time ruler
+	f32 statusBarHeight = 20; /// the height of the bottom status bar
+	f32 threadListWidth = 140; /// the width of the thread names panel
+	f32 rowHeight = 20; /// the height of a block row
+	f32 rowGap = 2; /// the vertical gap between block rows
+	f32 lanePadding = 3; /// the vertical padding of a thread lane
+	f32 blockLabelMinWidth = 40; /// the minimum block width that shows its label
+	f32 blockLabelPadding = 4; /// the horizontal block label padding
+	f32 blockTextShadowOffset = 1; /// the shadow offset of the block labels in pixels
+	f32 blockColorDarkness = 0.35; /// how much the block fill colors are darkened so the labels stay readable
+	f32 wheelZoomStep = 1.25f; /// the zoom multiplier for a single wheel step
+	f32 minViewDuration = 0.000001f; /// the minimum visible time range in seconds
+	u32 maxFinishedFrames = 240; /// the number of finished frames kept by the profiler capture
+	u32 maxBlocksPerFrame = 50000; /// the maximum number of blocks recorded in one frame
+	Color backgroundColor = Color::fromU8(18, 19, 22); /// the graph background color
+	Color threadListColor = Color::fromU8(22, 25, 30); /// the thread names panel color
+	Color headerColor = Color::fromU8(30, 34, 40); /// the toolbar, ruler and status bar color
+	Color gridColor = Color::fromU8(44, 48, 56); /// the minor grid color
+	Color gridStrongColor = Color::fromU8(62, 68, 78); /// the major grid color
+	Color textColor = Color::fromU8(220, 224, 230); /// the primary text color
+	Color dimTextColor = Color::fromU8(140, 146, 156); /// the secondary text color
+	Color blockOutlineColor = Color::fromU8(0, 0, 0, 120); /// the block outline color
+	Color blockTextShadowColor = Color::fromU8(0, 0, 0, 150); /// the shadow color drawn behind the block labels
+	Color selectionColor = Color::fromU8(255, 220, 120); /// the selected and hovered block outline color
+	Color toolbarToggleColor = Color::fromU8(150, 75, 20); /// the background of a toggled-on toolbar button
+	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled profiler
 };
 
 /// Reserved flowgraph slot type used by logic signal slots.
@@ -2646,6 +2726,7 @@ struct FlowGraphState
 	Point pan = { 0, 0 }; /// the view pan in screen pixels
 	f32 zoom = 1.0f; /// the view zoom
 	bool snapToGrid = false; /// if true moved nodes and resized groups snap to the flowgraph grid
+	bool signalOneToOne = true; /// if true each signal output is limited to one connection
 	FlowGraphLinkStyle linkStyle = FlowGraphLinkStyle::Curve; /// the shape used by every connection in this flowgraph
 	Rect viewRect; /// the last widget rect in window coordinates, filled by the widget for flowgraphFitAll
 	i32 selectedNode = -1; /// the primary selected node index, -1 if none
@@ -2932,6 +3013,7 @@ struct Settings
 	OverlayToolbarSettings overlayToolbars; /// settings for overlay toolbars
 	AnimationEditorSettings animationEditor; /// settings for the Animation editor widget
 	SequencerSettings sequencer; /// settings for the sequencer widget
+	PerfProfilerSettings perfProfiler; /// settings for the performance profiler widget
 	FlowGraphSettings flowgraph; /// settings for the flowgraph widget
 	PlotSettings plot; /// settings for the plot widget
 	Plot3DSettings plot3d; /// settings for the 3D plot widget
@@ -4057,6 +4139,12 @@ HUI_API bool check(const char* label, bool* checkVar, bool* indeterminate = null
 /// \return true if it was changed, the flag bit is toggled in place
 HUI_API bool checkFlag(const char* label, u32* flags, u32 mask);
 
+/// Draw a toggle switch widget
+/// \param label the toggle's label
+/// \param value true if the switch is on
+/// \return true if it was changed, result put in value
+HUI_API bool toggle(const char* label, bool* value);
+
 /// Draw a radio box widget
 /// \param label the radio's label
 /// \param currentRadioValue location of the current value of the radio group
@@ -4228,8 +4316,7 @@ HUI_API bool animationEditorAction(AnimationEditorState* state, AnimationEditorA
 /// segment at the playhead, and double clicking an empty lane adds one at the clicked position;
 /// the segment is placed in the nearest free gap, on the first track with room. Segments cannot
 /// overlap each other: moves and resizes stop at the neighbouring segments, but a dragged segment
-/// crosses to the other side of a neighbour when there is free space for it there, swapping the
-/// order; with ripple enabled, dragging instead pushes the segments on the drag side in time.
+/// crosses to the other side of a neighbour when there is free space for it there, swapping the order.
 /// Dragged and resized edges snap to the closest segment edges on all the tracks within
 /// snapDistance, a dashed guide line shows the snapped position. The mouse wheel zooms around
 /// the cursor, dragging the ruler scrubs the playhead, and middle dragging pans the view.
@@ -4259,6 +4346,123 @@ enum class SequencerAction
 /// \param viewWidth the visible widget width in pixels, used by the zoom and fit actions
 /// \return true if the state changed
 HUI_API bool sequencerAction(SequencerState* state, SequencerAction action, f32 viewWidth = 0.0f);
+
+/// Begin a new performance profiler frame, any frame still open is finished first.
+/// The finished frames are picked up by the perfProfiler() widget, which shows the
+/// last complete frames, so normally you begin and end a frame around your whole
+/// application frame. When markers are recorded without an open frame, a frame is
+/// started automatically and it is finished by the next frame begin or at draw time.
+/// \param name optional frame name, shown in the profiler toolbar
+HUI_API void perfProfilerFrameBegin(const char* name = nullptr);
+
+/// End the current performance profiler frame, closing any still open markers at the current time
+HUI_API void perfProfilerFrameEnd();
+
+/// Begin a named marker (block) on the current thread. Must be paired with perfProfilerEnd,
+/// or use PerfProfilerScope / HUI_PERF_SCOPE for automatic pairing. A frame is started
+/// automatically when none is open.
+/// \param name the block name shown in the graph
+/// \param color optional block color, generated from the name when transparent
+/// \param file optional source file shown in the block tooltip
+/// \param line optional source line shown in the block tooltip
+HUI_API void perfProfilerBegin(
+	const char* name,
+	const Color& color = Color::transparent,
+	const char* file = nullptr,
+	u32 line = 0);
+
+/// End the last marker opened on the current thread
+HUI_API void perfProfilerEnd();
+
+/// Add a complete block to the current frame without pairing begin/end calls, useful for
+/// data recorded by external profilers or worker systems.
+/// \param name the block name
+/// \param start the block start time in seconds, relative to the frame start
+/// \param duration the block duration in seconds
+/// \param threadName optional thread name, the calling thread name is used when null
+/// \param depth optional nesting depth, 0 is used when negative
+/// \param color optional block color, generated from the name when transparent
+/// \param file optional source file shown in the block tooltip
+/// \param line optional source line shown in the block tooltip
+HUI_API void perfProfilerAddBlock(
+	const char* name,
+	f32 start,
+	f32 duration,
+	const char* threadName = nullptr,
+	i32 depth = -1,
+	const Color& color = Color::transparent,
+	const char* file = nullptr,
+	u32 line = 0);
+
+/// Set the name of the calling thread, shown on the profiler thread lanes.
+/// When it is never set the profiler tries to read the OS thread name.
+/// \param name the thread name, an empty or null value clears it
+HUI_API void perfProfilerSetThreadName(const char* name);
+
+/// Get the name of the calling thread used by the profiler, never returns null
+HUI_API const char* perfProfilerGetThreadName();
+
+/// Clear all the captured frames and any open markers, the profiler state frames must be cleared by the caller
+HUI_API void perfProfilerClear();
+
+/// The performance profiler toolbar actions, can be used to build a custom toolbar
+/// when the built in one is hidden with PerfProfilerSettings::showToolbar
+enum class PerfProfilerAction
+{
+	PreviousFrame, /// selects the frame before the selected one
+	NextFrame, /// selects the frame after the selected one
+	LatestFrame, /// selects the newest frame and follows it
+	FitView, /// fits the whole selected frame in the visible width
+	TogglePause, /// stops or resumes adding new frames to the state
+	Clear, /// clears the state frames and the profiler capture
+};
+
+/// Applies a performance profiler toolbar action to the state
+/// \param state the profiler state
+/// \param action the action to apply
+/// \return true if the state changed
+HUI_API bool perfProfilerAction(PerfProfilerState* state, PerfProfilerAction action);
+
+/// Draw a single frame performance profiler widget with a time ruler, one lane per
+/// thread, nested linear blocks, zoom and pan. The mouse wheel zooms around the cursor,
+/// middle dragging pans, clicking a block selects it and the arrow keys navigate frames.
+/// The frames are collected with perfProfilerFrameBegin/perfProfilerFrameEnd and the
+/// markers with perfProfilerBegin/perfProfilerEnd, PerfProfilerScope or perfProfilerAddBlock.
+/// \param id unique widget id
+/// \param state the profiler state, owned by the caller and passed to the widget every frame
+/// \param height the widget height, if zero it takes the remaining layout height or the settings default
+/// \return true if the profiler state changed (new frames, selection, view, pause, etc.)
+HUI_API bool perfProfiler(const char* id, PerfProfilerState* state, f32 height = 0.0f);
+
+/// An automatic marker scope, begins a marker on construction and ends it on destruction
+struct HUI_STRUCT_API PerfProfilerScope
+{
+	PerfProfilerScope(const char* name, const Color& color = Color::transparent);
+	PerfProfilerScope(const char* name, const char* file, u32 line, const Color& color = Color::transparent);
+	~PerfProfilerScope();
+	PerfProfilerScope(const PerfProfilerScope&) = delete;
+	PerfProfilerScope& operator=(const PerfProfilerScope&) = delete;
+};
+
+/// An automatic frame scope, begins a profiler frame on construction and ends it on destruction
+struct HUI_STRUCT_API PerfProfilerFrameScope
+{
+	explicit PerfProfilerFrameScope(const char* name = nullptr);
+	~PerfProfilerFrameScope();
+	PerfProfilerFrameScope(const PerfProfilerFrameScope&) = delete;
+	PerfProfilerFrameScope& operator=(const PerfProfilerFrameScope&) = delete;
+};
+
+#define HUI_PERF_CONCAT_INNER(a, b) a##b
+#define HUI_PERF_CONCAT(a, b) HUI_PERF_CONCAT_INNER(a, b)
+/// Automatically profile the current scope with a named marker, capturing the file and line
+#define HUI_PERF_SCOPE(name) hui::PerfProfilerScope HUI_PERF_CONCAT(huiPerfScope, __COUNTER__)(name, __FILE__, __LINE__)
+/// Automatically profile the current scope with a named and colored marker, capturing the file and line
+#define HUI_PERF_SCOPE_COLOR(name, color) hui::PerfProfilerScope HUI_PERF_CONCAT(huiPerfScope, __COUNTER__)(name, __FILE__, __LINE__, color)
+/// Automatically profile the current function, capturing the file and line
+#define HUI_PERF_FUNCTION() HUI_PERF_SCOPE(__FUNCTION__)
+/// Automatically profile the current application frame
+#define HUI_PERF_FRAME(name) hui::PerfProfilerFrameScope HUI_PERF_CONCAT(huiPerfFrame, __COUNTER__)(name)
 
 /// Draw a flowgraph node editor widget. Nodes are moved with the left mouse button and
 /// clicking one brings it to the front. Output slots can be dragged to compatible input

@@ -705,7 +705,8 @@ static void flowGraphInsertLink(FlowGraphState& state, i32 fromNode, i32 fromSlo
 	{
 		const auto& link = state.links[i];
 		bool targetInputLink = link.toNode == toNode && link.toSlot == toSlot;
-		bool sourceOutputLink = signal && link.fromNode == fromNode && link.fromSlot == fromSlot;
+		bool sourceOutputLink = state.signalOneToOne && signal
+			&& link.fromNode == fromNode && link.fromSlot == fromSlot;
 
 		if (targetInputLink || sourceOutputLink)
 			state.links.erase(state.links.begin() + i);

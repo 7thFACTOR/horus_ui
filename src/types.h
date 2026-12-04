@@ -959,8 +959,6 @@ struct SequencerSegmentDragItem
 	i32 segment = -1;
 	f32 start = 0;
 	f32 end = 0;
-	bool leftSide = false; /// ripple: the segment moves with left drags
-	bool bothSides = false; /// ripple: the segment moves with the selection in both directions
 };
 
 struct SequencerWidgetState
@@ -992,7 +990,21 @@ struct SequencerWidgetState
 	f32 snapGuideTime = -1;
 	f32 pushAppliedDelta = 0;
 	std::vector<SequencerSegmentDragItem> dragItems;
-	std::vector<SequencerSegmentDragItem> rippleItems;
+};
+
+struct PerfProfilerWidgetState
+{
+	enum class DragType
+	{
+		None,
+		Pan,
+	};
+
+	DragType dragType = DragType::None;
+	Point dragStartMouse;
+	f32 dragStartViewStart = 0;
+	f32 dragStartScrollY = 0;
+	i32 pressedToolbarButton = -1;
 };
 
 struct FlowGraphNodeDragItem

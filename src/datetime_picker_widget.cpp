@@ -209,6 +209,58 @@ static void dateTimeDrawSelectedDayOutline(const DateTime& dateTime, i32 year, i
 	ctx->renderer.cmdSetLineStyle(oldLineStyle);
 }
 
+static bool dateTimePickerDay(const char* label, bool selected, const Color& accentColor)
+{
+	auto& bodyElem = ctx->theme->getElement(WidgetElementId::LabelBody);
+	auto& bodyState = bodyElem.normalState();
+
+	ctx->setLabelAndId(label);
+
+	FontTextSize textSize = ctx->renderer.computeSizeOrDrawText(
+		ctx->widgetLabel.c_str(),
+		Rect(0, 0, ctx->layout.width, FLT_MAX),
+		HAlignType::Left,
+		VAlignType::Top,
+		false,
+		bodyState.font,
+		true);
+
+	f32 height = bodyState.height > textSize.height / ctx->scale ? bodyState.height : textSize.height / ctx->scale;
+
+	addWidget(height);
+	buttonBehavior();
+
+	if (ctx->widget.hoveredId == ctx->id)
+		ctx->widget.hoveredType = WidgetType::Label;
+
+	if (ctx->widget.visible)
+	{
+		auto& selectableElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
+		auto* backgroundState = &selectableElem.normalState();
+
+		if (ctx->widget.pressed)
+			backgroundState = &selectableElem.pressedState();
+		else if (ctx->widget.hovered)
+			backgroundState = &selectableElem.hoveredState();
+
+		if (ctx->widget.hovered || ctx->widget.pressed)
+		{
+			ctx->renderer.cmdSetColor(tintApply(backgroundState->color, TintColorType::Body));
+			ctx->renderer.cmdDrawImageBordered(backgroundState->image, backgroundState->border, ctx->widget.rect, ctx->scale);
+		}
+
+		Color textColor = selected
+			? accentColor
+			: (ctx->widget.hovered || ctx->widget.pressed ? backgroundState->textColor : bodyState.textColor);
+
+		ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
+		ctx->renderer.cmdSetFont(bodyState.font);
+		ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+	}
+
+	return ctx->widget.clicked;
+}
+
 static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& state)
 {
 	bool changed = false;
@@ -259,13 +311,7 @@ static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& stat
 
 			snprintf(cellLabel, sizeof(cellLabel), "%d##dtDay%d", day, cellIndex);
 
-			if (selected)
-				tintPush(accentColor, TintColorType::Text, TintColorOpType::Replace);
-
-			bool clicked = label(cellLabel, HAlignType::Center);
-
-			if (selected)
-				tintPop();
+			bool clicked = dateTimePickerDay(cellLabel, selected, accentColor);
 
 			if (clicked)
 			{

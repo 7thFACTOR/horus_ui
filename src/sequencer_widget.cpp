@@ -300,26 +300,20 @@ static bool sequencerIsDragged(
 }
 
 static bool sequencerIsExcludedSnapSegment(
-	const std::vector<SequencerSegmentDragItem>* excludeA,
-	const std::vector<SequencerSegmentDragItem>* excludeB,
+	const std::vector<SequencerSegmentDragItem>* exclude,
 	i32 trackIndex,
 	i32 segmentIndex)
 {
-	auto contains = [&](const std::vector<SequencerSegmentDragItem>* items)
-	{
-		if (!items)
-			return false;
-
-		for (const auto& item : *items)
-		{
-			if (item.track == trackIndex && item.segment == segmentIndex)
-				return true;
-		}
-
+	if (!exclude)
 		return false;
-	};
 
-	return contains(excludeA) || contains(excludeB);
+	for (const auto& item : *exclude)
+	{
+		if (item.track == trackIndex && item.segment == segmentIndex)
+			return true;
+	}
+
+	return false;
 }
 
 // returns the closest segment edge to the given time among all the tracks,
@@ -329,8 +323,7 @@ static f32 sequencerFindClosestSegmentEdge(
 	const SequencerState& state,
 	f32 time,
 	f32 snapDistanceSeconds,
-	const std::vector<SequencerSegmentDragItem>* excludeA,
-	const std::vector<SequencerSegmentDragItem>* excludeB,
+	const std::vector<SequencerSegmentDragItem>* exclude,
 	i32 singleTrack,
 	i32 singleSegment)
 {
@@ -346,7 +339,7 @@ static f32 sequencerFindClosestSegmentEdge(
 			if (trackIndex == singleTrack && segmentIndex == singleSegment)
 				continue;
 
-			if (sequencerIsExcludedSnapSegment(excludeA, excludeB, trackIndex, segmentIndex))
+			if (sequencerIsExcludedSnapSegment(exclude, trackIndex, segmentIndex))
 				continue;
 
 			const SequencerSegment& segment = track.segments[segmentIndex];
@@ -658,7 +651,7 @@ static bool sequencerApplyPushDelta(
 
 			for (f32 edge : edges)
 			{
-				f32 target = sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, nullptr, -1, -1);
+				f32 target = sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, -1, -1);
 
 				if (target < 0.0f)
 					continue;
@@ -774,92 +767,58 @@ static bool sequencerApplyPushDelta(
 // moves all the given segments by the same delta, clamped so none of them
 // leaves the track time range or overlaps a non-dragged segment, segments may
 // cross non-dragged ones when there is free space for them, returns true if
-// anything moved. With ripple items, the selection pushes them in the drag
-// direction instead of crossing them. The dragged edges snap to the closest
-// other segment edges within the snap distance, outSnapGuideTime receives the
-// snapped time or -1. In push mode pushAppliedDelta tracks the applied part of
-// the accumulated drag delta.
+// anything moved. The dragged edges snap to the closest other segment edges
+// within the snap distance, outSnapGuideTime receives the snapped time or -1.
+// In push mode pushAppliedDelta tracks the applied part of the accumulated
+// drag delta.
 static bool sequencerApplyMoveDelta(
 	SequencerState& state,
 	std::vector<SequencerSegmentDragItem>& dragItems,
-	std::vector<SequencerSegmentDragItem>& rippleItems,
 	f32 rawDelta,
 	f32 snapDistanceSeconds,
 	f32& outSnapGuideTime,
 	f32& pushAppliedDelta)
 {
 	bool moved = false;
-	bool ripple = !rippleItems.empty();
 	f32 clampedDelta = rawDelta;
 	std::vector<std::pair<f32, f32>> allowedRanges;
-	f32 rippleMinDelta = -FLT_MAX;
-	f32 rippleMaxDelta = FLT_MAX;
 
 	outSnapGuideTime = -1.0f;
 
 	if (state.push)
 		return sequencerApplyPushDelta(state, dragItems, rawDelta, snapDistanceSeconds, outSnapGuideTime, pushAppliedDelta);
 
-	if (ripple)
+	bool rangesInitialized = false;
+
+	for (auto& item : dragItems)
 	{
-		// the moving chain depends on the drag direction: dragging right
-		// pushes the right side segments, dragging left the left side ones
-		f32 leftChainMinStart = FLT_MAX;
-		f32 rightChainMaxEnd = -FLT_MAX;
+		if (item.track < 0 || item.track >= (i32)state.tracks.size())
+			continue;
 
-		for (auto& item : dragItems)
+		const SequencerTrack& track = state.tracks[item.track];
+
+		if (!track.enabled || track.locked || item.segment < 0 || item.segment >= (i32)track.segments.size())
+			continue;
+
+		std::vector<std::pair<f32, f32>> itemRanges;
+
+		sequencerSegmentMoveRanges(state, dragItems, item.track, item.segment, item.start, item.end, itemRanges);
+
+		if (!rangesInitialized)
 		{
-			leftChainMinStart = std::min(leftChainMinStart, item.start);
-			rightChainMaxEnd = std::max(rightChainMaxEnd, item.end);
+			allowedRanges = itemRanges;
+			rangesInitialized = true;
 		}
-
-		for (auto& item : rippleItems)
+		else
 		{
-			if (item.leftSide || item.bothSides)
-				leftChainMinStart = std::min(leftChainMinStart, item.start);
-			if (!item.leftSide || item.bothSides)
-				rightChainMaxEnd = std::max(rightChainMaxEnd, item.end);
+			sequencerIntersectRanges(allowedRanges, itemRanges);
 		}
-
-		rippleMinDelta = state.startTime - leftChainMinStart;
-		rippleMaxDelta = state.extendEndTime ? FLT_MAX : state.endTime - rightChainMaxEnd;
-
-		clampedDelta = sequencerClamp(rawDelta, rippleMinDelta, rippleMaxDelta);
 	}
-	else
-	{
-		bool rangesInitialized = false;
 
-		for (auto& item : dragItems)
-		{
-			if (item.track < 0 || item.track >= (i32)state.tracks.size())
-				continue;
+	if (!rangesInitialized || allowedRanges.empty())
+		return false;
 
-			const SequencerTrack& track = state.tracks[item.track];
-
-			if (!track.enabled || track.locked || item.segment < 0 || item.segment >= (i32)track.segments.size())
-				continue;
-
-			std::vector<std::pair<f32, f32>> itemRanges;
-
-			sequencerSegmentMoveRanges(state, dragItems, item.track, item.segment, item.start, item.end, itemRanges);
-
-			if (!rangesInitialized)
-			{
-				allowedRanges = itemRanges;
-				rangesInitialized = true;
-			}
-			else
-			{
-				sequencerIntersectRanges(allowedRanges, itemRanges);
-			}
-		}
-
-		if (!rangesInitialized || allowedRanges.empty())
-			return false;
-
-		clampedDelta = sequencerClampDeltaToRanges(rawDelta, allowedRanges);
-	}
+	clampedDelta = sequencerClampDeltaToRanges(rawDelta, allowedRanges);
 
 	bool snapped = false;
 
@@ -884,7 +843,7 @@ static bool sequencerApplyMoveDelta(
 
 			for (f32 edge : edges)
 			{
-				f32 target = sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, &rippleItems, -1, -1);
+				f32 target = sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, -1, -1);
 
 				if (target < 0.0f)
 					continue;
@@ -905,7 +864,7 @@ static bool sequencerApplyMoveDelta(
 			f32 candidate = clampedDelta + bestAdjust;
 
 			// only use the snapped delta when it is still a valid position
-			if (ripple ? (candidate >= rippleMinDelta && candidate <= rippleMaxDelta) : sequencerDeltaInRanges(candidate, allowedRanges))
+			if (sequencerDeltaInRanges(candidate, allowedRanges))
 			{
 				clampedDelta = candidate;
 				snapped = true;
@@ -931,41 +890,28 @@ static bool sequencerApplyMoveDelta(
 		SequencerSegment& segment = track.segments[item.segment];
 		f32 duration = item.end - item.start;
 		f32 desired = item.start + clampedDelta;
-		f32 newStart;
 
-		if (!ripple)
+		// find the free gap containing the desired position so the snapped
+		// result never lands on a non-dragged segment
+		f32 gapStart = state.startTime;
+		f32 gapEnd = state.extendEndTime ? FLT_MAX : state.endTime;
+
+		for (i32 j = 0; j < (i32)track.segments.size(); j++)
 		{
-			// find the free gap containing the desired position so the snapped
-			// result never lands on a non-dragged segment
-			f32 gapStart = state.startTime;
-			f32 gapEnd = state.extendEndTime ? FLT_MAX : state.endTime;
+			if (sequencerIsDragged(dragItems, item.track, j))
+				continue;
 
-			for (i32 j = 0; j < (i32)track.segments.size(); j++)
-			{
-				if (sequencerIsDragged(dragItems, item.track, j))
-					continue;
+			const SequencerSegment& other = track.segments[j];
 
-				const SequencerSegment& other = track.segments[j];
-
-				if (other.end <= desired)
-					gapStart = std::max(gapStart, other.end);
-				else if (other.start >= desired)
-					gapEnd = std::min(gapEnd, other.start);
-			}
-
-			newStart = snapped
-				? sequencerClamp(desired, gapStart, gapEnd - duration)
-				: sequencerClamp(state.extendEndTime ? sequencerSnapTimeNoMax(state, desired) : sequencerSnapTime(state, desired), gapStart, gapEnd - duration);
-		}
-		else
-		{
-			newStart = snapped
-				? sequencerClamp(desired, state.startTime, state.extendEndTime ? FLT_MAX : state.endTime - duration)
-				: (state.extendEndTime
-					? sequencerSnapTimeNoMax(state, desired)
-					: std::min(sequencerSnapTime(state, desired), state.endTime - duration));
+			if (other.end <= desired)
+				gapStart = std::max(gapStart, other.end);
+			else if (other.start >= desired)
+				gapEnd = std::min(gapEnd, other.start);
 		}
 
+		f32 newStart = snapped
+			? sequencerClamp(desired, gapStart, gapEnd - duration)
+			: sequencerClamp(state.extendEndTime ? sequencerSnapTimeNoMax(state, desired) : sequencerSnapTime(state, desired), gapStart, gapEnd - duration);
 		f32 newEnd = newStart + duration;
 
 		newStarts[i] = newStart;
@@ -978,54 +924,12 @@ static bool sequencerApplyMoveDelta(
 		}
 	}
 
-	std::vector<f32> rippleNewStarts(rippleItems.size(), -FLT_MAX);
-
-	if (ripple)
-	{
-		for (size_t i = 0; i < rippleItems.size(); i++)
-		{
-			SequencerSegmentDragItem& item = rippleItems[i];
-
-			if (item.track < 0 || item.track >= (i32)state.tracks.size())
-				continue;
-
-			SequencerTrack& track = state.tracks[item.track];
-
-			if (!track.enabled || track.locked || item.segment < 0 || item.segment >= (i32)track.segments.size())
-				continue;
-
-			SequencerSegment& segment = track.segments[item.segment];
-			rippleNewStarts[i] = item.start;
-
-			f32 itemDelta = item.bothSides
-				? clampedDelta
-				: (item.leftSide ? std::min(clampedDelta, 0.0f) : std::max(clampedDelta, 0.0f));
-
-			if (itemDelta == 0.0f)
-				continue;
-
-			f32 duration = item.end - item.start;
-			f32 newStart = sequencerClamp(sequencerSnapTime(state, item.start + itemDelta), state.startTime, state.endTime - duration);
-			f32 newEnd = newStart + duration;
-
-			rippleNewStarts[i] = newStart;
-
-			if (newStart != segment.start || newEnd != segment.end)
-			{
-				segment.start = newStart;
-				segment.end = newEnd;
-				moved = true;
-			}
-		}
-	}
-
 	if (moved)
 	{
 		for (auto& track : state.tracks)
 			sequencerSortSegments(track);
 
 		sequencerRemapDraggedSegments(dragItems, state, newStarts);
-		sequencerRemapDraggedSegments(rippleItems, state, rippleNewStarts);
 	}
 
 	return moved;
@@ -1702,7 +1606,6 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 								runtime.dragStartMouse = mouse;
 								runtime.dragStartTime = sequencerXToTime(*state, canvasRect, mouse.x);
 								runtime.dragItems.clear();
-								runtime.rippleItems.clear();
 								runtime.snapGuideTime = -1.0f;
 								runtime.pushAppliedDelta = 0.0f;
 
@@ -1723,60 +1626,6 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 											segmentIndex,
 											selectedTrack.segments[segmentIndex].start,
 											selectedTrack.segments[segmentIndex].end });
-									}
-								}
-
-								// in ripple mode the unselected segments follow the drag
-								if (state->ripple)
-								{
-									for (i32 trackIndex = 0; trackIndex < (i32)state->tracks.size(); trackIndex++)
-									{
-										SequencerTrack& rippleTrack = state->tracks[trackIndex];
-
-										if (!rippleTrack.enabled || rippleTrack.locked)
-											continue;
-
-										// the selected time range on this track
-										f32 minSelectedStart = FLT_MAX;
-										f32 maxSelectedEnd = -FLT_MAX;
-										bool hasSelection = false;
-
-										for (auto& selectedSegment : rippleTrack.segments)
-										{
-											if (!selectedSegment.selected)
-												continue;
-
-											minSelectedStart = std::min(minSelectedStart, selectedSegment.start);
-											maxSelectedEnd = std::max(maxSelectedEnd, selectedSegment.end);
-											hasSelection = true;
-										}
-
-										if (!hasSelection)
-											continue;
-
-										for (i32 segmentIndex = 0; segmentIndex < (i32)rippleTrack.segments.size(); segmentIndex++)
-										{
-											const SequencerSegment& rippleSegment = rippleTrack.segments[segmentIndex];
-
-											if (rippleSegment.selected)
-												continue;
-
-											SequencerSegmentDragItem item;
-
-											item.track = trackIndex;
-											item.segment = segmentIndex;
-											item.start = rippleSegment.start;
-											item.end = rippleSegment.end;
-
-											if (rippleSegment.end <= minSelectedStart)
-												item.leftSide = true;
-											else if (rippleSegment.start >= maxSelectedEnd)
-												item.leftSide = false;
-											else
-												item.bothSides = true;
-
-											runtime.rippleItems.push_back(item);
-										}
 									}
 								}
 							}
@@ -1903,7 +1752,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 
 				if (rawDelta != 0.0f && !runtime.dragItems.empty())
 				{
-					if (sequencerApplyMoveDelta(*state, runtime.dragItems, runtime.rippleItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
+					if (sequencerApplyMoveDelta(*state, runtime.dragItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
 						changed = true;
 				}
 
@@ -1931,7 +1780,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 
 				// snap the resized edge to the closest other segment edge
 				f32 snapTarget = snapSeconds > 0.0f
-					? sequencerFindClosestSegmentEdge(*state, mouseTime, snapSeconds, nullptr, nullptr, runtime.dragTrack, runtime.dragSegment)
+					? sequencerFindClosestSegmentEdge(*state, mouseTime, snapSeconds, nullptr, runtime.dragTrack, runtime.dragSegment)
 					: -1.0f;
 				bool snapped = snapTarget >= 0.0f;
 				f32 edgeTime = snapped ? snapTarget : mouseTime;
@@ -2140,7 +1989,6 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			runtime.dragType = SequencerWidgetState::DragType::None;
 			runtime.pushAppliedDelta = 0.0f;
 			runtime.dragItems.clear();
-			runtime.rippleItems.clear();
 			runtime.snapGuideTime = -1.0f;
 			endCapture();
 			consumed = true;
@@ -2194,7 +2042,6 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					delta *= 10.0f;
 
 				std::vector<SequencerSegmentDragItem> nudgeItems;
-				std::vector<SequencerSegmentDragItem> emptyRippleItems;
 
 				for (i32 trackIndex = 0; trackIndex < (i32)state->tracks.size(); trackIndex++)
 				{
@@ -2219,7 +2066,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 				f32 noSnapGuide = -1.0f;
 				f32 noPushAppliedDelta = 0.0f;
 
-				if (sequencerApplyMoveDelta(*state, nudgeItems, emptyRippleItems, delta, 0.0f, noSnapGuide, noPushAppliedDelta))
+				if (sequencerApplyMoveDelta(*state, nudgeItems, delta, 0.0f, noSnapGuide, noPushAppliedDelta))
 					changed = true;
 
 				consumed = true;

@@ -166,6 +166,8 @@ static WidgetType getWidgetTypeFromName(std::string name)
 	if (name == "plot") return WidgetType::Plot;
 	if (name == "plot3d") return WidgetType::Plot3D;
 	if (name == "spinner") return WidgetType::Spinner;
+	if (name == "perfProfiler") return WidgetType::PerfProfiler;
+	if (name == "toggle") return WidgetType::Toggle;
 
 	return WidgetType::None;
 }
@@ -268,6 +270,9 @@ static WidgetElementId getWidgetElementFromName(std::string name)
 	if (name == "plot3DBody") return WidgetElementId::Plot3DBody;
 	if (name == "spinnerBody") return WidgetElementId::SpinnerBody;
 	if (name == "spinnerTrack") return WidgetElementId::SpinnerTrack;
+	if (name == "perfProfilerBody") return WidgetElementId::PerfProfilerBody;
+	if (name == "toggleBody") return WidgetElementId::ToggleBody;
+	if (name == "toggleKnob") return WidgetElementId::ToggleKnob;
 
 	return WidgetElementId::Custom;
 }
