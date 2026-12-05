@@ -12,6 +12,8 @@
 #include <X11/Xatom.h>
 #include <X11/extensions/shape.h>
 #include <stdio.h>
+// X11 defines None, which clashes with hui::KeyCode::None
+#undef None
 #endif
 
 namespace hui
@@ -80,11 +82,11 @@ namespace hui
 		XChangeProperty(display, window, opacityAtom, XA_CARDINAL, 32, PropModeReplace, (unsigned char*)&opacity, 1);
 
 		// set the input shape to None (completely transparent to input)
-		XShapeCombineMask(display, window, ShapeInput, 0, 0, None, ShapeSet);
+		XShapeCombineMask(display, window, ShapeInput, 0, 0, 0L, ShapeSet);
 
 		// use XShape to set the input to be passed through to other windows
 		if (XShapeQueryExtension(display, &eventBase, &errorBase)) {
-			XShapeCombineMask(display, window, ShapeInput, 0, 0, None, ShapeSet);
+			XShapeCombineMask(display, window, ShapeInput, 0, 0, 0L, ShapeSet);
 		}
 
 		// map the window (make it visible)
