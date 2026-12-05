@@ -3416,7 +3416,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 			demo.splineEditor.points.clear();
 			demo.splineEditor.selected = -1;
 			demo.splineEditor.hover = -1;
-			demo.splineEditor.dragType = demo.SplineEditState::DragType::None;
+			demo.splineEditor.dragType = DemoState::SplineEditState::DragType::None;
 			demo.toolbarGridPan = Point{};
 			demo.toolbarGridZoom = 1.0f;
 		}
@@ -3425,7 +3425,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 			demo.splineEditor.points.clear();
 			demo.splineEditor.selected = -1;
 			demo.splineEditor.hover = -1;
-			demo.splineEditor.dragType = demo.SplineEditState::DragType::None;
+			demo.splineEditor.dragType = DemoState::SplineEditState::DragType::None;
 		}
 
 		{
@@ -3478,7 +3478,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		bool const panLeftDown = gridService.isMouseButtonDownNow && gridService.isMouseButtonDownNow(MouseButton::Left);
 
 		if (!panLeftDown || !demo.toolbarGridAltDown
-			|| demo.splineEditor.dragType != demo.SplineEditState::DragType::None
+			|| demo.splineEditor.dragType != DemoState::SplineEditState::DragType::None
 			|| demo.splineEditor.contextMenuPoint >= 0)
 		{
 			demo.toolbarGridPanning = false;
@@ -3586,7 +3586,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 			// hover detection, tangents first to match the click grab priority
 			se.hover = -1;
-			se.hoverType = demo.SplineEditState::DragType::None;
+			se.hoverType = DemoState::SplineEditState::DragType::None;
 			if (quadMode && pointCount >= 2)
 			{
 				for (i32 s = 0; s < segCount; s++)
@@ -3594,36 +3594,36 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 					if ((quadControl(s) - mouseWorld).getLength() < tangentGrabRadius * 2.0f)
 					{
 						se.hover = s;
-						se.hoverType = demo.SplineEditState::DragType::ControlPoint;
+						se.hoverType = DemoState::SplineEditState::DragType::ControlPoint;
 						break;
 					}
 				}
 			}
 
-			if (se.hoverType != demo.SplineEditState::DragType::ControlPoint)
+			if (se.hoverType != DemoState::SplineEditState::DragType::ControlPoint)
 			{
 				for (size_t i = 0; i < se.points.size(); i++)
 				{
 					if (tangentsUsed && (se.points[i].center + se.points[i].rightTangent - mouseWorld).getLength() < tangentGrabRadius * 2.0f)
 					{
 						se.hover = (int)i;
-						se.hoverType = demo.SplineEditState::DragType::RightTangent;
+						se.hoverType = DemoState::SplineEditState::DragType::RightTangent;
 					}
 					else if (tangentsUsed && (se.points[i].center + se.points[i].leftTangent - mouseWorld).getLength() < tangentGrabRadius * 2.0f)
 					{
 						se.hover = (int)i;
-						se.hoverType = demo.SplineEditState::DragType::LeftTangent;
+						se.hoverType = DemoState::SplineEditState::DragType::LeftTangent;
 					}
 					else if ((se.points[i].center - mouseWorld).getLength() < grabRadius * 1.5f)
 					{
 						se.hover = (int)i;
-						se.hoverType = demo.SplineEditState::DragType::Center;
+						se.hoverType = DemoState::SplineEditState::DragType::Center;
 					}
 				}
 			}
 
 			// hover curve segment
-			if (se.hoverType == demo.SplineEditState::DragType::None && pointCount >= 2)
+			if (se.hoverType == DemoState::SplineEditState::DragType::None && pointCount >= 2)
 			{
 				Point closestPoint;
 				i32 nearestSegment = splineClosestSegment(se.points.data(), (u32)se.points.size(), (SplineType)se.curveType, mouseWorld, &closestPoint, se.closed);
@@ -3634,8 +3634,8 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 					// quadratic segments bulge through their control point, so
 					// hovering the curve highlights that handle instead
 					se.hoverType = quadMode
-						? demo.SplineEditState::DragType::ControlPoint
-						: demo.SplineEditState::DragType::Segment;
+						? DemoState::SplineEditState::DragType::ControlPoint
+						: DemoState::SplineEditState::DragType::Segment;
 				}
 			}
 
@@ -3677,7 +3677,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 				if (inputEventGet().type == InputEvent::Type::MouseDown && inputEventGet().mouse.button == MouseButton::Left
 					&& se.contextMenuPoint < 0)
 				{
-					if (se.dragType == demo.SplineEditState::DragType::None)
+					if (se.dragType == DemoState::SplineEditState::DragType::None)
 					{
 						bool handled = false;
 
@@ -3690,7 +3690,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 								{
 									se.selected = s;
 									se.controlSegment = s;
-									se.dragType = demo.SplineEditState::DragType::ControlPoint;
+									se.dragType = DemoState::SplineEditState::DragType::ControlPoint;
 									se.dragStartMouse = mouseWorld;
 									se.dragStartControl = quadControl(s);
 									handled = true;
@@ -3759,7 +3759,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 									se.selected = (int)se.points.size() - 1;
 								}
 
-								se.dragType = demo.SplineEditState::DragType::Center;
+								se.dragType = DemoState::SplineEditState::DragType::Center;
 								se.dragStartMouse = mouseWorld;
 								se.dragStartCenter = np.center;
 								se.dragStartLeft = np.leftTangent;
@@ -3775,7 +3775,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 							if ((se.points[i].center + se.points[i].rightTangent - mouseWorld).getLength() < tangentGrabRadius * 2.0f)
 							{
 								se.selected = (int)i;
-								se.dragType = demo.SplineEditState::DragType::RightTangent;
+								se.dragType = DemoState::SplineEditState::DragType::RightTangent;
 								se.dragStartMouse = mouseWorld;
 								se.dragStartCenter = se.points[i].center;
 								se.dragStartLeft = se.points[i].leftTangent;
@@ -3786,7 +3786,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 							else if ((se.points[i].center + se.points[i].leftTangent - mouseWorld).getLength() < tangentGrabRadius * 2.0f)
 							{
 								se.selected = (int)i;
-								se.dragType = demo.SplineEditState::DragType::LeftTangent;
+								se.dragType = DemoState::SplineEditState::DragType::LeftTangent;
 								se.dragStartMouse = mouseWorld;
 								se.dragStartCenter = se.points[i].center;
 								se.dragStartLeft = se.points[i].leftTangent;
@@ -3802,7 +3802,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 								if ((se.points[i].center - mouseWorld).getLength() < grabRadius * 1.5f)
 								{
 									se.selected = (int)i;
-									se.dragType = demo.SplineEditState::DragType::Center;
+									se.dragType = DemoState::SplineEditState::DragType::Center;
 									se.dragStartMouse = mouseWorld;
 									se.dragStartCenter = se.points[i].center;
 									se.dragStartLeft = se.points[i].leftTangent;
@@ -3830,13 +3830,13 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 									// dragging it 1:1 bulges the curve under the cursor
 									se.selected = nearestSegment;
 									se.controlSegment = nearestSegment;
-									se.dragType = demo.SplineEditState::DragType::ControlPoint;
+									se.dragType = DemoState::SplineEditState::DragType::ControlPoint;
 									se.dragStartMouse = mouseWorld;
 									se.dragStartControl = quadControl(nearestSegment);
 								}
 								else
 								{
-									se.dragType = demo.SplineEditState::DragType::Segment;
+									se.dragType = DemoState::SplineEditState::DragType::Segment;
 									se.dragSegment = nearestSegment;
 									se.dragSegmentT = closestT;
 									se.dragStartMouse = mouseWorld;
@@ -3871,25 +3871,25 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 			if (inputEventGet().type == InputEvent::Type::MouseUp && inputEventGet().mouse.button == MouseButton::Left)
 			{
-				if (se.dragType != demo.SplineEditState::DragType::None)
+				if (se.dragType != DemoState::SplineEditState::DragType::None)
 				{
-					se.dragType = demo.SplineEditState::DragType::None;
+					se.dragType = DemoState::SplineEditState::DragType::None;
 					se.controlSegment = -1;
 					se.dragSegment = -1;
 					inputEventCancel();
 				}
 			}
 
-			if (se.dragType != demo.SplineEditState::DragType::None &&
-				(se.dragType == demo.SplineEditState::DragType::Segment || (se.selected >= 0 && (size_t)se.selected < se.points.size())))
+			if (se.dragType != DemoState::SplineEditState::DragType::None &&
+				(se.dragType == DemoState::SplineEditState::DragType::Segment || (se.selected >= 0 && (size_t)se.selected < se.points.size())))
 			{
 				Point delta = mouseWorld - se.dragStartMouse;
-				if (se.dragType == demo.SplineEditState::DragType::Center)
+				if (se.dragType == DemoState::SplineEditState::DragType::Center)
 				{
 					se.points[se.selected].center = se.dragStartCenter + delta;
 					// keep tangents in place relative to point? they stay as vectors
 				}
-				else 				if (se.dragType == demo.SplineEditState::DragType::RightTangent)
+				else 				if (se.dragType == DemoState::SplineEditState::DragType::RightTangent)
 				{
 					se.points[se.selected].rightTangent = se.dragStartRight + delta;
 					if (se.points[se.selected].type == SplineControlPoint::NodeType::Symmetrical
@@ -3898,7 +3898,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 						se.points[se.selected].leftTangent = -se.points[se.selected].rightTangent;
 					}
 				}
-				else if (se.dragType == demo.SplineEditState::DragType::LeftTangent)
+				else if (se.dragType == DemoState::SplineEditState::DragType::LeftTangent)
 				{
 					se.points[se.selected].leftTangent = se.dragStartLeft + delta;
 					if (se.points[se.selected].type == SplineControlPoint::NodeType::Symmetrical
@@ -3907,7 +3907,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 						se.points[se.selected].rightTangent = -se.points[se.selected].leftTangent;
 					}
 				}
-				else if (se.dragType == demo.SplineEditState::DragType::ControlPoint
+				else if (se.dragType == DemoState::SplineEditState::DragType::ControlPoint
 					&& se.controlSegment >= 0 && se.controlSegment < pointCount)
 				{
 					// move the shared control point and write it back onto both
@@ -3918,7 +3918,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 					se.points[s].rightTangent = c - se.points[s].center;
 					se.points[next].leftTangent = se.points[next].center - c;
 				}
-				else if (se.dragType == demo.SplineEditState::DragType::Segment
+				else if (se.dragType == DemoState::SplineEditState::DragType::Segment
 					&& se.dragSegment >= 0 && se.dragSegment < pointCount)
 				{
 					i32 const s = se.dragSegment;
@@ -3998,9 +3998,9 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 				// highlight the segment under the cursor, or the one being dragged
 				i32 highlight = -1;
 
-				if (se.dragType == demo.SplineEditState::DragType::Segment && se.dragSegment >= 0)
+				if (se.dragType == DemoState::SplineEditState::DragType::Segment && se.dragSegment >= 0)
 					highlight = se.dragSegment;
-				else if (se.hoverType == demo.SplineEditState::DragType::Segment && se.hover >= 0)
+				else if (se.hoverType == DemoState::SplineEditState::DragType::Segment && se.hover >= 0)
 					highlight = se.hover;
 
 				if (highlight >= 0 && highlight < segCount)
@@ -4028,16 +4028,16 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 			for (size_t i = 0; i < se.points.size(); i++)
 			{
 				bool isSelected = (int)i == se.selected;
-				bool isHoveredNode = (int)i == se.hover && se.hoverType != demo.SplineEditState::DragType::ControlPoint;
+				bool isHoveredNode = (int)i == se.hover && se.hoverType != DemoState::SplineEditState::DragType::ControlPoint;
 				Point c = worldToScreen(se.points[i].center);
 				f32 ptSize = 6.0f;
 				if (isSelected)
 					ptSize += 2.0f;
-				if (isHoveredNode && se.hoverType == demo.SplineEditState::DragType::Center)
+				if (isHoveredNode && se.hoverType == DemoState::SplineEditState::DragType::Center)
 					ptSize += 1.0f;
 
 				Color centerColor = isSelected ? Color::yellow : Color::white;
-				if (isHoveredNode && se.hoverType == demo.SplineEditState::DragType::Center && !isSelected)
+				if (isHoveredNode && se.hoverType == DemoState::SplineEditState::DragType::Center && !isSelected)
 					centerColor = Color::orange;
 				renderSetColor(centerColor);
 				renderDrawSolidRectangle(Rect{ c.x - ptSize, c.y - ptSize, ptSize * 2.0f, ptSize * 2.0f });
@@ -4046,28 +4046,28 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 				{
 					Point rt = se.points[i].center + se.points[i].rightTangent;
 					Color arrowRtColor = isSelected ? Color::yellow : Color::cyan;
-					if (isHoveredNode && se.hoverType == demo.SplineEditState::DragType::RightTangent)
+					if (isHoveredNode && se.hoverType == DemoState::SplineEditState::DragType::RightTangent)
 						arrowRtColor = Color::orange;
 					drawArrow(se.points[i].center, rt, arrowRtColor);
 					Point rts = worldToScreen(rt);
 					f32 tsize = 4.0f;
 					if (isSelected)
 						tsize += 1.0f;
-					if (isHoveredNode && se.hoverType == demo.SplineEditState::DragType::RightTangent)
+					if (isHoveredNode && se.hoverType == DemoState::SplineEditState::DragType::RightTangent)
 						tsize += 1.0f;
 					renderSetColor(arrowRtColor);
 					renderDrawSolidRectangle(Rect{ rts.x - tsize, rts.y - tsize, tsize * 2.0f, tsize * 2.0f });
 
 					Point lt = se.points[i].center + se.points[i].leftTangent;
 					Color arrowLtColor = isSelected ? Color::yellow : Color::magenta;
-					if (isHoveredNode && se.hoverType == demo.SplineEditState::DragType::LeftTangent)
+					if (isHoveredNode && se.hoverType == DemoState::SplineEditState::DragType::LeftTangent)
 						arrowLtColor = Color::orange;
 					drawArrow(se.points[i].center, lt, arrowLtColor);
 					Point lts = worldToScreen(lt);
 					f32 ltsize = 4.0f;
 					if (isSelected)
 						ltsize += 1.0f;
-					if (isHoveredNode && se.hoverType == demo.SplineEditState::DragType::LeftTangent)
+					if (isHoveredNode && se.hoverType == DemoState::SplineEditState::DragType::LeftTangent)
 						ltsize += 1.0f;
 					renderSetColor(arrowLtColor);
 					renderDrawSolidRectangle(Rect{ lts.x - ltsize, lts.y - ltsize, ltsize * 2.0f, ltsize * 2.0f });
@@ -4081,8 +4081,8 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 				{
 					i32 const next = (s + 1) % pointCount;
 					Point const cs = worldToScreen(quadControl(s));
-					bool const hovered = se.hoverType == demo.SplineEditState::DragType::ControlPoint && se.hover == s;
-					bool const dragging = se.dragType == demo.SplineEditState::DragType::ControlPoint && se.controlSegment == s;
+					bool const hovered = se.hoverType == DemoState::SplineEditState::DragType::ControlPoint && se.hover == s;
+					bool const dragging = se.dragType == DemoState::SplineEditState::DragType::ControlPoint && se.controlSegment == s;
 
 					// guide lines from the segment end points to the control point
 					renderSetLineStyle(LineStyle(Color::fromU8(120, 120, 120, 160), 1.0f));
@@ -4210,7 +4210,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		{
 			demo.toolbarGridPanning = false;
 		}
-		if (inputWasConsumed() && demo.splineEditor.dragType != demo.SplineEditState::DragType::None)
+		if (inputWasConsumed() && demo.splineEditor.dragType != DemoState::SplineEditState::DragType::None)
 		{
 			// drag handled
 		}
