@@ -336,7 +336,7 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 		commitRenderState();
 		setSamplerValueInGpuProgram(
 			program,
-			(GLuint)batch.texture,
+			(GLuint)(uintptr_t)batch.texture,
 			"diffuseSampler", 0);
 
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
