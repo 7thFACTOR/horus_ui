@@ -1,3 +1,4 @@
+#ifdef _WINDOWS
 #include "dx12_graphics.h"
 #include <d3dcompiler.h>
 #include <iostream>
@@ -1054,3 +1055,4 @@ void shutdownDx12(Services& services)
 }
 
 }
+#endif // _WINDOWS

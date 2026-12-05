@@ -1123,6 +1123,15 @@ static bool isMouseButtonDownNow(MouseButton button)
 	return false;
 }
 
+// Wayland does not let clients position their own toplevel windows or read the global
+// cursor, so docking can only happen inside a single native window there
+static bool hasDesktopCoordinates()
+{
+	auto driver = SDL_GetCurrentVideoDriver();
+
+	return driver == nullptr || strcmp(driver, "wayland") != 0;
+}
+
 static void createSystemCursors()
 {
 	for (int i = 0; i < SDL_SYSTEM_CURSOR_COUNT; i++)
@@ -1211,6 +1220,7 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 	services.getAbsoluteMousePosition = getAbsoluteMousePosition;
 	services.setAbsoluteMousePosition = setAbsoluteMousePosition;
 	services.isMouseButtonDownNow = isMouseButtonDownNow;
+	services.hasDesktopCoordinates = hasDesktopCoordinates;
 	services.setCursor = setCursor;
 	services.createCustomCursor = createCustomCursor;
 	services.deleteCustomCursor = deleteCustomCursor;
@@ -1278,6 +1288,7 @@ void shutdownSdl3(Services& services)
 	services.getAbsoluteMousePosition = nullptr;
 	services.setAbsoluteMousePosition = nullptr;
 	services.isMouseButtonDownNow = nullptr;
+	services.hasDesktopCoordinates = nullptr;
 	services.setCursor = nullptr;
 	services.createCustomCursor = nullptr;
 	services.deleteCustomCursor = nullptr;

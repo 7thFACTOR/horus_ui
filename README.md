@@ -102,7 +102,7 @@ X11/Xext/Xi and OpenGL development headers are needed, use:
 
 ## FEATURES
 - Immediate mode GUI, imgui (no explicit state kept per widget, user provides the state)
-- Docking system with floating windows being OS native
+- Docking system with floating windows being OS native where the platform allows it (Windows, X11); on Wayland the tabs stay docked inside their native window
 - Docking layout save/load, in-memory state plus a JSON file serialization backend
 - UTF8 text support and font glyph rendering (baking into atlas)
 - Frame throttling, it can redraw the UI only when needed, useful for non-gaming applications where continuous rendering not needed; hasNothingToDo()/forceRepaint() for idle apps

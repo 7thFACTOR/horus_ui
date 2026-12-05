@@ -1,3 +1,4 @@
+#ifdef _WINDOWS
 #include "dx11_graphics.h"
 #include <iostream>
 #include <stdexcept>
@@ -549,3 +550,4 @@ void shutdownDx11(Services& services)
 }
 
 }
+#endif // _WINDOWS

@@ -10,6 +10,29 @@ namespace hui
 static DockNode* dockNodeGetAreaNode();
 bool dockNodeHasChromeWindow(DockNode* node);
 
+// the edge of a rect closest to a point, used when a window is dropped outside any dock target
+static DockType dockTypeNearestEdge(const Rect& rect, const Point& pos)
+{
+	f32 distLeft = fabsf(pos.x - rect.left());
+	f32 distRight = fabsf(rect.right() - pos.x);
+	f32 distTop = fabsf(pos.y - rect.top());
+	f32 distBottom = fabsf(rect.bottom() - pos.y);
+	DockType type = DockType::Left;
+	f32 best = distLeft;
+
+	if (distRight < best) { best = distRight; type = DockType::Right; }
+	if (distTop < best) { best = distTop; type = DockType::Top; }
+	if (distBottom < best) { best = distBottom; type = DockType::Bottom; }
+
+	return type;
+}
+
+// native floating windows need window positioning and a global cursor, and the app must allow them
+static bool dockingAllowsNativeFloatingWindows()
+{
+	return ctx->settings.platformDesktopCoordinates && ctx->settings.dockAllowUndockingToNewNativeWindow;
+}
+
 DockNode::DockNode()
 {
 	if (ctx)
@@ -2446,6 +2469,18 @@ bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u3
 	}
 	case DockType::Floating:
 	{
+		// platforms without native window positioning cannot undock to a new OS window,
+		// dock the window as a tab inside the existing dock area instead
+		if (!dockingAllowsNativeFloatingWindows())
+		{
+			DockNode* target = dockNodeGetDefaultDockTarget();
+
+			if (target && target != wnd->dockNode)
+				return windowDockInternal(wnd, target, DockType::AsTab, target->windows.size(), nullptr);
+
+			return false;
+		}
+
 		if (source)
 		{
 			if (source->windows.size() == 1 && source->nativeWindow && !source->parent)
@@ -3086,7 +3121,7 @@ void handleDockingMouseUp()
 
 			// undock the window if there is more than one in the dock node
 			// and if the dock node is not a root node of the window
-			if (ds.dockType == DockType::Floating && ctx->settings.dockAllowUndockingToNewNativeWindow)
+			if (ds.dockType == DockType::Floating && dockingAllowsNativeFloatingWindows())
 			{
 				auto& rc = ds.dragWindow->dockNode->rect;
 
@@ -3861,6 +3896,57 @@ void handleDockingMouseMove(const InputEvent& event, DockNode* node)
 				}
 			}
 		}
+
+		// when native floating windows are not available, drop the window at the edge of
+		// the dock area closest to the cursor so it never leaves its native window
+		if (!dockingAllowsNativeFloatingWindows()
+			&& ds.dockType == DockType::Floating)
+		{
+			DockNode* area = dockNodeGetAreaNode();
+
+			if (!area)
+			{
+				// chrome-less windows have no dock area, use their root as the target
+				DockNode* root = ds.dragWindow->dockNode;
+
+				while (root && root->parent)
+					root = root->parent;
+
+				if (root && !dockNodeHasChromeWindow(root))
+					area = root;
+			}
+
+			if (area)
+			{
+				ds.dockToNode = area;
+				ds.dockType = dockTypeNearestEdge(area->rect, mousePos);
+				ds.dragRect = area->rect;
+
+				switch (ds.dockType)
+				{
+				case DockType::Left:
+					ds.dragRect.width *= ctx->settings.dockNodeDockingSizeRatio;
+					break;
+
+				case DockType::Right:
+					ds.dragRect.x += ds.dragRect.width * (1.0f - ctx->settings.dockNodeDockingSizeRatio);
+					ds.dragRect.width *= ctx->settings.dockNodeDockingSizeRatio;
+					break;
+
+				case DockType::Top:
+					ds.dragRect.height *= ctx->settings.dockNodeDockingSizeRatio;
+					break;
+
+				case DockType::Bottom:
+					ds.dragRect.y += floorf(ds.dragRect.height * (1.0f - ctx->settings.dockNodeDockingSizeRatio));
+					ds.dragRect.height *= ctx->settings.dockNodeDockingSizeRatio;
+					break;
+
+				default:
+					break;
+				}
+			}
+		}
 	}
 
 	handleDockNodeResize(node);
@@ -4031,19 +4117,97 @@ void drawDockingOverlay(HNativeWindow window, const Rect& windowRect)
 	ctx->renderer.popWindowDrawCmdLayer();
 }
 
+// a tab drag can leave the source window without the other windows receiving mouse enter
+// events, so find the window under the global cursor by testing all of them; this makes
+// cross window docking work on platforms that expose global window and cursor coordinates
+static bool updateHoveredNativeWindowFromCursor()
+{
+	if (!ctx->settings.platformDesktopCoordinates)
+		return true;
+
+	auto absPos = ctx->settings.services.getAbsoluteMousePosition();
+	HNativeWindow found = nullptr;
+
+	// the focused window is the most recently raised one, prefer it when they overlap
+	auto focused = ctx->settings.services.getFocusedWindow();
+
+	if (focused && focused != ctx->docking.dragIndicatorNativeWindow
+		&& ctx->docking.rootNativeWindowDockNodes.count(focused))
+	{
+		auto pos = ctx->settings.services.getWindowPosition(focused);
+		auto size = ctx->settings.services.getWindowSize(focused);
+
+		if (Rect(pos.x, pos.y, size.x, size.y).contains(absPos))
+			found = focused;
+	}
+
+	if (!found)
+	{
+		// fall back to the last created window, the newest ones are usually on top
+		for (auto iter = ctx->nativeWindows.rbegin(); iter != ctx->nativeWindows.rend(); ++iter)
+		{
+			auto wnd = *iter;
+
+			if (!wnd || wnd == ctx->docking.dragIndicatorNativeWindow)
+				continue;
+
+			if (ctx->docking.nativeWindowsToDelete.count(wnd))
+				continue;
+
+			if (!ctx->docking.rootNativeWindowDockNodes.count(wnd))
+				continue;
+
+			auto state = ctx->settings.services.getWindowState(wnd);
+
+			if (state == NativeWindowState::Hidden || state == NativeWindowState::Minimized)
+				continue;
+
+			auto pos = ctx->settings.services.getWindowPosition(wnd);
+			auto size = ctx->settings.services.getWindowSize(wnd);
+
+			if (Rect(pos.x, pos.y, size.x, size.y).contains(absPos))
+			{
+				found = wnd;
+				break;
+			}
+		}
+	}
+
+	if (found)
+	{
+		ctx->lastHoveredNativeWindow = found;
+		ctx->mousePosition = absPos - ctx->settings.services.getWindowPosition(found);
+		return true;
+	}
+
+	return false;
+}
+
 void updateDockingSystem()
 {
 	if (ctx->docking.rootNativeWindowDockNodes.empty())
 		return;
 
+	// a platform without desktop coordinates cannot create native floating windows
+	if (!ctx->settings.platformDesktopCoordinates
+		&& ctx->settings.dockingStyle == DockingGuidesStyle::NativeWindows)
+		ctx->settings.dockingStyle = DockingGuidesStyle::InsideNativeWindows;
+
 	auto copyOfRootNativeWindowDockNodes = ctx->docking.rootNativeWindowDockNodes;
 	auto& ds = ctx->docking;
 	const auto& mousePos = ctx->mousePosition;
 
-	if (ds.dragWindow)
+	if (ds.dragWindow && !ds.dragStarted)
 	{
 		ds.dragStarted = (ds.lastMousePosSinceMouseDown - mousePos).getLength() > ctx->settings.dragStartDistance;
 	}
+
+	bool cursorOverNativeWindow = true;
+
+	// resolve the window under the cursor ourselves, the dragged window keeps the mouse
+	// until the button is released so the other windows never get enter events
+	if (ds.dragWindow && ds.dragStarted)
+		cursorOverNativeWindow = updateHoveredNativeWindowFromCursor();
 
 	ds.mouseDragDelta = mousePos - ds.lastMousePos;
 
@@ -4056,10 +4220,13 @@ void updateDockingSystem()
 	ds.hoveredNode = nullptr;
 	ds.dockType = DockType::Floating;
 
-	for (auto& wnd : copyOfRootNativeWindowDockNodes)
+	if (cursorOverNativeWindow)
 	{
-		if (wnd.second)
-			handleDockNodeEvents(wnd.second);
+		for (auto& wnd : copyOfRootNativeWindowDockNodes)
+		{
+			if (wnd.second)
+				handleDockNodeEvents(wnd.second);
+		}
 	}
 
 	if (ctx->event.type == InputEvent::Type::WindowResized || ctx->event.type == InputEvent::Type::WindowMoved)
@@ -4089,7 +4256,9 @@ void updateDockingSystem()
 
 	// if we release the mouse button, wherever it is, over a window or not
 	// then force a mouse up button, because we dont do capturing so we cant detect it when not in a window
-	if (!ctx->settings.services.isMouseButtonDownNow(MouseButton::Left)
+	// Wayland delivers the release to the grabbed window, so there we rely on the real event
+	if (ctx->settings.platformDesktopCoordinates
+		&& !ctx->settings.services.isMouseButtonDownNow(MouseButton::Left)
 		&& ds.dragWindow)
 	{
 		ctx->event.type = InputEvent::Type::MouseUp;

@@ -12,8 +12,10 @@
 // backends
 #include "sdl3_input.h"
 #include "opengl_graphics.h"
+#ifdef _WINDOWS
 #include "dx11_graphics.h"
 #include "dx12_graphics.h"
+#endif
 #include "vulkan_graphics.h"
 #include "json_theme_loader.h"
 #include "stb_rectpack.h"
@@ -24,8 +26,10 @@
 #include "../common/dpi_awareness.h"
 
 hui::OpenGLTexture texAtlasGL;
+#ifdef _WINDOWS
 hui::Dx11Texture texAtlasDX11;
 hui::Dx12Texture texAtlasDX12;
+#endif
 hui::VulkanTexture texAtlasVK;
 
 static void uploadAtlasTexture(hui::Sdl3GfxApi gfxApi)
@@ -37,6 +41,7 @@ static void uploadAtlasTexture(hui::Sdl3GfxApi gfxApi)
 		texAtlasGL.updateData(hui::themeGetAtlasImageData().pixels);
 		hui::themeSetAtlasTexture(texAtlasGL.getHandle());
 		break;
+#ifdef _WINDOWS
 	case hui::Sdl3GfxApi::DX11:
 		texAtlasDX11.resize(hui::themeGetAtlasImageData().width, hui::themeGetAtlasImageData().height);
 		texAtlasDX11.updateData(hui::themeGetAtlasImageData().pixels);
@@ -47,6 +52,7 @@ static void uploadAtlasTexture(hui::Sdl3GfxApi gfxApi)
 		texAtlasDX12.updateData(hui::themeGetAtlasImageData().pixels);
 		hui::themeSetAtlasTexture(texAtlasDX12.getHandle());
 		break;
+#endif
 	case hui::Sdl3GfxApi::Vulkan:
 		texAtlasVK.resize(hui::themeGetAtlasImageData().width, hui::themeGetAtlasImageData().height);
 		texAtlasVK.updateData(hui::themeGetAtlasImageData().pixels);
@@ -150,6 +156,7 @@ int main(int argc, char** args)
 		gfxApiName = "OpenGL";
 		hui::initOpenGL(settings.services);
 		break;
+#ifdef _WINDOWS
 	case hui::Sdl3GfxApi::DX11:
 		gfxApiName = "DX11";
 		hui::initDx11(settings.services);
@@ -158,6 +165,7 @@ int main(int argc, char** args)
 		gfxApiName = "DX12";
 		hui::initDx12(settings.services);
 		break;
+#endif
 	case hui::Sdl3GfxApi::Vulkan:
 		gfxApiName = "Vulkan";
 		hui::initVulkan(settings.services);
@@ -274,6 +282,7 @@ int main(int argc, char** args)
 				texAtlasGL.updateData(hui::themeGetAtlasImageData().pixels);
 				hui::themeSetAtlasTexture(texAtlasGL.getHandle());
 				break;
+#ifdef _WINDOWS
 			case hui::Sdl3GfxApi::DX11:
 				texAtlasDX11.updateData(hui::themeGetAtlasImageData().pixels);
 				hui::themeSetAtlasTexture(texAtlasDX11.getHandle());
@@ -282,6 +291,7 @@ int main(int argc, char** args)
 				texAtlasDX12.updateData(hui::themeGetAtlasImageData().pixels);
 				hui::themeSetAtlasTexture(texAtlasDX12.getHandle());
 				break;
+#endif
 			case hui::Sdl3GfxApi::Vulkan:
 				texAtlasVK.updateData(hui::themeGetAtlasImageData().pixels);
 				hui::themeSetAtlasTexture(texAtlasVK.getHandle());
@@ -450,12 +460,14 @@ int main(int argc, char** args)
 	case hui::Sdl3GfxApi::OpenGL:
 		hui::shutdownOpenGL(settings.services);
 		break;
+#ifdef _WINDOWS
 	case hui::Sdl3GfxApi::DX11:
 		hui::shutdownDx11(settings.services);
 		break;
 	case hui::Sdl3GfxApi::DX12:
 		hui::shutdownDx12(settings.services);
 		break;
+#endif
 	case hui::Sdl3GfxApi::Vulkan:
 		hui::shutdownVulkan(settings.services);
 		break;

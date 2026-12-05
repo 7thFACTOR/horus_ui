@@ -80,6 +80,14 @@ HContext contextCreate(const Settings& settings)
 	context->settings = settings;
 	context->history.setMaxEntries(settings.historyMaxEntries);
 
+	// Wayland does not let clients position their own toplevel windows or read the global
+	// cursor, so docking can only happen inside one native window there
+	if (settings.services.hasDesktopCoordinates && !settings.services.hasDesktopCoordinates())
+		context->settings.platformDesktopCoordinates = false;
+
+	if (!context->settings.platformDesktopCoordinates)
+		context->settings.dockAllowUndockingToNewNativeWindow = false;
+
 	if (context->settings.dockingStyle == DockingGuidesStyle::Auto)
 	{
 #ifdef _WINDOWS
@@ -88,6 +96,11 @@ HContext contextCreate(const Settings& settings)
 		context->settings.dockingStyle = DockingGuidesStyle::InsideNativeWindows;
 #endif
 	}
+
+	// the native windows docking style needs window positioning and global cursor coordinates
+	if (!context->settings.platformDesktopCoordinates
+		&& context->settings.dockingStyle == DockingGuidesStyle::NativeWindows)
+		context->settings.dockingStyle = DockingGuidesStyle::InsideNativeWindows;
 
 	return context;
 }
@@ -403,7 +416,7 @@ void frameBegin()
 	{
 		// we need mouse position updated even if we're out of the window
 		// use last hovered window as reference for the global position to subtract from
-		if (ctx->lastHoveredNativeWindow)
+		if (ctx->lastHoveredNativeWindow && ctx->settings.platformDesktopCoordinates)
 		{
 			auto wndPos = ctx->settings.services.getWindowPosition(ctx->lastHoveredNativeWindow);
 			auto absMousePos = ctx->settings.services.getAbsoluteMousePosition();

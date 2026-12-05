@@ -2,6 +2,8 @@
 #include "horus.h"
 #include <string>
 #include <vector>
+
+#ifdef _WINDOWS
 #include <d3d12.h>
 #include <dxgi1_4.h>
 
@@ -52,3 +54,4 @@ bool initDx12(Services& services);
 void shutdownDx12(Services& services);
 
 }
+#endif // _WINDOWS

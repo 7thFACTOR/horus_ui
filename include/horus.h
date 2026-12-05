@@ -2226,6 +2226,9 @@ struct Services
 	Point (*getAbsoluteMousePosition)() = nullptr;
 	void (*setAbsoluteMousePosition)(const Point& pos) = nullptr;
 	bool (*isMouseButtonDownNow)(MouseButton button) = nullptr;
+	/// Returns true when the windowing backend can position its own toplevel windows and
+	/// read the global cursor; false on Wayland, where docking stays inside one native window
+	bool (*hasDesktopCoordinates)() = nullptr;
 	void (*setCursor)(MouseCursorType type) = nullptr;
 	HMouseCursor (*createCustomCursor)(Rgba32* pixels, u32 width, u32 height, u32 hotX, u32 hotY) = nullptr;
 	void (*deleteCustomCursor)(HMouseCursor cursor) = nullptr;
@@ -3037,7 +3040,8 @@ struct Settings
 	bool scaleLayouts = true;
 	DockingGuidesStyle dockingStyle = DockingGuidesStyle::Auto; /// use DockingGuidesStyle::InsideNativeWindows for Linux
 	//TODO: this could be per native window
-	bool dockAllowUndockingToNewNativeWindow = true; /// allow view tabs to be undocked as native OS windows, outside of the main window, else windows will only be allowed to dock in their owner OS windows
+	bool platformDesktopCoordinates = true; /// true when the platform can position toplevel windows and read the global cursor, resolved at contextCreate from Services::hasDesktopCoordinates; false on Wayland
+	bool dockAllowUndockingToNewNativeWindow = true; /// allow view tabs to be undocked as native OS windows, outside of the main window, else windows will only be allowed to dock in their owner OS windows; forced false when platformDesktopCoordinates is false
 	f32 dockNodeSpacing = 3;
 	f32 dockNodeResizeSplitterHitSize = 6;
 	f32 dockNodeMinSize = 100;

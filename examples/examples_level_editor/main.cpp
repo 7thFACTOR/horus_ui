@@ -26,8 +26,10 @@
 // backends
 #include "sdl3_input.h"
 #include "opengl_graphics.h"
+#ifdef _WINDOWS
 #include "dx11_graphics.h"
 #include "dx12_graphics.h"
+#endif
 #include "vulkan_graphics.h"
 #include "json_theme_loader.h"
 #include "json_docking_state.h"
@@ -1560,18 +1562,24 @@ void drawMainMenu(LevelEditorState& state, bool& exitNow)
 		if (hui::menuItem(hui::tr("menu.view.log"), "", 0, state.showLog ? hui::SelectableFlags::Checked : hui::SelectableFlags::Normal))
 			toggle(state.showLog, "log");
 
+		// the native windows docking style needs window positioning and global cursor coordinates
+		bool dockSlotsAvailable = hui::contextGetSettings().platformDesktopCoordinates;
 		bool dockSlotsEnabled = hui::contextGetSettings().dockingStyle == hui::DockingGuidesStyle::InsideNativeWindows;
-		auto dockSlotsFlags = dockSlotsEnabled
-			? hui::SelectableFlags::Checkable | hui::SelectableFlags::Checked
-			: hui::SelectableFlags::Checkable;
 
-		if (hui::menuItem(hui::tr("menu.view.docking_slots"), "", 0, dockSlotsFlags))
+		if (dockSlotsAvailable)
 		{
-			hui::contextGetSettings().dockingStyle = dockSlotsEnabled
-				? hui::DockingGuidesStyle::NativeWindows
-				: hui::DockingGuidesStyle::InsideNativeWindows;
-			appendLog(state, LogEntry::Level::Info, dockSlotsEnabled ? "Docking slots disabled" : "Docking slots enabled");
-			hui::forceRepaint();
+			auto dockSlotsFlags = dockSlotsEnabled
+				? hui::SelectableFlags::Checkable | hui::SelectableFlags::Checked
+				: hui::SelectableFlags::Checkable;
+
+			if (hui::menuItem(hui::tr("menu.view.docking_slots"), "", 0, dockSlotsFlags))
+			{
+				hui::contextGetSettings().dockingStyle = dockSlotsEnabled
+					? hui::DockingGuidesStyle::NativeWindows
+					: hui::DockingGuidesStyle::InsideNativeWindows;
+				appendLog(state, LogEntry::Level::Info, dockSlotsEnabled ? "Docking slots disabled" : "Docking slots enabled");
+				hui::forceRepaint();
+			}
 		}
 
 		bool throttleEnabled = hui::contextGetSettings().fpsThrottleEnable;
@@ -4612,9 +4620,13 @@ static bool loadAppState(LevelEditorState& state)
 
 	if (root.isMember("dockingSlots"))
 	{
-		hui::contextGetSettings().dockingStyle = root["dockingSlots"].asBool()
-			? hui::DockingGuidesStyle::InsideNativeWindows
-			: hui::DockingGuidesStyle::NativeWindows;
+		// a layout saved on a platform with native windows falls back to the in-window
+		// style when the current platform cannot position its own windows
+		bool nativeWindowsStyle = !root["dockingSlots"].asBool()
+			&& hui::contextGetSettings().platformDesktopCoordinates;
+		hui::contextGetSettings().dockingStyle = nativeWindowsStyle
+			? hui::DockingGuidesStyle::NativeWindows
+			: hui::DockingGuidesStyle::InsideNativeWindows;
 	}
 
 	if (root.isMember("fpsThrottle"))
@@ -4703,6 +4715,7 @@ int main(int argc, char** args)
 		gfxApiName = "OpenGL";
 		hui::initOpenGL(settings.services);
 		break;
+#ifdef _WINDOWS
 	case hui::Sdl3GfxApi::DX11:
 		gfxApiName = "DX11";
 		hui::initDx11(settings.services);
@@ -4711,6 +4724,7 @@ int main(int argc, char** args)
 		gfxApiName = "DX12";
 		hui::initDx12(settings.services);
 		break;
+#endif
 	case hui::Sdl3GfxApi::Vulkan:
 		gfxApiName = "Vulkan";
 		hui::initVulkan(settings.services);
@@ -4790,8 +4804,10 @@ int main(int argc, char** args)
 	hui::themeGetWidgetElementInfo(hui::WidgetElementId::MenuBarBody, hui::WidgetStateType::Normal, menuBarInfo);
 
 	hui::OpenGLTexture texAtlasGL;
+#ifdef _WINDOWS
 	hui::Dx11Texture texAtlasDX11;
 	hui::Dx12Texture texAtlasDX12;
+#endif
 	hui::VulkanTexture texAtlasVK;
 
 	auto uploadThemeAtlas = [&]()
@@ -4803,6 +4819,7 @@ int main(int argc, char** args)
 			texAtlasGL.updateData(hui::themeGetAtlasImageData().pixels);
 			hui::themeSetAtlasTexture(texAtlasGL.getHandle());
 			break;
+#ifdef _WINDOWS
 		case hui::Sdl3GfxApi::DX11:
 			texAtlasDX11.resize(hui::themeGetAtlasImageData().width, hui::themeGetAtlasImageData().height);
 			texAtlasDX11.updateData(hui::themeGetAtlasImageData().pixels);
@@ -4813,6 +4830,7 @@ int main(int argc, char** args)
 			texAtlasDX12.updateData(hui::themeGetAtlasImageData().pixels);
 			hui::themeSetAtlasTexture(texAtlasDX12.getHandle());
 			break;
+#endif
 		case hui::Sdl3GfxApi::Vulkan:
 			texAtlasVK.resize(hui::themeGetAtlasImageData().width, hui::themeGetAtlasImageData().height);
 			texAtlasVK.updateData(hui::themeGetAtlasImageData().pixels);
@@ -5238,12 +5256,14 @@ int main(int argc, char** args)
 	case hui::Sdl3GfxApi::OpenGL:
 		hui::shutdownOpenGL(settings.services);
 		break;
+#ifdef _WINDOWS
 	case hui::Sdl3GfxApi::DX11:
 		hui::shutdownDx11(settings.services);
 		break;
 	case hui::Sdl3GfxApi::DX12:
 		hui::shutdownDx12(settings.services);
 		break;
+#endif
 	case hui::Sdl3GfxApi::Vulkan:
 		hui::shutdownVulkan(settings.services);
 		break;
