@@ -113,9 +113,9 @@ macro(link_libs TARGET_LIST)
 		#target_compile_options(${TARGET_LIST} PRIVATE -Werror=return-type -std=c++17 -lstdc++fs)
 
 		if(CMAKE_BUILD_TYPE MATCHES Debug)
-			target_link_libraries(${TARGET_LIST} PUBLIC libSDL3.so libjsoncpp.a libGL.so libfreetype.so)
+			target_link_libraries(${TARGET_LIST} PUBLIC SDL3::SDL3 libjsoncpp.a libGL.so libfreetype.so)
 		else(CMAKE_BUILD_TYPE MATCHES Debug)
-			target_link_libraries(${TARGET_LIST} PUBLIC libSDL3.so libjsoncpp.so libGL.so libfreetype.so)
+			target_link_libraries(${TARGET_LIST} PUBLIC SDL3::SDL3 libjsoncpp.so libGL.so libfreetype.so)
 		endif(CMAKE_BUILD_TYPE MATCHES Debug)
 	endif(LINUX)
 

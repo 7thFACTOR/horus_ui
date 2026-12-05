@@ -362,12 +362,12 @@ static void stopTextInput()
 	sdl3InputContext->textInputWindow = nullptr;
 }
 
-bool clipboardSetText(const char* text)
+static bool sdl3ClipboardSetText(const char* text)
 {
 	return 0 == SDL_SetClipboardText(text);
 }
 
-bool clipboardGetText(char* outText, u32 maxTextSize)
+static bool sdl3ClipboardGetText(char* outText, u32 maxTextSize)
 {
 	if (!SDL_HasClipboardText())
 		return false;
@@ -1190,8 +1190,8 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 
 	services.startTextInput = startTextInput;
 	services.stopTextInput = stopTextInput;
-	services.clipboardSetText = clipboardSetText;
-	services.clipboardGetText = clipboardGetText;
+	services.clipboardSetText = sdl3ClipboardSetText;
+	services.clipboardGetText = sdl3ClipboardGetText;
 	services.processWindowEvents = processWindowEvents;
 	services.setCurrentWindow = setCurrentWindow;
 	services.getCurrentWindow = getCurrentWindow;
