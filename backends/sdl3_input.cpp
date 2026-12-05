@@ -719,6 +719,7 @@ static void setCurrentWindow(HNativeWindow window)
 		SDL_GL_MakeCurrent(proxy->sdlWindow, sdl3InputContext->initParams.sdlGlContext);
 		SDL_GL_SetSwapInterval(sdl3InputContext->initParams.vSync ? 1 : 0);
 	}
+#ifdef _WINDOWS
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
 	{
 		extern void setCurrentWindowDx11(SdlWindowProxy* proxy);
@@ -729,6 +730,7 @@ static void setCurrentWindow(HNativeWindow window)
 		extern void setCurrentWindowDx12(SdlWindowProxy * proxy);
 		setCurrentWindowDx12(proxy);
 	}
+#endif
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 	{
 		setCurrentWindowVk(proxy->sdlWindow);
