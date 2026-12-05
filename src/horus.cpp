@@ -2234,7 +2234,7 @@ u32 dragDropGetObjectType()
 	return ctx->dragDrop.dragObjectType;
 }
 
-static Color colorFromText(std::string colorText)
+static Color colorFromTextStr(std::string colorText)
 {
 	if (colorText == "white") { return Color::white; }
 	if (colorText == "black") { return Color::black; }
@@ -2275,7 +2275,7 @@ static Color colorFromText(std::string colorText)
 
 Color colorFromText(const char* colorText)
 {
-	return colorFromText(std::string(colorText));
+	return colorFromTextStr(std::string(colorText));
 }
 
 static u8 hexByte(const char* p)

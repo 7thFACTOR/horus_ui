@@ -87,7 +87,7 @@ bool button(const char* label)
 	return ctx->widget.clicked;
 }
 
-static bool imageButtonInternal(HImage img, HImage disabledImg, f32 width, f32 height, bool down, ThemeElement* btnBodyElem)
+bool imageButtonInternal(HImage img, HImage disabledImg, f32 width, f32 height, bool down, ThemeElement* btnBodyElem)
 {
 	auto btnBodyElemState = &btnBodyElem->normalState();
 	Image* image = (Image*)img;
