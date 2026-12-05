@@ -360,7 +360,7 @@ int main(int argc, char** args)
 		if (hui::dropdown("themeSelector", currentThemeIndex, themeNames, themeCount))
 		{
 			if (themePaths[currentThemeIndex])
-				strcpy_s(themeFilePath, sizeof(themeFilePath), themePaths[currentThemeIndex]);
+				snprintf(themeFilePath, sizeof(themeFilePath), "%s", themePaths[currentThemeIndex]);
 			else
 				themeFilePath[0] = 0;
 
