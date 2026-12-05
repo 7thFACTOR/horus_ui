@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <algorithm>
+#include <cstring>
 #include "context.h"
 #include "theme.h"
 #include "atlas.h"

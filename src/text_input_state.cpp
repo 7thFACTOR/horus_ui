@@ -3,6 +3,7 @@
 #include "font.h"
 #include "context.h"
 #include "theme.h"
+#include <cctype>
 
 namespace hui
 {

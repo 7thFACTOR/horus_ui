@@ -4,6 +4,7 @@
 #include "context.h"
 #include "theme.h"
 #include <algorithm>
+#include <cctype>
 
 namespace hui
 {

@@ -1,5 +1,6 @@
 ﻿#include <algorithm>
 #include <float.h>
+#include <cstring>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
