@@ -1,6 +1,7 @@
 #include "theme.h"
 #include "util.h"
 #include "context.h"
+#include <cstring>
 
 namespace hui
 {

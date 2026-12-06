@@ -3,5 +3,5 @@
 sh ./generate_examples.sh
 
 cd ./build
-make -j4
+make -j$(nproc)
 cd ..

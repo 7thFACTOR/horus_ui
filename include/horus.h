@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <math.h>
+#include <float.h>
 #include <vector>
 #include <string>
 #include <initializer_list>

@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "util.h"
 #include "font.h"
+#include <cstring>
 
 namespace hui
 {

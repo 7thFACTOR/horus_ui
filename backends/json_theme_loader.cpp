@@ -296,7 +296,7 @@ static void setErrorText(char* errorTextBuffer, size_t errorTextBufferSize, cons
 
 static HImage getFallbackImage(HTheme theme)
 {
-	return hui::themeGetImage(theme, "__WHITEIMAGE__");
+	return themeGetImage(theme, "__WHITEIMAGE__");
 }
 
 static WidgetElementInfo getElementInfoFromState(
@@ -323,7 +323,7 @@ static WidgetElementInfo getElementInfoFromState(
 	{
 		auto imageName = state["image"].asString();
 		auto imageFilename = themePath + imageName + ".png";
-		HImage image = hui::themeGetImage(theme, imageFilename.c_str());
+		HImage image = themeGetImage(theme, imageFilename.c_str());
 
 		if (!image && !imageName.empty())
 		{
@@ -348,7 +348,7 @@ static WidgetElementInfo getElementInfoFromState(
 		elemInfo.textColor = colorFromText(state["textColor"].asString().c_str());
 
 	if (state.isMember("font") && state["font"].isString())
-		elemInfo.font = hui::themeFontGetFromTheme(theme, state["font"].asString().c_str());
+		elemInfo.font = themeFontGetFromTheme(theme, state["font"].asString().c_str());
 
 	if (state.isMember("width") && state["width"].isNumeric())
 		elemInfo.width = state["width"].asInt();
@@ -382,7 +382,7 @@ static void setThemeElementInfo(
 	WidgetStateType widgetStateType,
 	const WidgetElementInfo& elemInfo)
 {
-	hui::themeSetWidgetElement(theme, elemId, widgetStateType, elemInfo, styleName);
+	themeSetWidgetElement(theme, elemId, widgetStateType, elemInfo, styleName);
 }
 
 static void setUserElementInfo(
@@ -419,7 +419,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 		return 0;
 	}
 
-	HTheme theme = hui::themeCreate(hui::contextGetSettings().defaultAtlasSize);
+	HTheme theme = themeCreate(contextGetSettings().defaultAtlasSize);
 
 	// initialize all elements with white image
 	HImage whiteImage = getFallbackImage(theme);
@@ -436,7 +436,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 	{
 		for (u32 j = 0; j < (u32)WidgetStateType::Count; j++)
 		{
-			hui::themeSetWidgetElement(theme, (WidgetElementId)i, (WidgetStateType)j, defInfo, "default");
+			themeSetWidgetElement(theme, (WidgetElementId)i, (WidgetStateType)j, defInfo, "default");
 		}
 	}
 
@@ -450,8 +450,8 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 	{
 		setErrorText(errorTextBuffer, errorTextBufferSize, reader.getFormattedErrorMessages().c_str());
 		// delete the empty theme created before
-		hui::themeDestroy(theme);
-		return hui::createBuiltinTheme(hui::contextGetSettings().defaultAtlasSize);
+		themeDestroy(theme);
+		return createBuiltinTheme(contextGetSettings().defaultAtlasSize);
 	}
 
 	if (!root.isObject())
@@ -504,7 +504,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 			auto val = settings.get(name.c_str(), Json::Value());
 
 			if (val.isString())
-				hui::themeSetUserSetting(theme, name.c_str(), val.asCString());
+				themeSetUserSetting(theme, name.c_str(), val.asCString());
 		}
 	}
 
@@ -585,7 +585,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 					else
 					{
 						if (elemState.isString())
-							hui::themeSetWidgetElementParameter(theme, elemType, styleName.c_str(), stateName.c_str(), elemState.asString().c_str());
+							themeSetWidgetElementParameter(theme, elemType, styleName.c_str(), stateName.c_str(), elemState.asString().c_str());
 					}
 				}
 
@@ -656,7 +656,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 					else
 					{
 						if (elemState.isString())
-							hui::themeSetUserWidgetElementParameter(theme, elementName.c_str(), styleName.c_str(), stateName.c_str(), elemState.asString().c_str());
+							themeSetUserWidgetElementParameter(theme, elementName.c_str(), styleName.c_str(), stateName.c_str(), elemState.asString().c_str());
 					}
 				}
 

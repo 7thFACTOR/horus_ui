@@ -12,6 +12,8 @@
 #include <X11/Xatom.h>
 #include <X11/extensions/shape.h>
 #include <stdio.h>
+// X11 defines None, which clashes with hui::KeyCode::None
+#undef None
 #endif
 
 namespace hui
@@ -60,42 +62,39 @@ static void makeWindowClickThrough_Windows(SDL_Window* window) {
 #endif
 
 #ifdef _LINUX
-namespace hui
+// make the window click-through on Linux (X11)
+static void makeWindowClickThrough_Linux(SDL_Window* sdlwindow)
 {
-	void makeWindowClickThrough_Linux(SDL_Window* sdlwindow)
+	auto window = (long unsigned int)SDL_GetPointerProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, NULL);
+	auto display = (Display*)SDL_GetPointerProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL);
+
+	if (!window)
 	{
-		auto window = (long unsigned int)SDL_GetPointerProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, NULL);
-		auto display = (Display*)SDL_GetPointerProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL);
-
-		if (!window)
-		{
-			printf("Failed to get native X11 window handle: %s\n", SDL_GetError());
-			return;
-		}
-
-		int opcode, eventBase, errorBase;
-		// set the window to be non-blocking by making it pass through input
-		Atom opacityAtom = XInternAtom(display, "_NET_WM_WINDOW_OPACITY", False);
-		unsigned long opacity = 0; // fully transparent (not for input, just visual)
-		XChangeProperty(display, window, opacityAtom, XA_CARDINAL, 32, PropModeReplace, (unsigned char*)&opacity, 1);
-
-		// set the input shape to None (completely transparent to input)
-		XShapeCombineMask(display, window, ShapeInput, 0, 0, None, ShapeSet);
-
-		// use XShape to set the input to be passed through to other windows
-		if (XShapeQueryExtension(display, &eventBase, &errorBase)) {
-			XShapeCombineMask(display, window, ShapeInput, 0, 0, None, ShapeSet);
-		}
-
-		// map the window (make it visible)
-		XMapWindow(display, window);
-		// // Grab the pointer to prevent the window from receiving mouse events
-		//XGrabPointer(hdisplay, hwnd, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
-		//GrabModeAsync, GrabModeAsync, hwnd, None, CurrentTime);
-
-		//XSelectInput(hdisplay, hwnd, 0);
+		printf("Failed to get native X11 window handle: %s\n", SDL_GetError());
+		return;
 	}
 
+	int opcode, eventBase, errorBase;
+	// set the window to be non-blocking by making it pass through input
+	Atom opacityAtom = XInternAtom(display, "_NET_WM_WINDOW_OPACITY", False);
+	unsigned long opacity = 0; // fully transparent (not for input, just visual)
+	XChangeProperty(display, window, opacityAtom, XA_CARDINAL, 32, PropModeReplace, (unsigned char*)&opacity, 1);
+
+	// set the input shape to None (completely transparent to input)
+	XShapeCombineMask(display, window, ShapeInput, 0, 0, 0L, ShapeSet);
+
+	// use XShape to set the input to be passed through to other windows
+	if (XShapeQueryExtension(display, &eventBase, &errorBase)) {
+		XShapeCombineMask(display, window, ShapeInput, 0, 0, 0L, ShapeSet);
+	}
+
+	// map the window (make it visible)
+	XMapWindow(display, window);
+	// // Grab the pointer to prevent the window from receiving mouse events
+	//XGrabPointer(hdisplay, hwnd, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
+	//GrabModeAsync, GrabModeAsync, hwnd, None, CurrentTime);
+
+	//XSelectInput(hdisplay, hwnd, 0);
 }
 #endif
 
@@ -363,12 +362,12 @@ static void stopTextInput()
 	sdl3InputContext->textInputWindow = nullptr;
 }
 
-static bool clipboardSetText(const char* text)
+static bool sdl3ClipboardSetText(const char* text)
 {
 	return 0 == SDL_SetClipboardText(text);
 }
 
-static bool clipboardGetText(char* outText, u32 maxTextSize)
+static bool sdl3ClipboardGetText(char* outText, u32 maxTextSize)
 {
 	if (!SDL_HasClipboardText())
 		return false;
@@ -434,7 +433,7 @@ static void addSdlEvent(SDL_Event& ev)
 		if (!sdl3InputContext->addedMouseMove)
 		{
 			sdl3InputContext->addedMouseMove = true;
-			hui::inputSetMouseMoved(true);
+			inputSetMouseMoved(true);
 			outEvent.type = InputEvent::Type::MouseMove;
 			outEvent.mouse.point.x = ev.motion.x;
 			outEvent.mouse.point.y = ev.motion.y;
@@ -720,6 +719,7 @@ static void setCurrentWindow(HNativeWindow window)
 		SDL_GL_MakeCurrent(proxy->sdlWindow, sdl3InputContext->initParams.sdlGlContext);
 		SDL_GL_SetSwapInterval(sdl3InputContext->initParams.vSync ? 1 : 0);
 	}
+#ifdef _WINDOWS
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
 	{
 		extern void setCurrentWindowDx11(SdlWindowProxy* proxy);
@@ -730,6 +730,7 @@ static void setCurrentWindow(HNativeWindow window)
 		extern void setCurrentWindowDx12(SdlWindowProxy * proxy);
 		setCurrentWindowDx12(proxy);
 	}
+#endif
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 	{
 		setCurrentWindowVk(proxy->sdlWindow);
@@ -859,15 +860,15 @@ static HNativeWindow createWindow(
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 	{
 		// create the surface via the Vulkan backend helper (if it's initialized)
-		if (hui::isVulkanInitialized())
+		if (isVulkanInitialized())
 		{
 			VkSurfaceKHR surf = VK_NULL_HANDLE;
-			if (hui::createSurfaceForSdlWindowVk(wnd, &surf))
+			if (createSurfaceForSdlWindowVk(wnd, &surf))
 			{
 				newWnd->surface = surf;
 
 				// create swapchain for this window (use rect for initial size and sdl init vSync setting)
-				if (!hui::createSwapchainForWindowVk(wnd, surf, rect.width, rect.height, sdl3InputContext->initParams.vSync))
+				if (!createSwapchainForWindowVk(wnd, surf, rect.width, rect.height, sdl3InputContext->initParams.vSync))
 				{
 					printf("Warning: failed to create Vulkan swapchain for SDL window\n");
 				}
@@ -990,7 +991,7 @@ static void presentWindow(HNativeWindow window)
 		// present via Vulkan backend
 		if (proxy->surface != VK_NULL_HANDLE)
 		{
-			if (!hui::presentSwapchainForWindowVk(proxy->sdlWindow))
+			if (!presentSwapchainForWindowVk(proxy->sdlWindow))
 			{
 				// if presentation failed, fallback to no-op (swapchain may need recreation)
 				// the backend will log errors / handle recreation if implemented.
@@ -1019,7 +1020,7 @@ static void destroyWindow(HNativeWindow window)
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 	{
 		// destroys the swapchain, any internally created surface and the window surface
-		hui::destroyWindowResourcesVk(proxy->sdlWindow, proxy->surface);
+		destroyWindowResourcesVk(proxy->sdlWindow, proxy->surface);
 		proxy->surface = VK_NULL_HANDLE;
 	}
 
@@ -1191,8 +1192,8 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 
 	services.startTextInput = startTextInput;
 	services.stopTextInput = stopTextInput;
-	services.clipboardSetText = clipboardSetText;
-	services.clipboardGetText = clipboardGetText;
+	services.clipboardSetText = sdl3ClipboardSetText;
+	services.clipboardGetText = sdl3ClipboardGetText;
 	services.processWindowEvents = processWindowEvents;
 	services.setCurrentWindow = setCurrentWindow;
 	services.getCurrentWindow = getCurrentWindow;
