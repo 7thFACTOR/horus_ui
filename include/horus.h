@@ -3039,7 +3039,7 @@ struct Settings
 	f32 deltaTime = 0; /// you need to set this if you want to use the built in animations, otherwise they will not animate because they rely on this value to compute animation progress. This is the time elapsed between the current frame and the previous frame, in seconds
 	bool scaleScrollViewHeight = false;
 	bool scaleLayouts = true;
-	DockingGuidesStyle dockingStyle = DockingGuidesStyle::Auto; /// use DockingGuidesStyle::InsideNativeWindows for Linux
+	DockingGuidesStyle dockingStyle = DockingGuidesStyle::Auto; /// resolves to native windows guides when the platform can position toplevel windows and read the global cursor, otherwise inside-native-windows guides (e.g. on Wayland)
 	//TODO: this could be per native window
 	bool platformDesktopCoordinates = true; /// true when the platform can position toplevel windows and read the global cursor, resolved at contextCreate from Services::hasDesktopCoordinates; false on Wayland
 	bool dockAllowUndockingToNewNativeWindow = true; /// allow view tabs to be undocked as native OS windows, outside of the main window, else windows will only be allowed to dock in their owner OS windows; forced false when platformDesktopCoordinates is false

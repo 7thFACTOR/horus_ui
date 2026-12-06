@@ -134,6 +134,12 @@ int main(int argc, char** args)
 	hui::Sdl3InitParams sdlParams;
 
 	sdlParams.vSync = true;
+#ifdef _LINUX
+	// prefer the x11 driver so floating dock windows can position themselves and
+	// read the global cursor on wayland sessions too (through xwayland), with a
+	// wayland fallback when x11/xwayland is not available
+	sdlParams.videoDriverHint = "x11,wayland";
+#endif
 	sdlParams.gfxApi = hui::Sdl3GfxApi::Vulkan;
 
 	hui::Settings settings;

@@ -571,18 +571,18 @@ static void addSdlEvent(SDL_Event& ev)
 		auto proxy = findSdlWindow(SDL_GetWindowFromID(ev.window.windowID));
 		if (proxy)
 		{
+			if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
+			{
+				resizeSwapchainForSdlWindowVk(proxy->sdlWindow);
+			}
 #ifdef _WINDOWS
-			if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11 && proxy->dx11SwapChain)
+			else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11 && proxy->dx11SwapChain)
 			{
 				resizeSwapchainForSdlWindowDx11(proxy);
 			}
 			else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX12 && proxy->dx12SwapChain)
 			{
 				resizeSwapchainForSdlWindowDx12(proxy);
-			}
-			else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
-			{
-				resizeSwapchainForSdlWindowVk(proxy->sdlWindow);
 			}
 #endif
 		}
@@ -1151,6 +1151,9 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 	// Opt out of Windows DPI virtualization. The app receives physical pixels 1:1
 	// and controls its own UI scale; the embedded manifest does the same from process start.
 	SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+
+	if (params.videoDriverHint && params.videoDriverHint[0])
+		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, params.videoDriverHint);
 
 	if (params.initializeSdl)
 	{

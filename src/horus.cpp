@@ -94,7 +94,10 @@ HContext contextCreate(const Settings& settings)
 #ifdef _WINDOWS
 		context->settings.dockingStyle = DockingGuidesStyle::NativeWindows;
 #elif _LINUX
-		context->settings.dockingStyle = DockingGuidesStyle::InsideNativeWindows;
+		// resolves to native windows when the backend can position its own
+		// toplevel windows and read the global cursor (x11/xwayland), the
+		// check below downgrades it to inside-native-windows on wayland
+		context->settings.dockingStyle = DockingGuidesStyle::NativeWindows;
 #endif
 	}
 
