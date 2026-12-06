@@ -49,6 +49,10 @@ struct Sdl3InitParams
 	bool vSync = false;
 	SDL_GLContext sdlGlContext = nullptr; // set to a valid SDL GL context
 	bool initializeSdl = true; // set to false if you already initialized SDL
+	// optional SDL video driver preference, a comma separated fallback list is
+	// supported by SDL; use "x11,wayland" on linux so floating dock windows work
+	// through XWayland on wayland sessions, with a wayland fallback when x11 is absent
+	const char* videoDriverHint = nullptr;
 };
 
 void initSdl3(Services& services, const Sdl3InitParams& params);

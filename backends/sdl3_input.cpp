@@ -1152,6 +1152,9 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 	// and controls its own UI scale; the embedded manifest does the same from process start.
 	SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
 
+	if (params.videoDriverHint && params.videoDriverHint[0])
+		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, params.videoDriverHint);
+
 	if (params.initializeSdl)
 	{
 		SDL_SetMainReady();
