@@ -109,7 +109,7 @@ macro(link_libs TARGET_LIST)
 		find_package(Vulkan REQUIRED)
 
 		target_include_directories(${TARGET_LIST} PRIVATE ${GTK_INCLUDE_DIRS})
-		target_link_libraries(${TARGET_LIST} PRIVATE ${GTK_LIBRARIES} HarfBuzz::HarfBuzz)
+		target_link_libraries(${TARGET_LIST} PUBLIC "X11" "Xi" "dl" "pthread" "Xext" "GL")
 
 		#target_compile_options(${TARGET_LIST} PRIVATE -Werror=return-type -std=c++17 -lstdc++fs)
 
@@ -118,6 +118,9 @@ macro(link_libs TARGET_LIST)
 		else(CMAKE_BUILD_TYPE MATCHES Debug)
 			target_link_libraries(${TARGET_LIST} PUBLIC SDL3::SDL3 Vulkan::Vulkan libjsoncpp.so libGL.so libfreetype.so)
 		endif(CMAKE_BUILD_TYPE MATCHES Debug)
+
+		# gtk and harfbuzz must come after freetype on the link line, freetype.a needs harfbuzz symbols
+		target_link_libraries(${TARGET_LIST} PRIVATE ${GTK_LIBRARIES} HarfBuzz::HarfBuzz)
 	endif(LINUX)
 
 	if (WIN32)
