@@ -1152,7 +1152,9 @@ static bool createSwapchainResources(SwapchainContext& ctx, VkSurfaceKHR surface
 	std::vector<VkSurfaceFormatKHR> formats(formatCount);
 	vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &formatCount, formats.data());
 
-	// pick a format: prefer R8G8B8A8_UNORM + SRGB_NONLINEAR, otherwise take first available
+	// pick a non-srgb (UNORM) surface format: the renderer writes sRGB encoded
+	// values, so an _SRGB swapchain format would apply a second gamma conversion
+	// and wash the colors out (common when running through xwayland)
 	VkSurfaceFormatKHR chosenFormat = formats[0];
 	if (formatCount == 1 && formats[0].format == VK_FORMAT_UNDEFINED)
 	{
@@ -1161,17 +1163,31 @@ static bool createSwapchainResources(SwapchainContext& ctx, VkSurfaceKHR surface
 	}
 	else
 	{
-		bool found = false;
-		for (auto& f : formats)
+		i32 bestUnorm = -1;
+		i32 anyUnorm = -1;
+
+		for (u32 i = 0; i < formatCount; i++)
 		{
-			if (f.format == VK_FORMAT_R8G8B8A8_UNORM && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+			auto& f = formats[i];
+			bool isUnorm = f.format == VK_FORMAT_R8G8B8A8_UNORM || f.format == VK_FORMAT_B8G8R8A8_UNORM;
+
+			if (!isUnorm)
+				continue;
+
+			if (f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
 			{
-				chosenFormat = f;
-				found = true;
+				bestUnorm = (i32)i;
 				break;
 			}
+
+			if (anyUnorm < 0)
+				anyUnorm = (i32)i;
 		}
-		if (!found) chosenFormat = formats[0];
+
+		if (bestUnorm >= 0)
+			chosenFormat = formats[bestUnorm];
+		else if (anyUnorm >= 0)
+			chosenFormat = formats[anyUnorm];
 	}
 	ctx.format = chosenFormat.format;
 
