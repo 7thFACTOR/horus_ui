@@ -94,10 +94,6 @@ macro(link_libs TARGET_LIST)
 		  "user32" "gdi32" "ole32" "oleaut32"  "uuid" "opengl32" "winmm" "setupapi" "version" "imm32")
 	endif(WINDOWS)
 
-	if(LINUX)
-		target_link_libraries(${TARGET_LIST} PUBLIC "X11" "Xi" "dl" "pthread" "Xext" "GL")
-	endif(LINUX)
-
 	if(APPLE)
 		target_link_libraries(${TARGET_LIST} PUBLIC "dl" "ForceFeedback.framework" "CoreVideo.framework" "Cocoa.framework"
 		  "IOKit.framework" "Carbon.framework" "CoreAudio.framework" "AudioToolbox.framework" "OpenGL.framework")
@@ -113,14 +109,12 @@ macro(link_libs TARGET_LIST)
 
 		#target_compile_options(${TARGET_LIST} PRIVATE -Werror=return-type -std=c++17 -lstdc++fs)
 
-		if(CMAKE_BUILD_TYPE MATCHES Debug)
-			target_link_libraries(${TARGET_LIST} PUBLIC SDL3::SDL3 Vulkan::Vulkan libjsoncpp.a libGL.so libfreetype.so)
-		else(CMAKE_BUILD_TYPE MATCHES Debug)
-			target_link_libraries(${TARGET_LIST} PUBLIC SDL3::SDL3 Vulkan::Vulkan libjsoncpp.so libGL.so libfreetype.so)
-		endif(CMAKE_BUILD_TYPE MATCHES Debug)
-
 		# gtk and harfbuzz must come after freetype on the link line, freetype.a needs harfbuzz symbols
 		target_link_libraries(${TARGET_LIST} PRIVATE ${GTK_LIBRARIES} HarfBuzz::HarfBuzz)
+
+		# freetype and jsoncpp are linked through their cmake targets so their
+		# dependencies (png, zlib, bzip2, brotli, harfbuzz) come along automatically
+		target_link_libraries(${TARGET_LIST} PUBLIC SDL3::SDL3 Vulkan::Vulkan jsoncpp_static freetype libGL.so)
 	endif(LINUX)
 
 	if (WIN32)
