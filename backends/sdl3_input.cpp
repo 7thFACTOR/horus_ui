@@ -571,18 +571,18 @@ static void addSdlEvent(SDL_Event& ev)
 		auto proxy = findSdlWindow(SDL_GetWindowFromID(ev.window.windowID));
 		if (proxy)
 		{
+			if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
+			{
+				resizeSwapchainForSdlWindowVk(proxy->sdlWindow);
+			}
 #ifdef _WINDOWS
-			if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11 && proxy->dx11SwapChain)
+			else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11 && proxy->dx11SwapChain)
 			{
 				resizeSwapchainForSdlWindowDx11(proxy);
 			}
 			else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX12 && proxy->dx12SwapChain)
 			{
 				resizeSwapchainForSdlWindowDx12(proxy);
-			}
-			else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
-			{
-				resizeSwapchainForSdlWindowVk(proxy->sdlWindow);
 			}
 #endif
 		}
