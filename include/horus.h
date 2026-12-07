@@ -4262,6 +4262,148 @@ HUI_API bool treeNodeBegin(const char* label, bool* expandedVar = nullptr, Selec
 /// End the currently open tree node section
 HUI_API void treeNodeEnd();
 
+/// The maximum number of custom icons drawn in the left gutter of a hierarchy row
+static constexpr u32 hierarchyMaxLeftIcons = 8;
+/// The maximum number of custom buttons drawn after a hierarchy row label
+static constexpr u32 hierarchyMaxRowButtons = 4;
+
+/// Flags for a hierarchy row, resolved by the data source for each row
+enum class HierarchyItemFlags : u32
+{
+	None = 0,
+	HasChildren = HUI_BIT(0),
+	Expanded = HUI_BIT(1),
+	Selected = HUI_BIT(2),
+	Disabled = HUI_BIT(3)
+};
+HUI_ENUM_AS_FLAGS(HierarchyItemFlags);
+
+/// An icon drawn in the left gutter of a hierarchy row, before the indentation
+struct HierarchyLeftIcon
+{
+	HImage image = 0;
+	bool visible = true; /// false hides it unless the row is hovered, useful for editor flags like visibility or lock
+	bool dimmed = false; /// draw at reduced alpha while the flag is off
+};
+
+/// A button drawn after a hierarchy row label
+struct HierarchyRowButton
+{
+	HImage image = 0;
+};
+
+/// The data supplied by the application for one hierarchy row
+struct HierarchyItemInfo
+{
+	const char* label = nullptr;
+	HImage icon = 0; /// object icon drawn before the label
+	HImage endIcon = 0; /// optional icon drawn at the far right of the row
+	Color textColor = Color::transparent; /// optional custom label color, transparent keeps the theme color
+	HierarchyItemFlags flags = HierarchyItemFlags::None;
+	u32 depth = 0; /// the indentation level of the row
+	HierarchyLeftIcon leftIcons[hierarchyMaxLeftIcons];
+	u32 leftIconCount = 0;
+	HierarchyRowButton buttons[hierarchyMaxRowButtons];
+	u32 buttonCount = 0;
+};
+
+/// The application data source of the hierarchy widget, all rows are addressed by their visible index
+struct HierarchyDataSource
+{
+	void* userData = nullptr;
+	/// Returns the number of visible rows, the flattened expanded hierarchy
+	u32 (*getItemCount)(void* userData) = nullptr;
+	/// Fills the info for a row index, return false to skip the row
+	bool (*getItem)(void* userData, u32 index, HierarchyItemInfo& outItem) = nullptr;
+	/// The number of left gutter icon slots reserved for every row, 0 for none
+	u32 leftIconCount = 0;
+};
+
+/// The in-place rename state of a hierarchy row, drawn instead of the row label
+struct HierarchyRenameState
+{
+	i32 index = -1; /// the row index being renamed, -1 when no rename is active
+	char* text = nullptr; /// the text buffer edited by the user
+	u32 textSize = 0; /// the size of the text buffer
+	bool started = false; /// set true to focus the input and select all its text
+	bool cancelled = false; /// [out] true when the rename was cancelled with Esc
+	bool finished = false; /// [out] true when the rename input lost focus
+	bool hadFocus = false; /// internal, tracks that the input got focus at least once
+};
+
+/// How a dragged hierarchy row would be dropped relative to the target row
+enum class HierarchyDropMode : u32
+{
+	None = 0,
+	Before, /// insert before the target row
+	After, /// insert after the target row
+	Into /// become a child of the target row
+};
+
+/// The drag and reorder state of a hierarchy widget, owned by the caller and kept between frames
+struct HierarchyDragState
+{
+	bool dragging = false; /// true while a row is dragged past the start threshold
+	i32 draggedRow = -1; /// the row index the drag started on, -1 when idle
+	i32 hoveredRow = -1; /// the row under the mouse while dragging
+	HierarchyDropMode dropMode = HierarchyDropMode::None; /// how the dragged row would be dropped on hoveredRow
+	Rect indicatorRect; /// screen rect of the drop indicator line drawn this frame
+	Point dragStartMouse; /// internal, the mouse position at the drag start
+};
+
+/// A reorder reported by the hierarchy widget, the application applies it to its data source
+struct HierarchyMove
+{
+	bool moved = false; /// true when a drop was reported this frame
+	i32 fromRow = -1; /// the row the drag started on
+	i32 toRow = -1; /// the row it was dropped on
+	HierarchyDropMode mode = HierarchyDropMode::None; /// before/after/into the target row
+};
+
+/// The interaction result of a hierarchy widget frame
+struct HierarchyResult
+{
+	i32 clicked = -1; /// the row clicked in the label/row area
+	i32 doubleClicked = -1; /// the row double clicked
+	bool doubleClickedOnLabel = false; /// the double click was on the label part of the row
+	i32 rightClicked = -1; /// the row right clicked
+	i32 pressed = -1; /// the row that received a left mouse down this frame
+	bool pressedOnLabel = false; /// the mouse down was on the label part of the row
+	i32 arrowClicked = -1; /// the row whose expand/collapse arrow was clicked
+	i32 hovered = -1; /// the row under the mouse
+	i32 leftIconClicked = -1; /// the row whose left gutter icon was clicked
+	u32 leftIconIndex = 0; /// the index of the left gutter icon that was clicked
+	i32 buttonClicked = -1; /// the row whose trailing button was clicked
+	u32 buttonIndex = 0; /// the index of the trailing button that was clicked
+	i32 endIconClicked = -1; /// the row whose far right end icon was clicked
+	HierarchyMove move; /// a reorder reported on drop, only when a drag state is passed
+	bool focused = false; /// true while this widget owns the keyboard focus (taken on a row press) and its dock window/tab is the focused one
+	i32 keyFocusRow = -1; /// the row keyboard navigation (up/down) moved to, the app should select it
+	i32 keyCollapseRow = -1; /// the row to collapse (left arrow on an expanded row)
+	i32 keyExpandRow = -1; /// the row to expand (right arrow on a collapsed row)
+	i32 keyRenameRow = -1; /// the row to start renaming (F2), the selected row or the one under the mouse
+	// layout values in screen pixels, so applications can position overlays and drop indicators
+	f32 rowHeight = 0.0f;
+	f32 iconSize = 0.0f;
+	f32 leftGutterWidth = 0.0f;
+	f32 indentWidth = 0.0f;
+	i32 firstVisible = 0;
+	i32 lastVisible = -1;
+	Rect contentRect; /// the rect of the row area, the row at index i starts at contentRect.y + i * rowHeight
+};
+
+/// Draw a virtualized scene hierarchy widget, rows are supplied by the data source
+/// \param id unique widget id
+/// \param dataSource the application rows provider
+/// \param scrollOffset the persistent scroll offset, stored by the caller
+/// \param height the height of the widget in ui units, 0 fills the remaining layout height
+/// \param rowHeight the row height in ui units, 0 uses the theme line height
+/// \param rename optional in-place rename state, drawn instead of the row label
+/// \param drag optional drag and reorder state, when passed the widget handles row dragging,
+/// draws the drop indicator and reports a HierarchyMove in the result on drop
+/// \return the interaction result of this frame
+HUI_API HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point& scrollOffset, f32 height = 0.0f, f32 rowHeight = 0.0f, HierarchyRenameState* rename = nullptr, HierarchyDragState* drag = nullptr);
+
 /// Draw a dropdown widget
 /// \param selectedIndex the current selected item index
 /// \param items an array of strings for the items

@@ -123,6 +123,40 @@ static void drawSmileyIcon(Rgba32* pixels, u32 w, u32 h)
 	}
 }
 
+// a node of the hierarchy widget demo tree
+struct DemoHierarchyNode
+{
+	const char* label = "";
+	i32 parent = -1;
+	bool expanded = true;
+	bool visible = true;
+	bool locked = false;
+	bool isPrefab = false;
+};
+
+// draw a right pointing arrow, used as the go to prefab affordance on hierarchy rows
+static void drawPrefabArrowIcon(Rgba32* pixels, u32 w, u32 h)
+{
+	f32 cx = (f32)w * 0.5f;
+	f32 cy = (f32)h * 0.5f;
+	f32 barHalf = (f32)h * 0.13f;
+
+	for (u32 y = 0; y < h; y++)
+	{
+		for (u32 x = 0; x < w; x++)
+		{
+			f32 px = (f32)x + 0.5f;
+			f32 py = (f32)y + 0.5f;
+			bool inBar = std::fabs(py - cy) <= barHalf && px <= (f32)w * 0.72f;
+			bool inHead = px >= (f32)w * 0.55f && px <= (f32)w * 0.82f
+				&& std::fabs(py - cy) <= (px - (f32)w * 0.55f) / ((f32)w * 0.27f) * ((f32)h * 0.5f);
+
+			if (inBar || inHead)
+				pixels[y * w + x] = 0xFFFFFFFFu;
+		}
+	}
+}
+
 struct DemoState
 {
 	// button
@@ -556,6 +590,17 @@ struct DemoState
 	bool treeFolderAExpanded = false;
 	bool treeFolderBExpanded = false;
 
+	// hierarchy widget demo
+	bool expandHierarchy = false;
+	bool disableHierarchy = false;
+	std::vector<DemoHierarchyNode> hierarchyNodes;
+	std::vector<u32> hierarchyRows;
+	i32 hierarchySelected = -1;
+	Point hierarchyScroll = { 0, 0 };
+	HierarchyDragState hierarchyDrag;
+	HImage iconPrefabArrow = 0;
+	char hierarchyInfo[128] = { 0 };
+
 	// invisible table with 3 lists
 	std::vector<std::string> tableListA = { "Apple", "Banana", "Cherry", "Date", "Elderberry" };
 	std::vector<std::string> tableListB = { "Fig", "Grape", "Honeydew", "Kiwi" };
@@ -569,6 +614,80 @@ struct DemoState
 };
 
 static DemoState demo;
+
+static u32 demoHierarchyItemCount(void* userData)
+{
+	auto state = (DemoState*)userData;
+
+	return (u32)state->hierarchyRows.size();
+}
+
+static bool demoHierarchyItem(void* userData, u32 index, HierarchyItemInfo& outItem)
+{
+	auto state = (DemoState*)userData;
+
+	if (index >= state->hierarchyRows.size())
+		return false;
+
+	i32 nodeIndex = (i32)state->hierarchyRows[index];
+	const DemoHierarchyNode& node = state->hierarchyNodes[nodeIndex];
+
+	// the depth is the number of ancestors
+	outItem.depth = 0;
+
+	for (i32 parent = node.parent; parent >= 0; parent = state->hierarchyNodes[parent].parent)
+		outItem.depth++;
+
+	outItem.label = node.label;
+	outItem.icon = themeGetImage(themeGet(), "__WHITEIMAGE__");
+	outItem.flags = HierarchyItemFlags::None;
+
+	bool hasChildren = false;
+
+	for (const DemoHierarchyNode& other : state->hierarchyNodes)
+	{
+		if (other.parent == nodeIndex)
+		{
+			hasChildren = true;
+			break;
+		}
+	}
+
+	if (hasChildren)
+		outItem.flags = outItem.flags | HierarchyItemFlags::HasChildren;
+
+	if (node.expanded)
+		outItem.flags = outItem.flags | HierarchyItemFlags::Expanded;
+
+	if (state->hierarchySelected == nodeIndex)
+		outItem.flags = outItem.flags | HierarchyItemFlags::Selected;
+
+	// left gutter flags: visibility and lock, dimmed while off
+	outItem.leftIconCount = 2;
+	outItem.leftIcons[0].image = demo.iconSmiley;
+	outItem.leftIcons[0].visible = !node.visible;
+	outItem.leftIcons[0].dimmed = node.visible;
+	outItem.leftIcons[1].image = demo.iconSmiley;
+	outItem.leftIcons[1].visible = node.locked;
+	outItem.leftIcons[1].dimmed = !node.locked;
+
+	// prefabs stand out with a custom text color and a go to prefab end icon
+	if (node.isPrefab)
+	{
+		outItem.textColor = Color::fromU8(102, 178, 255);
+		outItem.endIcon = demo.iconPrefabArrow;
+	}
+
+	// the root row shows the custom end icon and a trailing row button
+	if (nodeIndex == 0)
+	{
+		outItem.endIcon = demo.iconSmiley;
+		outItem.buttonCount = 1;
+		outItem.buttons[0].image = demo.iconSmiley;
+	}
+
+	return true;
+}
 
 struct DemoHistoryValue
 {
@@ -1530,6 +1649,7 @@ void showDemo()
 
 		// Create a single smiley icon
 		demo.iconSmiley = createIcon("demo/icon_smiley", 32, drawSmileyIcon);
+		demo.iconPrefabArrow = createIcon("demo/icon_prefab_arrow", 32, drawPrefabArrowIcon);
 	}
 
 	if (!demo.animationEditorInitialized)
@@ -5375,6 +5495,144 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 			treeNodeEnd();
 		}
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// virtualized hierarchy widget
+	// ------------------------------------------------------------------
+	if (expandableBegin("Hierarchy Widget", &demo.expandHierarchy))
+	{
+		check("Disable##Hierarchy", &demo.disableHierarchy);
+		widgetPushDisabled(demo.disableHierarchy);
+
+		label("A virtualized hierarchy driven by a data source, with customizable left gutter flags, object and end icons and trailing row buttons:");
+		label("Click a row to select it, the arrow toggles children, the left gutter icons toggle arbitrary per row flags. Prefabs show a custom text color and a go to prefab end icon:");
+
+		if (demo.hierarchyNodes.empty())
+		{
+			auto addNode = [&](const char* label, i32 parent)
+			{
+				DemoHierarchyNode node;
+				node.label = label;
+				node.parent = parent;
+				demo.hierarchyNodes.push_back(node);
+
+				return (i32)demo.hierarchyNodes.size() - 1;
+			};
+
+			i32 root = addNode("SampleScene", -1);
+			addNode("Main Camera", root);
+			addNode("Directional Light", root);
+			i32 treeNode = addNode("Tree", root);
+			addNode("Branch", treeNode);
+			addNode("Leaf", treeNode);
+			i32 ui = addNode("UI", root);
+			addNode("Canvas", ui);
+			i32 prefab = addNode("Crate (Prefab)", root);
+			demo.hierarchyNodes[prefab].isPrefab = true;
+		}
+
+		// flatten the visible nodes, only expanded subtrees are submitted
+		demo.hierarchyRows.clear();
+
+		auto collectRows = [&](auto&& self, i32 nodeIndex) -> void
+		{
+			demo.hierarchyRows.push_back((u32)nodeIndex);
+
+			if (!demo.hierarchyNodes[nodeIndex].expanded)
+				return;
+
+			for (i32 i = 0; i < (i32)demo.hierarchyNodes.size(); i++)
+				if (demo.hierarchyNodes[i].parent == nodeIndex)
+					self(self, i);
+		};
+
+		for (i32 i = 0; i < (i32)demo.hierarchyNodes.size(); i++)
+			if (demo.hierarchyNodes[i].parent < 0)
+				collectRows(collectRows, i);
+
+		HierarchyDataSource hierarchySource;
+		hierarchySource.userData = &demo;
+		hierarchySource.getItemCount = demoHierarchyItemCount;
+		hierarchySource.getItem = demoHierarchyItem;
+		hierarchySource.leftIconCount = 2;
+
+		HierarchyResult hierarchyResult = hierarchy("##demoHierarchy", hierarchySource, demo.hierarchyScroll, 260.0f, 0.0f, nullptr, &demo.hierarchyDrag);
+
+		if (hierarchyResult.arrowClicked >= 0)
+		{
+			i32 nodeIndex = (i32)demo.hierarchyRows[hierarchyResult.arrowClicked];
+
+			demo.hierarchyNodes[nodeIndex].expanded = !demo.hierarchyNodes[nodeIndex].expanded;
+			demo.hierarchySelected = nodeIndex;
+		}
+
+		// keyboard navigation: up/down select, left/right collapse or expand
+		if (hierarchyResult.keyFocusRow >= 0)
+			demo.hierarchySelected = (i32)demo.hierarchyRows[hierarchyResult.keyFocusRow];
+
+		if (hierarchyResult.keyCollapseRow >= 0)
+			demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.keyCollapseRow]].expanded = false;
+
+		if (hierarchyResult.keyExpandRow >= 0)
+			demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.keyExpandRow]].expanded = true;
+
+		// the end icon of a prefab row opens the prefab
+		if (hierarchyResult.endIconClicked >= 0)
+		{
+			const DemoHierarchyNode& node = demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.endIconClicked]];
+
+			snprintf(demo.hierarchyInfo, sizeof(demo.hierarchyInfo), "Opened prefab '%s'", node.label);
+		}
+
+		if (demo.hierarchyInfo[0])
+			label(demo.hierarchyInfo);
+
+		if (hierarchyResult.move.moved)
+		{
+			i32 from = (i32)demo.hierarchyRows[hierarchyResult.move.fromRow];
+			i32 to = (i32)demo.hierarchyRows[hierarchyResult.move.toRow];
+
+			// dropping into a node makes it a child, before/after keep the target's parent
+			i32 newParent = hierarchyResult.move.mode == HierarchyDropMode::Into
+				? to
+				: demo.hierarchyNodes[to].parent;
+
+			// a node cannot be moved below itself or one of its own descendants
+			bool invalid = false;
+
+			for (i32 parent = newParent; parent >= 0; parent = demo.hierarchyNodes[parent].parent)
+			{
+				if (parent == from)
+				{
+					invalid = true;
+					break;
+				}
+			}
+
+			if (!invalid)
+			{
+				demo.hierarchyNodes[from].parent = newParent;
+				demo.hierarchyNodes[to].expanded = true;
+				demo.hierarchySelected = from;
+			}
+		}
+
+		if (hierarchyResult.leftIconClicked >= 0)
+		{
+			DemoHierarchyNode& node = demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.leftIconClicked]];
+
+			if (hierarchyResult.leftIconIndex == 0)
+				node.visible = !node.visible;
+			else if (hierarchyResult.leftIconIndex == 1)
+				node.locked = !node.locked;
+		}
+
+		if (hierarchyResult.pressed >= 0)
+			demo.hierarchySelected = (i32)demo.hierarchyRows[hierarchyResult.pressed];
 
 		widgetPopDisabled();
 		expandableEnd();

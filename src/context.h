@@ -140,6 +140,10 @@ struct Context
 	Point dropDownScrollViewPos;
 	std::unordered_map<WidgetId, ScrollViewState> scrollViewState;
 
+	// element pressed by the hierarchy widget, per widget id, so a click is only
+	// reported for the icon or button that also received the mouse down
+	std::unordered_map<WidgetId, u64> hierarchyPressedElements;
+
 	// Themes
 	Theme* theme = nullptr;
 	std::vector<Theme*> themes;
