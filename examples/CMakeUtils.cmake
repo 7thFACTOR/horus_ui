@@ -55,7 +55,7 @@ endif(WINDOWS)
 macro(add_source_group FILTER_NAME SOURCE_PATH TARGET_LIST)
    file(TO_NATIVE_PATH ${FILTER_NAME} NEW_FILTER_NAME)
    if (WIN32 OR LINUX)
-      file(GLOB TEMP_SRC
+      file(GLOB TEMP_SRC CONFIGURE_DEPENDS
          "${SOURCE_PATH}/*.h"
          "${SOURCE_PATH}/*.inl"
          "${SOURCE_PATH}/*.cpp"
@@ -65,7 +65,7 @@ macro(add_source_group FILTER_NAME SOURCE_PATH TARGET_LIST)
       )
    endif(WIN32 OR LINUX)
    if (APPLE)
-      file(GLOB TEMP_SRC
+      file(GLOB TEMP_SRC CONFIGURE_DEPENDS
          "${SOURCE_PATH}/*.h"
          "${SOURCE_PATH}/*.cpp"
          "${SOURCE_PATH}/*.mm"

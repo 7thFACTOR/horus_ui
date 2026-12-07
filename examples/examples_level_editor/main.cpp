@@ -45,11 +45,9 @@ static std::vector<std::string> materialIconNames;
 
 // separate from the asset drag type so tree drags never look like asset drops
 static const u32 assetDragDropType = 100;
-static const u32 sceneTreeDragDropType = 101;
 static const u32 materialDragDropType = 102;
 static const u32 levelEditorLayoutVersion = 3;
 
-static const f32 treeDragStartDistance = 4.0f;
 static const f32 uiScaleSteps[] = { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 
 static const char* appStateFilename = "app_state.json";
@@ -75,6 +73,7 @@ struct SceneObject
 	bool visible = true;
 	bool locked = false;
 	bool isStatic = false;
+	bool isPrefab = false;
 	bool collision = true;
 	bool trigger = false;
 	bool expanded = true;
@@ -169,7 +168,6 @@ struct LevelEditorState
 	u64 nextObjectId = 1;
 	hui::Point treeScroll = 0;
 	std::vector<SceneTreeRow> treeRows;
-	f32 treeRowHeight = 0.0f;
 	hui::Point inspectorScroll = 0;
 	char objectSearch[128] = { 0 };
 
@@ -241,19 +239,18 @@ struct LevelEditorState
 	hui::Point viewportRectEnd = 0;
 	std::vector<SceneObject*> sceneSelection;
 
-	SceneObject* treeDragObject = nullptr;
-	hui::Point treeDragStartMouse = 0;
-	bool treeDragging = false;
+	hui::HierarchyDragState treeDrag;
 	std::vector<SceneObject*> treeDragObjects;
 	SceneTreeDropTarget treeDropTarget;
 
 	SceneObject* treeSelectionAnchor = nullptr;
 	SceneObject* treePendingClickCollapse = nullptr;
 	SceneObject* treeRenameObject = nullptr;
-	char treeRenameId[64] = { 0 };
+	SceneObject* treeRenameOnRelease = nullptr;
 	char treeRenameText[64] = { 0 };
 	bool treeRenameCancelled = false;
 	bool treeRenameJustStarted = false;
+	bool treeRenameHadFocus = false;
 
 	bool showSceneTree = true;
 	bool showInspector = true;
@@ -371,14 +368,15 @@ static void resetSceneInteractions(LevelEditorState& state)
 	state.viewportDragSnapshot = SceneSnapshot();
 	state.viewportDragSnapshotValid = false;
 	state.viewportRectSelecting = false;
-	state.treeDragObject = nullptr;
-	state.treeDragging = false;
+	state.treeDrag = hui::HierarchyDragState();
 	state.treeDragObjects.clear();
 	state.treeDropTarget = SceneTreeDropTarget();
 	state.treePendingClickCollapse = nullptr;
 	state.treeRenameObject = nullptr;
+	state.treeRenameOnRelease = nullptr;
 	state.treeRenameCancelled = false;
 	state.treeRenameJustStarted = false;
+	state.treeRenameHadFocus = false;
 	state.treeRows.clear();
 }
 
@@ -779,20 +777,19 @@ static bool performSceneTreeDrop(LevelEditorState& state)
 	return true;
 }
 
-// keep the original name as the widget id so the text input can take over the
-// capture the row label grabbed on mouse-down
+// start an in-place rename of the object, drawn by the hierarchy widget instead of the row label
 static void beginSceneTreeRename(LevelEditorState& state, SceneObject* obj)
 {
 	state.treeRenameObject = obj;
-	snprintf(state.treeRenameId, sizeof(state.treeRenameId), "%s", obj->name);
+	state.treeRenameOnRelease = nullptr;
 	snprintf(state.treeRenameText, sizeof(state.treeRenameText), "%s", obj->name);
 
-	state.treeDragObject = nullptr;
-	state.treeDragging = false;
+	state.treeDrag = hui::HierarchyDragState();
 	state.treeDragObjects.clear();
 	state.treeDropTarget = SceneTreeDropTarget();
 	state.treeRenameCancelled = false;
 	state.treeRenameJustStarted = true;
+	state.treeRenameHadFocus = false;
 	hui::forceRepaint();
 }
 
@@ -832,13 +829,12 @@ void deleteObject(LevelEditorState& state, SceneObject* obj)
 	state.treeDragObjects.erase(std::remove(state.treeDragObjects.begin(), state.treeDragObjects.end(), obj),
 		state.treeDragObjects.end());
 
-	if (state.treeDragObject == obj)
+	if (state.treeDrag.draggedRow >= 0 && state.treeDrag.draggedRow < (i32)state.treeRows.size()
+		&& state.treeRows[state.treeDrag.draggedRow].object == obj)
 	{
-		state.treeDragObject = nullptr;
-		state.treeDragging = false;
+		state.treeDrag = hui::HierarchyDragState();
 		state.treeDragObjects.clear();
 		state.treeDropTarget = SceneTreeDropTarget();
-		hui::dragDropEnd();
 		hui::windowReleaseCapture();
 	}
 
@@ -956,6 +952,13 @@ void buildDummyScene(LevelEditorState& state)
 	lamp2->position[0] = 60;
 	lamp2->position[2] = 30;
 	lamp2->color = hui::Color::yellow;
+
+	// a prefab instance, it shows a custom text color and a go to prefab icon in the tree
+	SceneObject* crate = createObject(state, "Crate (Prefab)", "Prefab", city);
+	crate->position[0] = 40;
+	crate->position[2] = 5;
+	crate->isPrefab = true;
+	crate->color = hui::Color::fromU8(180, 200, 120);
 
 	SceneObject* spawn = createObject(state, "PlayerSpawn", "Marker", world);
 	spawn->position[0] = -40;
@@ -2083,395 +2086,63 @@ void drawMainToolbar(LevelEditorState& state)
 	}
 }
 
-void drawSceneTreeNode(LevelEditorState& state, SceneObject* obj, u32 depth, f32* rowTopOut = nullptr)
+// data source callbacks for the generic hierarchy widget
+u32 sceneTreeItemCount(void* userData)
 {
-	hui::idPush((void*)obj);
-	hui::tableRowNext();
+	auto state = (LevelEditorState*)userData;
 
-	hui::Rect cellRect = hui::tableCellGetRect();
+	return (u32)state->treeRows.size();
+}
 
-	if (rowTopOut)
-		*rowTopOut = cellRect.y;
-	hui::Point rowBasePos = hui::widgetGetPosition();
+bool sceneTreeItemInfo(void* userData, u32 index, hui::HierarchyItemInfo& outItem)
+{
+	auto& state = *(LevelEditorState*)userData;
 
-	bool hasChildren = !obj->children.empty();
+	if (index >= state.treeRows.size())
+		return false;
 
-	// match the icons to the real height of the row (the selectable/text box).
-	// tableCellGetRect() is in screen pixels, image() expects unscaled height.
-	f32 scale = hui::scaleGet();
-	f32 iconSize = scale > 0.0f ? cellRect.height / scale : 0.0f;
+	const SceneTreeRow& row = state.treeRows[index];
+	SceneObject* obj = row.object;
 
-	if (iconSize <= 0.0f)
-		iconSize = hui::contextGetSettings().lineHeight > 0.0f ? hui::contextGetSettings().lineHeight : 16.0f;
+	outItem.label = obj->name;
+	outItem.icon = state.iconObject;
+	outItem.depth = row.depth;
+	outItem.flags = hui::HierarchyItemFlags::None;
 
-	// image() takes an unscaled size, while the icon gutter steps are in screen pixels
-	f32 iconStep = iconSize * scale;
+	if (!obj->children.empty())
+		outItem.flags = outItem.flags | hui::HierarchyItemFlags::HasChildren;
 
-	// the whole row is hoverable, so the view/lock icons can appear anywhere on it
-	hui::Rect rowRect(cellRect.x, cellRect.y, cellRect.width, cellRect.height);
-	bool layerActive = hui::layerIsActive();
-	bool rowHovered = layerActive && hui::windowIsMouseOver() && rowRect.contains(hui::mouseGetPosition());
+	if (obj->expanded)
+		outItem.flags = outItem.flags | hui::HierarchyItemFlags::Expanded;
 
-	// Unity-like full-row highlight. Colors come from the theme; tableRowSetColor
-	// paints behind every widget in the row, including the hidden/lock icons.
-	// Selection takes priority over hover.
-	bool rowSelected = isObjectSelected(state, obj);
+	if (isObjectSelected(state, obj))
+		outItem.flags = outItem.flags | hui::HierarchyItemFlags::Selected;
 
-	if (rowSelected || rowHovered)
+	// the layer flags live in a fixed gutter on the left, off flags are dimmed
+	// and only appear while hovering the row
+	outItem.leftIconCount = 2;
+	outItem.leftIcons[0].image = materialIcon("visibility_off");
+	outItem.leftIcons[0].visible = !obj->visible;
+	outItem.leftIcons[0].dimmed = obj->visible;
+	outItem.leftIcons[1].image = materialIcon("lock");
+	outItem.leftIcons[1].visible = obj->locked;
+	outItem.leftIcons[1].dimmed = !obj->locked;
+
+	// prefab instances stand out with a custom text color and a go to prefab end icon
+	if (obj->isPrefab)
 	{
-		hui::Color rowColor = hui::themeGetUserWidgetElementParameterColor(
-			hui::themeGet(), "sceneTreeRow", "default",
-			rowSelected ? "selectedColor" : "hoverColor",
-			hui::Color::transparent);
-
-		hui::tableRowSetColor(rowColor);
+		outItem.textColor = hui::Color::fromU8(102, 178, 255);
+		outItem.endIcon = materialIcon("arrow_forward");
 	}
 
-	// icons live in a fixed gutter on the left; they are visible when the flag is
-	// set, otherwise only while the row is hovered. A flag that is only previewed
-	// on hover uses a dim variant; a set flag is drawn at full alpha.
-	bool hideSet = !obj->visible;
-	bool showView = hideSet || rowHovered;
-	bool showLock = obj->locked || rowHovered;
-
-	// A flag preview is dimmed while merely hovering the row, but becomes fully
-	// white when the pointer is over that particular icon (Unity-style).
-	hui::Rect viewIconRect(rowBasePos.x, rowBasePos.y, iconStep, iconStep);
-	hui::Rect lockIconRect(rowBasePos.x + iconStep, rowBasePos.y, iconStep, iconStep);
-	const hui::Point mousePos = hui::mouseGetPosition();
-	bool viewIconHovered = layerActive && hui::windowIsMouseOver() && viewIconRect.contains(mousePos);
-	bool lockIconHovered = layerActive && hui::windowIsMouseOver() && lockIconRect.contains(mousePos);
-
-	hui::HImage viewIcon = materialIcon(hideSet || viewIconHovered ? "visibility_off" : "visibility_off_dim");
-	hui::HImage lockIcon = materialIcon(obj->locked || lockIconHovered ? "lock" : "lock_dim");
-
-	if (showView && viewIcon)
-	{
-		hui::widgetPushPosition();
-		hui::widgetSetPosition(rowBasePos);
-		if (hui::image(viewIcon, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
-		{
-			SceneSnapshot before = captureSceneSnapshot(state);
-
-			obj->visible = !obj->visible;
-			pushSceneHistory(state, obj->visible ? "Show Object" : "Hide Object", std::move(before));
-			hui::forceRepaint();
-		}
-		hui::widgetPopPosition();
-	}
-
-	if (showLock && lockIcon)
-	{
-		hui::widgetPushPosition();
-		hui::widgetSetPosition({ rowBasePos.x + iconStep, rowBasePos.y });
-		if (hui::image(lockIcon, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
-		{
-			SceneSnapshot before = captureSceneSnapshot(state);
-
-			obj->locked = !obj->locked;
-			pushSceneHistory(state, obj->locked ? "Lock Object" : "Unlock Object", std::move(before));
-			hui::forceRepaint();
-		}
-		hui::widgetPopPosition();
-	}
-
-	// indented content: expand arrow, object icon, then the label
-	f32 indent = depth * 18.0f * hui::scaleGet();
-	f32 contentX = rowBasePos.x + 2.0f * iconStep + indent + (hasChildren ? 0.0f : iconStep);
-	hui::widgetSetPosition({ contentX, rowBasePos.y });
-
-	if (hasChildren)
-	{
-		hui::HImage arrow = obj->expanded ? state.iconArrowOpen : state.iconArrowClosed;
-
-		if (arrow)
-		{
-			hui::image(arrow, iconSize, hui::HAlignType::Left, hui::VAlignType::Center);
-
-			// expand/collapse on mouse-down so a row drag or capture release on
-			// mouse-up cannot swallow the arrow click
-			const hui::InputEvent& arrowEv = hui::inputEventGet();
-
-			if (hui::widgetIsHovered()
-				&& arrowEv.type == hui::InputEvent::Type::MouseDown
-				&& arrowEv.mouse.button == hui::MouseButton::Left)
-			{
-				selectSceneTreeSingle(state, obj);
-				obj->expanded = !obj->expanded;
-				state.treeDragObject = nullptr;
-				state.treePendingClickCollapse = nullptr;
-				hui::windowReleaseCapture();
-				hui::inputEventCancel();
-				hui::forceRepaint();
-			}
-		}
-
-		hui::sameLine();
-	}
-
-	if (state.iconObject && hui::image(state.iconObject, iconSize, hui::HAlignType::Left, hui::VAlignType::Center))
-		selectSceneTreeSingle(state, obj);
-
-	hui::sameLine();
-
-	// plain label: a selectable would paint its own body over the themed row
-	// highlight, so selection is handled on the whole row instead. Clicking the
-	// content of an already-selected row swaps it for an in-place editor using
-	// the same widget id, so the capture taken on mouse-down goes to the text input.
-	hui::Rect labelRect;
-
-	if (state.treeRenameObject == obj)
-	{
-		const hui::InputEvent& renameEv = hui::inputEventGet();
-
-		// esc aborts the rename and keeps the original name
-		if (renameEv.type == hui::InputEvent::Type::Key
-			&& renameEv.key.down
-			&& renameEv.key.code == hui::KeyCode::Esc)
-		{
-			state.treeRenameCancelled = true;
-		}
-
-		if (state.treeRenameJustStarted)
-		{
-			hui::textInputStartEdit(state.treeRenameId);
-			state.treeRenameJustStarted = false;
-		}
-
-		hui::widgetSetNextHeight(iconSize);
-		hui::textInput(state.treeRenameId, state.treeRenameText, sizeof(state.treeRenameText), hui::TextInputFlags::AutoSelectAll);
-
-		if (!hui::widgetIsFocused())
-		{
-			if (!state.treeRenameCancelled && state.treeRenameText[0] && strcmp(obj->name, state.treeRenameText) != 0)
-			{
-				SceneSnapshot before = captureSceneSnapshot(state);
-
-				snprintf(obj->name, sizeof(obj->name), "%s", state.treeRenameText);
-				appendLog(state, LogEntry::Level::Info, std::string("Renamed object to '") + obj->name + "'");
-				pushSceneHistory(state, "Rename Object", std::move(before));
-			}
-
-			state.treeRenameObject = nullptr;
-			state.treeRenameCancelled = false;
-			hui::forceRepaint();
-		}
-	}
-	else
-	{
-		if (rowSelected)
-		{
-			// keep the name readable on the selection color (dark blue in most
-			// themes, orange in the builtin one)
-			hui::Color selectedColor = hui::themeGetUserWidgetElementParameterColor(
-				hui::themeGet(), "sceneTreeRow", "default", "selectedColor",
-				hui::Color::fromU8(38, 118, 185));
-			f32 luma = selectedColor.r * 0.299f + selectedColor.g * 0.587f + selectedColor.b * 0.114f;
-
-			hui::labelCustomColor(obj->name, luma > 0.6f ? hui::Color::black : hui::Color::white, hui::HAlignType::Left);
-		}
-		else
-		{
-			hui::label(obj->name);
-		}
-
-		labelRect = hui::widgetGetRect();
-	}
-
-	const hui::InputEvent& ev = hui::inputEventGet();
-
-	if (!state.treeRenameObject && rowHovered
-		&& ev.type == hui::InputEvent::Type::MouseDown
-		&& ev.mouse.button == hui::MouseButton::Left)
-	{
-		bool ctrlDown = hui::has(ev.mouse.modifiers, hui::KeyModifiers::Control);
-		bool shiftDown = hui::has(ev.mouse.modifiers, hui::KeyModifiers::Shift);
-
-		if (shiftDown)
-		{
-			// shift extends from the last clicked row to this one, ctrl+shift adds the range
-			state.treePendingClickCollapse = nullptr;
-			selectSceneTreeRange(state, obj, ctrlDown);
-			hui::forceRepaint();
-		}
-		else if (ctrlDown)
-		{
-			// ctrl toggles a single row in or out of the selection
-			state.treePendingClickCollapse = nullptr;
-			toggleSceneTreeSelection(state, obj);
-			hui::forceRepaint();
-		}
-		else if (rowSelected && mousePos.x >= labelRect.x && sceneSelectionCount(state) <= 1)
-		{
-			beginSceneTreeRename(state, obj);
-		}
-		else if (mousePos.x >= labelRect.x)
-		{
-			if (rowSelected && sceneSelectionCount(state) > 1)
-			{
-				// keep the multi-selection for a possible drag, but collapse it to
-				// this row on mouse-up when no drag started, like a normal click
-				setSceneSelection(state, sceneSelectionList(state), obj);
-				state.treePendingClickCollapse = obj;
-			}
-			else
-			{
-				selectSceneTreeSingle(state, obj);
-				state.treePendingClickCollapse = nullptr;
-			}
-
-			// start a hierarchy drag only from the label part; the arrow and icon
-			// gutter keep their own click behavior, and grabbing the capture here
-			// would swallow their mouse-up clicks
-			state.treeDragObject = obj;
-			state.treeDragStartMouse = mousePos;
-			state.treeDragging = false;
-			state.treeDragObjects.clear();
-		}
-		else
-		{
-			// clicking the icon gutter keeps its own behavior and only focuses the row
-			selectSceneTreeSingle(state, obj);
-			state.treePendingClickCollapse = nullptr;
-		}
-	}
-
-	bool invalidDropTarget = false;
-
-	for (SceneObject* dragged : state.treeDragObjects)
-	{
-		if (dragged == obj || isAncestorOf(dragged, obj))
-		{
-			invalidDropTarget = true;
-			break;
-		}
-	}
-
-	if (state.treeDragging && rowHovered && !obj->locked && !invalidDropTarget)
-	{
-		f32 relY = (mousePos.y - rowRect.y) / rowRect.height;
-		SceneTreeDropMode mode = SceneTreeDropMode::Into;
-
-		if (relY < 0.25f)
-			mode = SceneTreeDropMode::Before;
-		else if (relY > 0.75f)
-			mode = SceneTreeDropMode::After;
-
-		state.treeDropTarget.object = obj;
-		state.treeDropTarget.parent = obj->parent;
-		state.treeDropTarget.index = sceneObjectIndex(state, obj);
-		state.treeDropTarget.mode = mode;
-
-		hui::renderSetLineStyle(hui::LineStyle(hui::Color::fromU8(90, 180, 255), 2.0f));
-
-		const f32 lineX0 = contentX + (mode == SceneTreeDropMode::Into ? iconStep : 0.0f);
-		const f32 lineX1 = rowRect.right() - 4.0f;
-
-		if (mode == SceneTreeDropMode::Before)
-		{
-			const f32 y = rowRect.y + 1.0f;
-			hui::renderDrawLine({ lineX0, y }, { lineX1, y });
-		}
-		else if (mode == SceneTreeDropMode::After)
-		{
-			const f32 y = rowRect.bottom() - 1.0f;
-			hui::renderDrawLine({ lineX0, y }, { lineX1, y });
-		}
-		else
-		{
-			// dropping into an object: draw the line at the child indent level
-			const f32 y = rowRect.bottom() - 2.0f;
-			hui::renderDrawLine({ lineX0, y }, { lineX1, y });
-		}
-
-		hui::renderSetLineStyle(hui::LineStyle(hui::Color::white, 1.0f));
-	}
-
-	hui::idPop();
+	return true;
 }
 
 void drawSceneTree(LevelEditorState& state)
 {
 	const hui::InputEvent& ev = hui::inputEventGet();
 
-	if (hui::layerIsActive()
-		&& hui::windowIsMouseOver()
-		&& ev.type == hui::InputEvent::Type::Key
-		&& ev.key.down
-		&& ev.key.code == hui::KeyCode::Delete
-		&& sceneSelectionCount(state) > 0)
-	{
-		deleteSelectionUndoable(state);
-	}
-
-	const hui::Point treeMouse = hui::mouseGetPosition();
-	bool treeLeftDown = HUI_SERVICES.isMouseButtonDownNow && HUI_SERVICES.isMouseButtonDownNow(hui::MouseButton::Left);
-
-	if (state.treeDragObject)
-	{
-		f32 treeDragDistance = state.treeDragStartMouse.getDistance(treeMouse);
-		bool treeMouseUp = ev.type == hui::InputEvent::Type::MouseUp && ev.mouse.button == hui::MouseButton::Left;
-
-		if (!treeLeftDown
-			|| treeMouseUp
-			|| ev.type == hui::InputEvent::Type::WindowLostFocus)
-		{
-			if (state.treeDragging)
-			{
-				performSceneTreeDrop(state);
-				hui::dragDropEnd();
-			}
-			else if (state.treePendingClickCollapse)
-			{
-				// a click without a drag collapses the kept multi-selection
-				selectSceneTreeSingle(state, state.treePendingClickCollapse);
-			}
-
-			state.treePendingClickCollapse = nullptr;
-
-			// buttonBehavior() on the row label/icon grabs the widget capture on
-			// mouse-down. If the row is gone by mouse-up, that capture is never
-			// released and every other window stops responding. Release it here.
-			hui::windowReleaseCapture();
-
-			state.treeDragObject = nullptr;
-			state.treeDragging = false;
-			state.treeDragObjects.clear();
-			state.treeDropTarget = SceneTreeDropTarget();
-			hui::forceRepaint();
-		}
-		else if (!state.treeDragging
-			&& !state.treeDragObject->locked
-			&& treeDragDistance >= treeDragStartDistance)
-		{
-			state.treeDragging = true;
-			state.treePendingClickCollapse = nullptr;
-			state.treeDragObjects.clear();
-
-			// dragging any row of a multi-selection moves the whole selection
-			std::vector<SceneObject*> selection = sceneSelectionList(state);
-			bool dragIsSelected = std::find(selection.begin(), selection.end(), state.treeDragObject) != selection.end();
-
-			if (!dragIsSelected)
-				selection.clear();
-
-			if (selection.empty())
-				selection.push_back(state.treeDragObject);
-
-			for (SceneObject* obj : selection)
-			{
-				if (obj && !obj->locked)
-					state.treeDragObjects.push_back(obj);
-			}
-
-			// dragDropBegin() clears ctx->widget.captureId, so the capture taken
-			// by the row's label/image widgets cannot leak after the drop.
-			hui::dragDropBegin(sceneTreeDragDropType, state.treeDragObject);
-			hui::windowReleaseCapture();
-		}
-	}
-
-	// recomputed every frame while dragging; rows set it again below
+	// recomputed every frame while dragging; the widget reports the drop on release
 	state.treeDropTarget = SceneTreeDropTarget();
 
 	f32 sceneBarScale = hui::scaleGet();
@@ -2577,68 +2248,241 @@ void drawSceneTree(LevelEditorState& state)
 			collectVisibleRows(collectVisibleRows, root, 0);
 	}
 
-	// a single borderless column is used only for stable row positioning; the
-	// hierarchy itself is drawn manually as indented labels with icons
-	hui::scrollViewBegin("##treeScroll", hui::layoutGetRemainingHeight(), state.treeScroll, hui::Point(0, 0), hui::ScrollViewFlags::NoHorizontalScroll);
+	hui::HierarchyDataSource treeSource;
+	treeSource.userData = &state;
+	treeSource.getItemCount = sceneTreeItemCount;
+	treeSource.getItem = sceneTreeItemInfo;
+	treeSource.leftIconCount = 2;
 
-	hui::Point contentStart = hui::widgetGetPosition();
-	f32 scale = hui::scaleGet();
-	f32 rowHeight = state.treeRowHeight > 0.0f
-		? state.treeRowHeight
-		: hui::contextGetSettings().lineHeight * scale + 4.0f;
-	f32 scrollOffset = (std::max)(state.treeScroll.y, 0.0f);
-	f32 viewHeight = hui::layoutGetSize().y;
-	u32 totalRows = (u32)state.treeRows.size();
-	u32 firstRow = totalRows > 0
-		? (u32)(std::max)(0.0f, std::floor(scrollOffset / rowHeight) - 1.0f)
-		: 0;
-	u32 lastRow = (u32)(std::min)((f32)totalRows, std::ceil((scrollOffset + viewHeight) / rowHeight) + 1.0f);
+	hui::HierarchyRenameState renameState;
 
-	if (firstRow > totalRows)
-		firstRow = totalRows;
-
-	if (lastRow < firstRow)
-		lastRow = firstRow;
-
-	// start the table at the first row that can be visible
-	hui::widgetSetPosition({ contentStart.x, contentStart.y + (f32)firstRow * rowHeight });
-
-	// every row has the same height; the pitch between the first two drawn rows
-	// is the exact value used to position the whole virtual list
-	f32 prevRowTop = 0.0f;
-	bool havePrevRowTop = false;
-	f32 tableTop = contentStart.y;
-
-	if (hui::tableBegin("##sceneTreeTable", 1, 0, hui::TableFlags::Stretch))
+	if (state.treeRenameObject && sceneTreeRowIndex(state, state.treeRenameObject) >= 0)
 	{
-		hui::tableColumnSetup(0, 0.0f, hui::TableColumnFlags::Stretch);
-		tableTop = hui::widgetGetPosition().y;
-
-		for (u32 i = firstRow; i < lastRow; i++)
-		{
-			const SceneTreeRow& row = state.treeRows[i];
-			f32 rowTop = 0.0f;
-			drawSceneTreeNode(state, row.object, row.depth, &rowTop);
-
-			if (havePrevRowTop)
-			{
-				f32 rowPitch = rowTop - prevRowTop;
-
-				if (rowPitch > 1.0f)
-					state.treeRowHeight = rowPitch;
-			}
-
-			prevRowTop = rowTop;
-			havePrevRowTop = true;
-		}
-
-		hui::tableEnd();
+		renameState.index = sceneTreeRowIndex(state, state.treeRenameObject);
+		renameState.text = state.treeRenameText;
+		renameState.textSize = (u32)sizeof(state.treeRenameText);
+		renameState.started = state.treeRenameJustStarted;
+		renameState.cancelled = state.treeRenameCancelled;
+		renameState.hadFocus = state.treeRenameHadFocus;
 	}
 
-	// report the full virtual height so the scrollbar covers every row
-	hui::widgetSetPosition({ contentStart.x, tableTop + (f32)(totalRows - firstRow) * rowHeight });
+	hui::HierarchyResult tree = hui::hierarchy(
+		"##sceneTreeHierarchy", treeSource, state.treeScroll, 0.0f, 0.0f,
+		renameState.index >= 0 ? &renameState : nullptr, &state.treeDrag);
 
-	state.treeScroll = hui::scrollViewEnd();
+	if (state.treeRenameJustStarted)
+		state.treeRenameJustStarted = false;
+
+	// an active drag is a move, not a click, so a pending collapse is dropped
+	if (state.treeDrag.dragging)
+		state.treePendingClickCollapse = nullptr;
+
+	// keep the cancel and focus flags across frames, the rename state struct is rebuilt every frame
+	state.treeRenameCancelled = renameState.cancelled;
+	state.treeRenameHadFocus = renameState.hadFocus;
+
+	if (state.treeRenameObject && renameState.finished)
+	{
+		if (!renameState.cancelled && state.treeRenameText[0]
+			&& strcmp(state.treeRenameObject->name, state.treeRenameText) != 0)
+		{
+			SceneSnapshot before = captureSceneSnapshot(state);
+
+			snprintf(state.treeRenameObject->name, sizeof(state.treeRenameObject->name), "%s", state.treeRenameText);
+			appendLog(state, LogEntry::Level::Info, std::string("Renamed object to '") + state.treeRenameObject->name + "'");
+			pushSceneHistory(state, "Rename Object", std::move(before));
+		}
+
+		state.treeRenameObject = nullptr;
+		state.treeRenameCancelled = false;
+		state.treeRenameHadFocus = false;
+		hui::forceRepaint();
+	}
+
+	// expand/collapse arrow, toggled on mouse down inside the widget
+	if (tree.arrowClicked >= 0 && tree.arrowClicked < (i32)state.treeRows.size())
+	{
+		SceneObject* obj = state.treeRows[tree.arrowClicked].object;
+
+		selectSceneTreeSingle(state, obj);
+		obj->expanded = !obj->expanded;
+		state.treePendingClickCollapse = nullptr;
+		hui::windowReleaseCapture();
+		hui::forceRepaint();
+	}
+
+	// left gutter flags: visibility then lock
+	if (tree.leftIconClicked >= 0 && tree.leftIconClicked < (i32)state.treeRows.size())
+	{
+		SceneObject* obj = state.treeRows[tree.leftIconClicked].object;
+		SceneSnapshot before = captureSceneSnapshot(state);
+
+		if (tree.leftIconIndex == 0)
+		{
+			obj->visible = !obj->visible;
+			pushSceneHistory(state, obj->visible ? "Show Object" : "Hide Object", std::move(before));
+		}
+		else if (tree.leftIconIndex == 1)
+		{
+			obj->locked = !obj->locked;
+			pushSceneHistory(state, obj->locked ? "Lock Object" : "Unlock Object", std::move(before));
+		}
+
+		hui::forceRepaint();
+	}
+
+	// the end icon of a prefab row opens the prefab
+	if (tree.endIconClicked >= 0 && tree.endIconClicked < (i32)state.treeRows.size())
+	{
+		SceneObject* obj = state.treeRows[tree.endIconClicked].object;
+
+		selectSceneTreeSingle(state, obj);
+		appendLog(state, LogEntry::Level::Info, std::string("Opened prefab '") + obj->name + "'");
+	}
+
+	// keyboard navigation: up/down move the selection, left/right collapse or expand
+	if (tree.focused && ev.type == hui::InputEvent::Type::Key
+		&& ev.key.down && ev.key.code == hui::KeyCode::Delete
+		&& sceneSelectionCount(state) > 0)
+	{
+		deleteSelectionUndoable(state);
+	}
+
+	if (tree.keyFocusRow >= 0 && tree.keyFocusRow < (i32)state.treeRows.size())
+		selectSceneTreeSingle(state, state.treeRows[tree.keyFocusRow].object);
+
+	if (tree.keyCollapseRow >= 0 && tree.keyCollapseRow < (i32)state.treeRows.size())
+	{
+		state.treeRows[tree.keyCollapseRow].object->expanded = false;
+		hui::forceRepaint();
+	}
+
+	if (tree.keyExpandRow >= 0 && tree.keyExpandRow < (i32)state.treeRows.size())
+	{
+		state.treeRows[tree.keyExpandRow].object->expanded = true;
+		hui::forceRepaint();
+	}
+
+	// F2 starts an in-place rename on the selected (or hovered) row
+	if (tree.keyRenameRow >= 0 && tree.keyRenameRow < (i32)state.treeRows.size()
+		&& !state.treeRenameObject)
+	{
+		beginSceneTreeRename(state, state.treeRows[tree.keyRenameRow].object);
+	}
+
+	if (tree.pressed >= 0 && tree.pressed < (i32)state.treeRows.size() && !state.treeRenameObject)
+	{
+		SceneObject* obj = state.treeRows[tree.pressed].object;
+		const hui::InputEvent& pressEv = hui::inputEventGet();
+		bool ctrlDown = hui::has(pressEv.mouse.modifiers, hui::KeyModifiers::Control);
+		bool shiftDown = hui::has(pressEv.mouse.modifiers, hui::KeyModifiers::Shift);
+
+		// a click on an already selected row starts an in-place rename on release
+		state.treeRenameOnRelease = (tree.pressedOnLabel && !ctrlDown && !shiftDown
+			&& isObjectSelected(state, obj) && sceneSelectionCount(state) <= 1) ? obj : nullptr;
+
+		// locked objects cannot be dragged, stop the widget from tracking a drag
+		if (obj->locked)
+			state.treeDrag = hui::HierarchyDragState();
+
+		if (shiftDown)
+		{
+			// shift extends from the last clicked row to this one, ctrl+shift adds the range
+			state.treePendingClickCollapse = nullptr;
+			selectSceneTreeRange(state, obj, ctrlDown);
+			hui::forceRepaint();
+		}
+		else if (ctrlDown)
+		{
+			// ctrl toggles a single row in or out of the selection
+			state.treePendingClickCollapse = nullptr;
+			toggleSceneTreeSelection(state, obj);
+			hui::forceRepaint();
+		}
+		else if (tree.pressedOnLabel)
+		{
+			if (isObjectSelected(state, obj) && sceneSelectionCount(state) > 1)
+			{
+				// keep the multi-selection for a possible drag, but collapse it to
+				// this row on a click without a drag, like a normal click
+				setSceneSelection(state, sceneSelectionList(state), obj);
+				state.treePendingClickCollapse = obj;
+			}
+			else
+			{
+				selectSceneTreeSingle(state, obj);
+				state.treePendingClickCollapse = nullptr;
+			}
+		}
+		else
+		{
+			// clicking the arrow or an icon only focuses the row
+			selectSceneTreeSingle(state, obj);
+			state.treePendingClickCollapse = nullptr;
+		}
+	}
+
+	// a click without a drag collapses a kept multi-selection to the clicked row,
+	// and a click on the already selected row starts an in-place rename
+	if (tree.clicked >= 0 && tree.clicked < (i32)state.treeRows.size())
+	{
+		if (state.treePendingClickCollapse)
+		{
+			selectSceneTreeSingle(state, state.treePendingClickCollapse);
+			state.treePendingClickCollapse = nullptr;
+		}
+
+		if (state.treeRenameOnRelease
+			&& state.treeRenameOnRelease == state.treeRows[tree.clicked].object
+			&& !state.treeRenameObject)
+		{
+			beginSceneTreeRename(state, state.treeRenameOnRelease);
+		}
+
+		state.treeRenameOnRelease = nullptr;
+	}
+
+	// the widget handled the drag and reports the drop, apply it to the scene
+	if (tree.move.moved
+		&& tree.move.fromRow >= 0 && tree.move.fromRow < (i32)state.treeRows.size()
+		&& tree.move.toRow >= 0 && tree.move.toRow < (i32)state.treeRows.size())
+	{
+		SceneObject* dragged = state.treeRows[tree.move.fromRow].object;
+		SceneObject* target = state.treeRows[tree.move.toRow].object;
+
+		if (!target->locked)
+		{
+			state.treeDragObjects.clear();
+
+			// dragging any row of a multi-selection moves the whole selection
+			std::vector<SceneObject*> selection = sceneSelectionList(state);
+			bool dragIsSelected = std::find(selection.begin(), selection.end(), dragged) != selection.end();
+
+			if (dragIsSelected)
+			{
+				for (SceneObject* obj : selection)
+					if (obj && !obj->locked)
+						state.treeDragObjects.push_back(obj);
+			}
+
+			if (state.treeDragObjects.empty())
+				state.treeDragObjects.push_back(dragged);
+
+			state.treeDropTarget.object = target;
+			state.treeDropTarget.parent = target->parent;
+			state.treeDropTarget.index = sceneObjectIndex(state, target);
+			state.treeDropTarget.mode = tree.move.mode == hui::HierarchyDropMode::Before
+				? SceneTreeDropMode::Before
+				: (tree.move.mode == hui::HierarchyDropMode::After ? SceneTreeDropMode::After : SceneTreeDropMode::Into);
+
+			performSceneTreeDrop(state);
+
+			state.treeDragObjects.clear();
+			state.treeDropTarget = SceneTreeDropTarget();
+			state.treePendingClickCollapse = nullptr;
+			hui::forceRepaint();
+		}
+	}
 }
 
 // select an asset and reveal its folder, used by the reference editor target button
@@ -2952,6 +2796,7 @@ static SceneObject* createObjectFromAsset(LevelEditorState& state, u32 assetInde
 	if (strcmp(asset.type, "Prefab") == 0)
 	{
 		obj = createObject(state, asset.name.c_str(), "Prefab", parent);
+		obj->isPrefab = true;
 		obj->color = hui::Color::fromU8(180, 200, 120);
 	}
 	else
@@ -4971,7 +4816,6 @@ int main(int argc, char** args)
 						state.themeIndex = newThemeIndex;
 
 						// the new theme may use different row heights
-						state.treeRowHeight = 0.0f;
 						state.logRowHeight = 0.0f;
 
 						appendLog(state, LogEntry::Level::Info, (std::string("Theme changed to ") + editorThemeNames[newThemeIndex]).c_str());
@@ -4994,7 +4838,6 @@ int main(int argc, char** args)
 					hui::themeBuild(theme);
 					uploadThemeAtlas();
 
-					state.treeRowHeight = 0.0f;
 					state.logRowHeight = 0.0f;
 
 					hui::themeGetWidgetElementInfo(
@@ -5020,7 +4863,6 @@ int main(int argc, char** args)
 				uploadThemeAtlas();
 
 				// row heights are in scaled pixels, the old measurement is stale
-				state.treeRowHeight = 0.0f;
 				state.logRowHeight = 0.0f;
 
 				hui::themeGetWidgetElementInfo(
