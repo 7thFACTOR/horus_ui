@@ -330,10 +330,12 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	Image* imgXAxis = createImageFromPixels(theme, "flat/xaxis", xaxisPixels, 11, 22);
 	Image* imgYAxis = createImageFromPixels(theme, "flat/yaxis", yaxisPixels, 11, 22);
 	Image* imgZAxis = createImageFromPixels(theme, "flat/zaxis", zaxisPixels, 11, 22);
+	Image* imgWAxis = createImageFromPixels(theme, "flat/waxis", waxisPixels, 11, 22);
 
 	addUserElementImage(theme, "axisBoxXImage", imgXAxis);
 	addUserElementImage(theme, "axisBoxYImage", imgYAxis);
 	addUserElementImage(theme, "axisBoxZImage", imgZAxis);
+	addUserElementImage(theme, "axisBoxWImage", imgWAxis);
 
 	// the select/clear reference icons and the row height of the object reference editor
 	Image* imgTarget = createImageFromPixels(theme, "flat/target", targetPixels, 14, 14);

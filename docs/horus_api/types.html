@@ -313,6 +313,52 @@
 		<p class="brief">An automatic profiler frame scope, begins a frame on construction and ends it on destruction. <code>HUI_PERF_FRAME(name)</code> creates one at the current scope.</p>
 	</div>
 
+	<h2>Hierarchy &amp; inspector types</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyDataSource</span></code></div>
+		<p class="brief">The application data source of the <code>hierarchy</code> widget, all rows are addressed by their visible index: <code>userData</code>, the <code>getItemCount</code> callback returning the number of visible (flattened expanded) rows, the <code>getItem</code> callback filling a <code>HierarchyItemInfo</code> for a row index (return false to skip the row) and <code>leftIconCount</code>, the number of left gutter icon slots reserved on every row.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyItemInfo</span></code></div>
+		<p class="brief">The data supplied for one hierarchy row: <code>label</code>, <code>icon</code> drawn before the label, an optional far right <code>endIcon</code>, an optional custom <code>textColor</code> (transparent keeps the theme color), the <code>flags</code> (has children, expanded, selected, disabled), the nesting <code>depth</code>, the <code>leftIcons</code> gutter icons and the trailing <code>buttons</code> drawn after the label.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyLeftIcon</span> { <span class="kw">HImage</span> image; <span class="kw">bool</span> visible; <span class="kw">bool</span> dimmed; };</code></div>
+		<p class="brief">An icon drawn in the left gutter of a hierarchy row, before the indentation. When <code>visible</code> is false it is only drawn while the row is hovered, useful for editor flags like visibility or lock; <code>dimmed</code> draws it at reduced alpha while the flag is off.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyRowButton</span> { <span class="kw">HImage</span> image; };</code></div>
+		<p class="brief">A button drawn after a hierarchy row label.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyRenameState</span></code></div>
+		<p class="brief">The in-place rename state of a hierarchy row, drawn instead of the row label: the row <code>index</code>, the <code>text</code> buffer and its <code>textSize</code>, the <code>started</code> flag that focuses the input and selects all its text, and the <code>cancelled</code>/<code>finished</code> results set when the rename was cancelled with Esc or the input lost focus.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyDragState</span></code></div>
+		<p class="brief">The drag and reorder state of a hierarchy widget, owned by the caller and kept between frames: <code>dragging</code>, the <code>draggedRow</code> and <code>hoveredRow</code>, the <code>dropMode</code> (before/after/into the target), the <code>indicatorRect</code> of the drop line drawn this frame and the internal drag start mouse position.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyMove</span> { <span class="kw">bool</span> moved; <span class="kw">i32</span> fromRow; <span class="kw">i32</span> toRow; <span class="kw">HierarchyDropMode</span> mode; };</code></div>
+		<p class="brief">A reorder reported by the hierarchy widget on drop: <code>moved</code> is true when a drop was reported this frame, <code>fromRow</code> and <code>toRow</code> are the dragged and target rows and <code>mode</code> is how it was dropped relative to the target. The application applies it to its data source.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyResult</span></code></div>
+		<p class="brief">The interaction result of a hierarchy widget frame: the <code>clicked</code>, <code>doubleClicked</code>, <code>rightClicked</code>, <code>pressed</code> and <code>hovered</code> rows, the <code>doubleClickedOnLabel</code> and <code>pressedOnLabel</code> flags, the clicked <code>arrowClicked</code> row, the clicked left gutter icon row and index (<code>leftIconClicked</code>, <code>leftIconIndex</code>), the clicked trailing button row and index (<code>buttonClicked</code>, <code>buttonIndex</code>), the clicked far right <code>endIconClicked</code> row, the <code>move</code> reorder, the keyboard <code>focused</code> flag and the <code>keyFocusRow</code>/<code>keyCollapseRow</code>/<code>keyExpandRow</code>/<code>keyRenameRow</code> actions, plus the layout values <code>rowHeight</code>, <code>iconSize</code>, <code>leftGutterWidth</code>, <code>indentWidth</code>, <code>firstVisible</code>, <code>lastVisible</code> and the row area <code>contentRect</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">InspectorPropertyInfo</span></code></div>
+		<p class="brief">A single property row drawn by the <code>inspector</code>: its <code>name</code>, <code>type</code>, pointer to the edited <code>value</code>, the optional <code>defaultValue</code> restored by Reset, the <code>minValue</code>/<code>maxValue</code> range for slider editors, the <code>scrollStep</code>, the display <code>formatStr</code> and the <code>indeterminateStr</code> shown when the value differs across a multi selection. Enums use <code>enumItems</code>/<code>enumItemCount</code>, strings use <code>textSize</code>, references use the <code>ref*</code> fields, and <code>customValueWidget</code>/<code>userData</code> draw a custom value widget. <code>changed</code> is set when the value changed this frame.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">InspectorGroup</span></code></div>
+		<p class="brief">A named group of inspector properties, drawn as an expandable section expanded by default. A null <code>name</code> draws the properties without an expandable wrapper; a caller owned <code>expanded</code> pointer overrides the internal expansion state.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">InspectorParams</span></code></div>
+		<p class="brief">The parameters of an <code>inspector</code> widget: the <code>id</code> that seeds the scroll and internal state, the <code>groups</code> and <code>groupCount</code>, the widget <code>height</code> (0 fills the remaining layout height), the <code>labelColumnWidth</code> and a persistent <code>scrollOffset</code> pointer (null uses internal state).</p>
+	</div>
+
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphSlot</span> { <span class="kw">std::string</span> name; <span class="kw">u32</span> type; };</code></div>
 		<p class="brief">A flowgraph slot (pin): the label drawn next to it and a user defined type used by the connection rules. Use <code>flowGraphSignalSlotType</code> for logic signal slots; signal slots connect only to other signal slots, signal inputs always take one connection, and <code>FlowGraphState::signalOneToOne</code> (default true) limits each signal output to one connection too.</p>
@@ -410,7 +456,7 @@
 				<tr><td><code>MultilineTextInputFlags</code></td><td><code>None, SpacesOnTab, LineNumbers, AutoSelectAll, HighlightCurrentLine, WordWrap</code></td><td>Multiline text input modes.</td></tr>
 				<tr><td><code>ListSelectionMode</code></td><td><code>Single, Multiple</code></td><td>List selection mode.</td></tr>
 				<tr><td><code>SelectableFlags</code></td><td><code>Normal, Checkable, Checked, Selected</code></td><td>Selectable/menu-item state flags.</td></tr>
-				<tr><td><code>TreeNodeFlags</code></td><td><code>Normal, ToggleOnSelect</code></td><td>Tree node flags.</td></tr>
+				<tr><td><code>TreeNodeFlags</code></td><td><code>Normal, ToggleOnSelect, NoArrow</code></td><td>Tree node flags. <code>NoArrow</code> reserves the arrow space but does not draw or react to it, for leaf nodes.</td></tr>
 				<tr><td><code>TableFlags</code></td><td><code>None, FixedFit, Stretch, FixedSize, Borders, BordersOuter, BordersInner, AltRowBg, ScrollX, Resizable, Reorderable, BordersV, BordersH</code></td><td>Table flags.</td></tr>
 				<tr><td><code>ScrollViewFlags</code></td><td><code>None, NoBorder, NoHorizontalScroll, NoPadding</code></td><td>Scroll view flags.</td></tr>
 				<tr><td><code>ScrollToItemSnapMode</code></td><td><code>Minimal, AlignStart, AlignCenter, AlignEnd</code></td><td>How the scroll view aligns when scrolling to a widget.</td></tr>
@@ -431,7 +477,10 @@
 				<tr><td><code>DateTimePickerFlags</code></td><td><code>None, ShowDate, ShowTime, ShowSeconds, PopupApplyButtons</code></td><td>Date time picker flags. With no ShowDate/ShowTime flag both parts are shown.</td></tr>
 				<tr><td><code>CircularSliderFlags</code></td><td><code>Normal, ShowValueInCenter</code></td><td>Circular slider flags.</td></tr>
 				<tr><td><code>CustomFileDialogFlags</code></td><td><code>None, SaveFile, PickFolder</code></td><td>Custom file dialog flags.</td></tr>
-				<tr><td><code>VectorEditorFlags</code></td><td><code>None, AutoSelectAll, IndeterminateX, IndeterminateY, IndeterminateZ</code></td><td>Vector editor flags.</td></tr>
+				<tr><td><code>VectorEditorFlags</code></td><td><code>None, AutoSelectAll, IndeterminateX, IndeterminateY, IndeterminateZ, IndeterminateW</code></td><td>Vector editor flags (<code>HUI_ENUM_AS_FLAGS</code>). The <code>Indeterminate*</code> flags show the indeterminate text for a component instead of its value.</td></tr>
+<tr><td><code>HierarchyItemFlags</code></td><td><code>None, HasChildren, Expanded, Selected, Disabled</code></td><td>Flags for a hierarchy row, resolved by the data source for each row (<code>HUI_ENUM_AS_FLAGS</code>).</td></tr>
+<tr><td><code>HierarchyDropMode</code></td><td><code>None, Before, After, Into</code></td><td>How a dragged hierarchy row would be dropped relative to the target row: insert before it, after it, or make it a child of it.</td></tr>
+<tr><td><code>InspectorPropertyType</code></td><td><code>U8, I8, U16, I16, U32, I32, U64, I64, F32, F64, Vec2, Vec3, Vec4, Vec2D, Vec3D, Vec4D, Bool, String, Ref, ColorFloat, ColorByte, Enum, Label, Custom</code></td><td>The property types supported by the <code>inspector</code> widget. <code>Vec</code> types use <code>f32</code> components, <code>VecD</code> types use <code>f64</code>; <code>ColorByte</code> is a packed 0xAABBGGRR value, <code>Enum</code> is a dropdown from <code>enumItems</code>, <code>Label</code> is read only text and <code>Custom</code> draws a caller supplied value widget.</td></tr>
 				<tr><td><code>TintColorType</code></td><td><code>Body, Text, All</code></td><td>What a tint color affects.</td></tr>
 				<tr><td><code>TintColorOpType</code></td><td><code>None, Multiply, Add, Subtract, Replace</code></td><td>How the tint color is combined.</td></tr>
 				<tr><td><code>OverlayDockZone</code></td><td><code>None, TopToolbar, BottomToolbar, LeftToolbar, RightToolbar, Floating</code></td><td>Dock zones for overlay toolbars.</td></tr>

@@ -2513,13 +2513,60 @@ static void revealAssetInBrowser(LevelEditorState& state, u32 assetIndex)
 	}
 }
 
-template <typename EditorFn>
-static void propGridRow(const char* name, EditorFn&& editorFn)
+// the custom value widget of the Material property, keeps the reference editor
+// and the asset browser reveal logic
+static void inspectorMaterialWidget(void* userData, void* value)
 {
-	hui::tableRowNext();
-	hui::label(name, hui::HAlignType::Right);
-	hui::tableCellNext();
-	editorFn();
+	auto& state = *(LevelEditorState*)userData;
+
+	const char* materialName = "None";
+	hui::HImage materialIconImage = state.iconMaterial;
+
+	if (state.materialRef)
+	{
+		u32 materialIndex = (u32)(uintptr_t)state.materialRef;
+
+		if (materialIndex < state.assets.size())
+		{
+			materialName = state.assets[materialIndex].name.c_str();
+			materialIconImage = state.assets[materialIndex].thumb;
+		}
+	}
+
+	bool targetClicked = hui::objectRefEditor("##materialRef", state.iconTarget, state.iconClear, materialIconImage,
+		"Material", materialName, materialDragDropType, &state.materialRef, &state.materialModified);
+
+	if (targetClicked)
+	{
+		// reveal and focus the asset browser so the user can pick a material
+		hui::windowSetVisible("asset_browser", true);
+		state.focusAssetBrowser = true;
+
+		// jump to the assigned material and select it in the browser
+		if (state.materialRef)
+		{
+			revealAssetInBrowser(state, (u32)(uintptr_t)state.materialRef);
+			state.assetJumpFrames = 2;
+		}
+	}
+
+	if (state.materialModified)
+	{
+		state.materialModified = false;
+
+		// resolve the new reference after the drop
+		std::string newMaterialName = "None";
+
+		if (state.materialRef)
+		{
+			u32 materialIndex = (u32)(uintptr_t)state.materialRef;
+
+			if (materialIndex < state.assets.size())
+				newMaterialName = state.assets[materialIndex].name;
+		}
+
+		appendLog(state, LogEntry::Level::Info, "Material set to '" + newMaterialName + "'");
+	}
 }
 
 void drawInspector(LevelEditorState& state)
@@ -2545,135 +2592,98 @@ void drawInspector(LevelEditorState& state)
 		hui::line();
 	}
 
-	hui::scrollViewBegin("##inspectorScroll", hui::layoutGetRemainingHeight(), state.inspectorScroll, hui::Point(0, 0), hui::ScrollViewFlags::NoHorizontalScroll | hui::ScrollViewFlags::NoBorder | hui::ScrollViewFlags::NoPadding);
+	// Object group: identity properties without an expandable wrapper
+	hui::InspectorPropertyInfo objectProps[2] = {};
 
-	// borderless property grid, label and value share one row
-	if (hui::tableBegin("##inspectorProps", 2, 0, hui::TableFlags::Stretch | hui::TableFlags::Resizable | hui::TableFlags::FixedSize))
+	objectProps[0].name = "Name";
+	objectProps[0].type = hui::InspectorPropertyType::String;
+	objectProps[0].value = obj->name;
+	objectProps[0].textSize = sizeof(obj->name);
+	objectProps[1].name = "Type";
+	objectProps[1].type = hui::InspectorPropertyType::Label;
+	objectProps[1].value = (void*)obj->type;
+
+	hui::InspectorPropertyInfo transformProps[3] = {};
+
+	transformProps[0].name = "Position";
+	transformProps[0].type = hui::InspectorPropertyType::Vec3;
+	transformProps[0].value = obj->position;
+	transformProps[0].scrollStep = 0.05f;
+	transformProps[1].name = "Rotation";
+	transformProps[1].type = hui::InspectorPropertyType::Vec3;
+	transformProps[1].value = obj->rotation;
+	transformProps[1].scrollStep = 0.5f;
+	transformProps[2].name = "Scale";
+	transformProps[2].type = hui::InspectorPropertyType::Vec3;
+	transformProps[2].value = obj->scale;
+	transformProps[2].scrollStep = 0.02f;
+
+	hui::InspectorPropertyInfo renderingProps[5] = {};
+
+	renderingProps[0].name = "Mesh";
+	renderingProps[0].type = hui::InspectorPropertyType::Enum;
+	renderingProps[0].value = &obj->meshIndex;
+	renderingProps[0].enumItems = meshItems;
+	renderingProps[0].enumItemCount = 6;
+	renderingProps[1].name = "Material";
+	renderingProps[1].type = hui::InspectorPropertyType::Custom;
+	renderingProps[1].customValueWidget = inspectorMaterialWidget;
+	renderingProps[1].userData = &state;
+	renderingProps[2].name = "Tint Color";
+	renderingProps[2].type = hui::InspectorPropertyType::ColorFloat;
+	renderingProps[2].value = &obj->color;
+	renderingProps[3].name = "Visible";
+	renderingProps[3].type = hui::InspectorPropertyType::Bool;
+	renderingProps[3].value = &obj->visible;
+	renderingProps[4].name = "Static";
+	renderingProps[4].type = hui::InspectorPropertyType::Bool;
+	renderingProps[4].value = &obj->isStatic;
+
+	// the warning note below the flags only shows when both are enabled
+	hui::InspectorPropertyInfo physicsProps[3] = {};
+	u32 physicsPropCount = 2;
+
+	physicsProps[0].name = "Generate Collision";
+	physicsProps[0].type = hui::InspectorPropertyType::Bool;
+	physicsProps[0].value = &obj->collision;
+	physicsProps[1].name = "Is Trigger";
+	physicsProps[1].type = hui::InspectorPropertyType::Bool;
+	physicsProps[1].value = &obj->trigger;
+
+	if (obj->collision && obj->trigger)
 	{
-		hui::tableColumnSetup(0, 110, hui::TableColumnFlags::FixedResize);
-		hui::tableColumnSetup(1, 0, hui::TableColumnFlags::Stretch);
-		hui::tableCellPaddingPush(8.0f, 4.0f);
-
-		propGridRow("Name", [&]() { hui::textInput("##objectName", obj->name, sizeof(obj->name)); });
-		propGridRow("Type", [&]()
-		{
-			hui::Color typeColor = themeUsesLightText() ? hui::Color::yellow : hui::Color::fromU8(150, 90, 0);
-			hui::labelCustomColor(obj->type, typeColor);
-		});
-
-		hui::tableRowNext();
-		hui::tableCellNext(2);
-		bool transformOpen = hui::expandable("Transform", &obj->transformExpanded);
-
-		if (transformOpen)
-		{
-			propGridRow("Position", [&]() { hui::vec3Editor("##position", obj->position[0], obj->position[1], obj->position[2], 0.05f); });
-			propGridRow("Rotation", [&]() { hui::vec3Editor("##rotation", obj->rotation[0], obj->rotation[1], obj->rotation[2], 0.5f); });
-			propGridRow("Scale", [&]() { hui::vec3Editor("##scale", obj->scale[0], obj->scale[1], obj->scale[2], 0.02f); });
-		}
-
-		hui::tableRowNext();
-		hui::tableCellNext(2);
-		bool renderingOpen = hui::expandable("Rendering", &obj->renderingExpanded);
-
-		if (renderingOpen)
-		{
-			propGridRow("Mesh", [&]() { hui::dropdown("##meshSelect", obj->meshIndex, meshItems, 6); });
-			propGridRow("Material", [&]()
-			{
-				const char* materialName = "None";
-				hui::HImage materialIconImage = state.iconMaterial;
-
-				if (state.materialRef)
-				{
-					u32 materialIndex = (u32)(uintptr_t)state.materialRef;
-
-					if (materialIndex < state.assets.size())
-					{
-						materialName = state.assets[materialIndex].name.c_str();
-						materialIconImage = state.assets[materialIndex].thumb;
-					}
-				}
-
-				bool targetClicked = hui::objectRefEditor("##materialRef", state.iconTarget, state.iconClear, materialIconImage,
-					"Material", materialName, materialDragDropType, &state.materialRef, &state.materialModified);
-
-				if (targetClicked)
-				{
-					// reveal and focus the asset browser so the user can pick a material
-					hui::windowSetVisible("asset_browser", true);
-					state.focusAssetBrowser = true;
-
-					// jump to the assigned material and select it in the browser
-					if (state.materialRef)
-					{
-						revealAssetInBrowser(state, (u32)(uintptr_t)state.materialRef);
-						state.assetJumpFrames = 2;
-					}
-				}
-
-				if (state.materialModified)
-				{
-					state.materialModified = false;
-
-					// resolve the new reference after the drop
-					std::string newMaterialName = "None";
-
-					if (state.materialRef)
-					{
-						u32 materialIndex = (u32)(uintptr_t)state.materialRef;
-
-						if (materialIndex < state.assets.size())
-							newMaterialName = state.assets[materialIndex].name;
-					}
-
-					appendLog(state, LogEntry::Level::Info, "Material set to '" + newMaterialName + "'");
-				}
-			});
-			propGridRow("Tint Color", [&]() { hui::colorPickerPopup("##tintColor", &obj->color, hui::ColorPickerFlags::ShowPalette); });
-
-			propGridRow("Visible", [&]() {
-				hui::idPush("visible");
-				hui::check("", &obj->visible);
-				hui::idPop();
-			});
-			propGridRow("Static", [&]() {
-				hui::idPush("static");
-				hui::check("", &obj->isStatic);
-				hui::idPop();
-			});
-		}
-
-		hui::tableRowNext();
-		hui::tableCellNext(2);
-		bool physicsOpen = hui::expandable("Physics", &obj->physicsExpanded);
-
-		if (physicsOpen)
-		{
-			propGridRow("Generate Collision", [&]() {
-				hui::idPush("collision");
-				hui::check("", &obj->collision);
-				hui::idPop();
-			});
-			propGridRow("Is Trigger", [&]() {
-				hui::idPush("trigger");
-				hui::check("", &obj->trigger);
-				hui::idPop();
-			});
-
-			if (obj->collision && obj->trigger)
-			{
-				hui::tableRowNext();
-				hui::tableCellNext(2);
-				hui::labelCustomColor("Triggers are not solid, overlap events only.", themeLabelTextColor());
-			}
-		}
-
-		hui::tableCellPaddingPop();
-		hui::tableEnd();
+		physicsProps[2].name = "Collision Note";
+		physicsProps[2].type = hui::InspectorPropertyType::Label;
+		physicsProps[2].value = (void*)"Triggers are not solid, overlap events only.";
+		physicsPropCount = 3;
 	}
 
-	state.inspectorScroll = hui::scrollViewEnd();
+	hui::InspectorGroup groups[4] = {};
+
+	groups[0].name = nullptr;
+	groups[0].properties = objectProps;
+	groups[0].propertyCount = 2;
+	groups[1].name = "Transform";
+	groups[1].expanded = &obj->transformExpanded;
+	groups[1].properties = transformProps;
+	groups[1].propertyCount = 3;
+	groups[2].name = "Rendering";
+	groups[2].expanded = &obj->renderingExpanded;
+	groups[2].properties = renderingProps;
+	groups[2].propertyCount = 5;
+	groups[3].name = "Physics";
+	groups[3].expanded = &obj->physicsExpanded;
+	groups[3].properties = physicsProps;
+	groups[3].propertyCount = physicsPropCount;
+
+	hui::InspectorParams params;
+
+	params.id = "inspector";
+	params.groups = groups;
+	params.groupCount = 4;
+	params.scrollOffset = &state.inspectorScroll;
+
+	hui::inspector(params);
 }
 
 static hui::Point sceneWorldToView(const hui::Rect& vp, f32 zoom, const hui::Point& pan, f32 x, f32 z)

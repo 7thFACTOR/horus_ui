@@ -29,7 +29,7 @@
 <main class="main">
 
 	<h1>Widgets</h1>
-	<p class="lead">All built-in widgets: boxes, popups, message boxes, buttons, inputs, sliders, images, progress, spinners, checks, toggles, radio, labels, markdown, expandable, tree, dropdown, list, selectable, link, 2D and 3D plots, separators, viewport, menus, tabs, and immediate state queries.</p>
+	<p class="lead">All built-in widgets: boxes, popups, message boxes, buttons, inputs, sliders, images, progress, spinners, checks, toggles, radio, labels, markdown, expandable, tree, hierarchy, property inspector, dropdown, list, selectable, link, 2D and 3D plots, separators, viewport, menus, tabs, and immediate state queries.</p>
 
 	<h2>Boxes</h2>
 	<div class="member">
@@ -359,7 +359,7 @@
 		<p class="returns">Returns the new scroll position.</p>
 	</div>
 
-	<h2>Expandable & tree nodes</h2>
+	<h2>Expandable, tree & hierarchy</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">expandable</span>(<span class="prm">const char*</span> label, <span class="prm">bool*</span> expandedVar = nullptr)</code></div>
 		<p class="brief">Draw an expandable widget.</p>
@@ -383,6 +383,29 @@
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">treeNodeEnd</span>()</code></div>
 		<p class="brief">End the currently open tree node section.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">HierarchyResult</span> <span class="fn">hierarchy</span>(<span class="prm">const char*</span> id, <span class="prm">HierarchyDataSource&</span> dataSource, <span class="prm">Point&</span> scrollOffset, <span class="prm">f32</span> height = 0.0f, <span class="prm">f32</span> rowHeight = 0.0f, <span class="prm">HierarchyRenameState*</span> rename = nullptr, <span class="prm">HierarchyDragState*</span> drag = nullptr)</code></div>
+		<p class="brief">Draw a virtualized scene hierarchy widget, rows are supplied by the data source. Rows can have a label, an icon, a far right end icon, custom left gutter icons and trailing buttons, colored text, nesting indentation, expand/collapse arrows, keyboard navigation, in-place renaming and drag reordering. The result reports clicks, hover, keyboard actions and any reorder that the application applies to its data source.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">dataSource</span> the application rows provider (<a href="types.html">HierarchyDataSource</a>)</li>
+			<li><span class="pname">scrollOffset</span> the persistent scroll offset, stored by the caller</li>
+			<li><span class="pname">height</span> the height of the widget in ui units, 0 fills the remaining layout height</li>
+			<li><span class="pname">rowHeight</span> the row height in ui units, 0 uses the theme line height</li>
+			<li><span class="pname">rename</span> optional in-place rename state (<a href="types.html">HierarchyRenameState</a>), drawn instead of the row label</li>
+			<li><span class="pname">drag</span> optional drag and reorder state (<a href="types.html">HierarchyDragState</a>); when passed the widget handles row dragging, draws the drop indicator and reports a <code>HierarchyMove</code> on drop</li>
+		</ul>
+		<p class="returns">Returns the interaction result of this frame (<a href="types.html">HierarchyResult</a>).</p>
+	</div>
+
+	<h2>Property inspector</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">inspector</span>(<span class="prm">const InspectorParams&</span> params)</code></div>
+		<p class="brief">Draw a property inspector, every property is a row with a label column and a value column. Properties support numeric, vector, bool, string, object reference, color, enum, read only label and custom value widgets, grouped in expandable sections. Right clicking a label opens a context menu with Copy/Paste/Reset; the reset copies the property default value back.</p>
+		<ul class="params">
+			<li><span class="pname">params</span> the groups and properties to draw (<a href="types.html">InspectorParams</a>)</li>
+		</ul>
 	</div>
 
 	<h2>Dropdown, list & selectable</h2>

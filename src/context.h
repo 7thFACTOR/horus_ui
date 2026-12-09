@@ -144,6 +144,14 @@ struct Context
 	// reported for the icon or button that also received the mouse down
 	std::unordered_map<WidgetId, u64> hierarchyPressedElements;
 
+	// inspector widget state, persistent scroll offsets, numeric text input buffers,
+	// the internal group expansion state and the first seen value snapshots used
+	// as the reset target when a property has no explicit default
+	std::unordered_map<WidgetId, Point> inspectorScrollState;
+	std::unordered_map<WidgetId, std::string> inspectorTextBuffers;
+	std::unordered_map<WidgetId, bool> inspectorGroupExpanded;
+	std::unordered_map<const void*, std::string> inspectorPropertyDefaults;
+
 	// Themes
 	Theme* theme = nullptr;
 	std::vector<Theme*> themes;

@@ -324,9 +324,10 @@ struct VectorEditorState
 	char strX[maxStrSize] = { 0 };
 	char strY[maxStrSize] = { 0 };
 	char strZ[maxStrSize] = { 0 };
+	char strW[maxStrSize] = { 0 };
 	WidgetId editingIndeterminateEditor = 0;
-	bool editingIndeterminate[3] = { false, false, false };
-	char indeterminateText[3][maxStrSize] = {};
+	bool editingIndeterminate[4] = { false, false, false, false };
+	char indeterminateText[4][maxStrSize] = {};
 	f32 colWidthsPRS[6];
 
 	VectorEditorState()

@@ -1838,6 +1838,13 @@
                     "border": 0,
                     "color": "0 0 128 255"
                 }
+            },
+            "axisBoxWImage": {
+                "normal": {
+                    "image": "win94/waxis",
+                    "border": 0,
+                    "color": "white"
+                }
             }
         },
         "objectRefEditor": {

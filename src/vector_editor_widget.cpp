@@ -7,24 +7,21 @@
 
 namespace hui
 {
-static const char* vecEditorAxisImages[3] = { "axisBoxXImage", "axisBoxYImage", "axisBoxZImage" };
+static const char* vecEditorAxisImages[4] = { "axisBoxXImage", "axisBoxYImage", "axisBoxZImage", "axisBoxWImage" };
 static const f32 vecEditorAxisIconHeight = 22;
 
-static bool vecEditorInternal(f64& x, f64& y, f64& z, f64 scrollStep, bool useZ, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
+static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u32 axisCount, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
 {
 	WidgetId editorId = ctx->idStack.back();
 	auto& editIndeterminate = ctx->vecEditor;
 
 	bool modified = false;
-	bool changedEndedX = false;
-	bool changedEndedY = false;
-	bool changedEndedZ = false;
+	bool changedEnded[4] = { false, false, false, false };
 
 	char fmt[16];
 	snprintf(fmt, sizeof(fmt), "%%.%ug", precision);
 
 	f32 spacing = ctx->sameLine.spacing * ctx->scale;
-	u32 axisCount = useZ ? 3 : 2;
 
 	f32 consumedX = 0.0f;
 
@@ -53,8 +50,12 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64 scrollStep, bool useZ,
 		ctx->settings.services.setAbsoluteMousePosition(editIndeterminate.hiddenCursorPos);
 		ctx->settings.services.showMouseCursor();
 		hui::windowReleaseCapture();
-		changedEndedX = changedEndedY = changedEndedZ = true;
+		changedEnded[0] = changedEnded[1] = changedEnded[2] = changedEnded[3] = true;
 	}
+
+	f64* vals[4] = { &x, &y, &z, &w };
+	char* strs[4] = { editIndeterminate.strX, editIndeterminate.strY, editIndeterminate.strZ, editIndeterminate.strW };
+	const char* inputIds[4] = { "axisEditX", "axisEditY", "axisEditZ", "axisEditW" };
 
 	for (u32 i = 0; i < axisCount; i++)
 	{
@@ -62,14 +63,15 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64 scrollStep, bool useZ,
 			hui::sameLine(-ctx->sameLine.spacing, 0);
 
 		const char* imgName = vecEditorAxisImages[i];
-		const char* inputId = (i == 0) ? "axisEditX" : (i == 1) ? "axisEditY" : "axisEditZ";
-		char* strAxis = (i == 0) ? editIndeterminate.strX : (i == 1) ? editIndeterminate.strY : editIndeterminate.strZ;
-		f64* val = (i == 0) ? &x : (i == 1) ? &y : &z;
-		bool* changeEnded = (i == 0) ? &changedEndedX : (i == 1) ? &changedEndedY : &changedEndedZ;
+		const char* inputId = inputIds[i];
+		char* strAxis = strs[i];
+		f64* val = vals[i];
+		bool* changeEnded = &changedEnded[i];
 
 		bool indeterminateAxis = (i == 0) ? has(flags, VectorEditorFlags::IndeterminateX)
 			: (i == 1) ? has(flags, VectorEditorFlags::IndeterminateY)
-			: has(flags, VectorEditorFlags::IndeterminateZ);
+			: (i == 2) ? has(flags, VectorEditorFlags::IndeterminateZ)
+			: has(flags, VectorEditorFlags::IndeterminateW);
 		bool editingIndeterminate = (editIndeterminate.editingIndeterminateEditor == editorId) && editIndeterminate.editingIndeterminate[i];
 		const char* hint = (indeterminateAxis && !editingIndeterminate) ? (indeterminateStr ? indeterminateStr : "Indeterminate") : nullptr;
 
@@ -187,7 +189,7 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64 scrollStep, bool useZ,
 		}
 	}
 
-	ctx->widget.changeEnded = changedEndedX || changedEndedY || changedEndedZ;
+	ctx->widget.changeEnded = changedEnded[0] || changedEnded[1] || changedEnded[2] || changedEnded[3];
 
 	return modified;
 }
@@ -195,7 +197,8 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64 scrollStep, bool useZ,
 bool vec3Editor(const char* id, f64& x, f64& y, f64& z, f64 scrollStep, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
 {
 	idPush(id);
-	bool ret = vecEditorInternal(x, y, z, scrollStep, true, flags, precision, indeterminateStr);
+	f64 w = 0;
+	bool ret = vecEditorInternal(x, y, z, w, scrollStep, 3, flags, precision, indeterminateStr);
 	idPop();
 
 	return ret;
@@ -203,16 +206,16 @@ bool vec3Editor(const char* id, f64& x, f64& y, f64& z, f64 scrollStep, VectorEd
 
 bool vec3Editor(const char* id, f32& x, f32& y, f32& z, f32 scrollStep, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
 {
-	idPush(id);
 	f64 xx = x, yy = y, zz = z;
 
-	auto ret = vecEditorInternal(xx, yy, zz, scrollStep, true, flags, precision, indeterminateStr);
+	idPush(id);
+	f64 w = 0;
+	auto ret = vecEditorInternal(xx, yy, zz, w, scrollStep, 3, flags, precision, indeterminateStr);
+	idPop();
 
 	x = (f32)xx;
 	y = (f32)yy;
 	z = (f32)zz;
-
-	idPop();
 
 	return ret;
 }
@@ -220,9 +223,8 @@ bool vec3Editor(const char* id, f32& x, f32& y, f32& z, f32 scrollStep, VectorEd
 bool vec2Editor(const char* id, f64& x, f64& y, f64 scrollStep, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
 {
 	idPush(id);
-	
-	f64 zz = 0;
-	bool ret = vecEditorInternal(x, y, zz, scrollStep, false, flags, precision, indeterminateStr);
+	f64 z = 0, w = 0;
+	bool ret = vecEditorInternal(x, y, z, w, scrollStep, 2, flags, precision, indeterminateStr);
 	idPop();
 
 	return ret;
@@ -230,13 +232,40 @@ bool vec2Editor(const char* id, f64& x, f64& y, f64 scrollStep, VectorEditorFlag
 
 bool vec2Editor(const char* id, f32& x, f32& y, f32 scrollStep, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
 {
+	f64 xx = x, yy = y;
+
 	idPush(id);
-	f64 xx = x, yy = y, zz = 0;
-	auto ret = vecEditorInternal(xx, yy, zz, scrollStep, false, flags, precision, indeterminateStr);
+	f64 z = 0, w = 0;
+	auto ret = vecEditorInternal(xx, yy, z, w, scrollStep, 2, flags, precision, indeterminateStr);
+	idPop();
 
 	x = (f32)xx;
 	y = (f32)yy;
+
+	return ret;
+}
+
+bool vec4Editor(const char* id, f64& x, f64& y, f64& z, f64& w, f64 scrollStep, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
+{
+	idPush(id);
+	bool ret = vecEditorInternal(x, y, z, w, scrollStep, 4, flags, precision, indeterminateStr);
 	idPop();
+
+	return ret;
+}
+
+bool vec4Editor(const char* id, f32& x, f32& y, f32& z, f32& w, f32 scrollStep, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
+{
+	f64 xx = x, yy = y, zz = z, ww = w;
+
+	idPush(id);
+	auto ret = vecEditorInternal(xx, yy, zz, ww, scrollStep, 4, flags, precision, indeterminateStr);
+	idPop();
+
+	x = (f32)xx;
+	y = (f32)yy;
+	z = (f32)zz;
+	w = (f32)ww;
 
 	return ret;
 }
