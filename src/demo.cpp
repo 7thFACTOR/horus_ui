@@ -505,8 +505,10 @@ struct DemoState
 	// vec editors
 	f32 vec2x = 1.0f, vec2y = 2.0f;
 	f32 vec3x = 1.0f, vec3y = 2.0f, vec3z = 3.0f;
+	f32 vec4x = 1.0f, vec4y = 2.0f, vec4z = 3.0f, vec4w = 4.0f;
 	f64 dvec2x = 1.0, dvec2y = 2.0;
 	f64 dvec3x = 1.0, dvec3y = 2.0, dvec3z = 3.0;
+	f64 dvec4x = 1.0, dvec4y = 2.0, dvec4z = 3.0, dvec4w = 4.0;
 	f32 multiBaseX = 1.0f, multiBaseY = 2.0f, multiBaseZ = 3.0f;
 	bool multiDiffX = true, multiDiffY = false, multiDiffZ = true;
 
@@ -553,11 +555,11 @@ struct DemoState
 	i32 pgVertexCount = 25464;
 	i32 pgTriangleCount = 50972;
 	i32 pgLodLevel = 0;
-	f32 pgPosX = 0.0f, pgPosY = 0.0f, pgPosZ = 0.0f;
-	f32 pgRotX = 0.0f, pgRotY = 0.0f, pgRotZ = 0.0f;
-	f32 pgScaleX = 1.0f, pgScaleY = 1.0f, pgScaleZ = 1.0f;
-	f32 pgBoundsMinX = -1.5f, pgBoundsMinY = -0.8f, pgBoundsMinZ = -0.7f;
-	f32 pgBoundsMaxX = 1.5f, pgBoundsMaxY = 0.8f, pgBoundsMaxZ = 0.7f;
+	f32 pgPos[3] = { 0.0f, 0.0f, 0.0f };
+	f32 pgRot[3] = { 0.0f, 0.0f, 0.0f };
+	f32 pgScale[3] = { 1.0f, 1.0f, 1.0f };
+	f32 pgBoundsMin[3] = { -1.5f, -0.8f, -0.7f };
+	f32 pgBoundsMax[3] = { 1.5f, 0.8f, 0.7f };
 	Color pgAlbedoColor = Color(0.8f, 0.6f, 0.3f, 1.0f);
 	Color pgEmissionColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
 	f32 pgRoughness = 0.65f;
@@ -571,7 +573,7 @@ struct DemoState
 	bool pgSmoothNormals = true;
 	bool pgWireframe = false;
 	bool pgFrustumCulling = true;
-	u32 pgCullMode = 1;
+	i32 pgCullMode = 1;
 	i32 pgDrawPriority = 100;
 	bool pgGroupIdentity = false;
 	bool pgGroupGeometry = false;
@@ -614,6 +616,28 @@ struct DemoState
 };
 
 static DemoState demo;
+
+// the custom value widget of the Texture Map property, a text input plus a browse button
+static void demoPropertyGridTexture(void* userData, void* value)
+{
+	auto state = (DemoState*)userData;
+
+	WidgetElementInfo btnBody;
+	themeGetWidgetElementInfo(WidgetElementId::ButtonBody, WidgetStateType::Normal, btnBody);
+	f32 btnWidth = (btnBody.border * 2.0f + renderGetTextSize("Browse").x) * scaleGet();
+	f32 spacingPx = 5.0f * scaleGet();
+	widgetSetNextWidth((layoutGetSize().x - btnWidth - spacingPx) / scaleGet());
+	textInput("##pgTexture", state->pgTexturePath, sizeof(state->pgTexturePath));
+	sameLine();
+
+	if (button("Browse"))
+	{
+		char path[512];
+
+		if (openFileDialog("*.*;*.png;*.jpg;*.jpeg;*.bmp;*.tga", "", path, sizeof(path)))
+			snprintf(state->pgTexturePath, sizeof(state->pgTexturePath), "%s", path);
+	}
+}
 
 static u32 demoHierarchyItemCount(void* userData)
 {
@@ -777,15 +801,6 @@ static void demoOnToolbarSelectAlign(i32 index)
 
 static const char* demoToolbarShapeItems[] = { "Rectangle", "Circle", "Triangle", "Hexagon", "Star" };
 static const char* demoToolbarAlignItems[] = { "Left", "Center", "Right", "Justify" };
-
-template <typename EditorFn>
-static void propGridRow(const char* name, EditorFn&& editorFn)
-{
-	tableRowNext();
-	label(name, HAlignType::Right);
-	tableCellNext();
-	editorFn();
-}
 
 // ------------------------------------------------------------------
 // paragraph demo helpers (rich text style help text)
@@ -4679,137 +4694,166 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		static const char* lodLevels[] = { "LOD 0", "LOD 1", "LOD 2", "LOD 3" };
 		static const char* shadingModes[] = { "Unlit", "Lambert", "Blinn-Phong", "PBR" };
 		static const char* cullModes[] = { "None", "Back", "Front" };
+		static const f32 scaleDefault[3] = { 1.0f, 1.0f, 1.0f };
+		static const f32 opacityDefault = 1.0f;
+		static const i32 priorityDefault = 100;
 
-		label("A two-column property table with expandable groups:");
+		label("A property inspector with groups, ranging, custom value widgets and a label context menu (right click a label for Copy/Paste/Reset):");
 		space();
 
-		if (tableBegin("##propGrid", 2, 0, TableFlags::Resizable | TableFlags::FixedSize))
-		{
-			tableColumnSetup(0, 150, TableColumnFlags::FixedResize);
-			tableColumnSetup(1, 0, TableColumnFlags::Stretch);
-			tableCellPaddingPush(10.0f, 6.0f);
+		InspectorPropertyInfo identityProps[4] = {};
 
-			// ---- identity ----
-			tableRowNext();
-			tableCellNext(2);
-			bool identityOpen = expandable("Identity", &demo.pgGroupIdentity);
+		identityProps[0].name = "Name";
+		identityProps[0].type = InspectorPropertyType::String;
+		identityProps[0].value = demo.pgMeshName;
+		identityProps[0].textSize = sizeof(demo.pgMeshName);
+		identityProps[1].name = "Tag";
+		identityProps[1].type = InspectorPropertyType::String;
+		identityProps[1].value = demo.pgTag;
+		identityProps[1].textSize = sizeof(demo.pgTag);
+		identityProps[2].name = "Layer";
+		identityProps[2].type = InspectorPropertyType::Enum;
+		identityProps[2].value = &demo.pgLayer;
+		identityProps[2].enumItems = layers;
+		identityProps[2].enumItemCount = 5;
+		identityProps[3].name = "Mesh Asset";
+		identityProps[3].type = InspectorPropertyType::Label;
+		identityProps[3].value = (void*)"assets/models/monkey.obj";
 
-			if (identityOpen)
-			{
-				propGridRow("Name", [&]() { textInput("##pgName", demo.pgMeshName, sizeof(demo.pgMeshName)); });
-				propGridRow("Tag", [&]() { textInput("##pgTag", demo.pgTag, sizeof(demo.pgTag)); });
-				propGridRow("Layer", [&]() { dropdown("##pgLayer", demo.pgLayer, layers, 5); });
-				propGridRow("Mesh Asset", [&]() { label("assets/models/monkey.obj"); });
-			}
+		InspectorPropertyInfo geometryProps[3] = {};
 
-			// ---- geometry ----
-			tableRowNext();
-			tableCellNext(2);
-			bool geometryOpen = expandable("Geometry", &demo.pgGroupGeometry);
+		geometryProps[0].name = "Vertices";
+		geometryProps[0].type = InspectorPropertyType::I32;
+		geometryProps[0].value = &demo.pgVertexCount;
+		geometryProps[1].name = "Triangles";
+		geometryProps[1].type = InspectorPropertyType::I32;
+		geometryProps[1].value = &demo.pgTriangleCount;
+		geometryProps[2].name = "LOD Level";
+		geometryProps[2].type = InspectorPropertyType::Enum;
+		geometryProps[2].value = &demo.pgLodLevel;
+		geometryProps[2].enumItems = lodLevels;
+		geometryProps[2].enumItemCount = 4;
 
-			if (geometryOpen)
-			{
-				propGridRow("Vertices", [&]() {
-					char buf[64];
-					snprintf(buf, sizeof(buf), "%d", demo.pgVertexCount);
-					label(buf);
-				});
-				propGridRow("Triangles", [&]() {
-					char buf[64];
-					snprintf(buf, sizeof(buf), "%d", demo.pgTriangleCount);
-					label(buf);
-				});
-				propGridRow("LOD Level", [&]() { dropdown("##pgLod", demo.pgLodLevel, lodLevels, 4); });
-			}
+		InspectorPropertyInfo transformProps[5] = {};
 
-			// ---- transform ----
-			tableRowNext();
-			tableCellNext(2);
-			bool transformOpen = expandable("Transform", &demo.pgGroupTransform);
+		transformProps[0].name = "Position";
+		transformProps[0].type = InspectorPropertyType::Vec3;
+		transformProps[0].value = demo.pgPos;
+		transformProps[1].name = "Rotation";
+		transformProps[1].type = InspectorPropertyType::Vec3;
+		transformProps[1].value = demo.pgRot;
+		transformProps[2].name = "Scale";
+		transformProps[2].type = InspectorPropertyType::Vec3;
+		transformProps[2].value = demo.pgScale;
+		transformProps[2].defaultValue = scaleDefault;
+		transformProps[3].name = "Bounds Min";
+		transformProps[3].type = InspectorPropertyType::Vec3;
+		transformProps[3].value = demo.pgBoundsMin;
+		transformProps[4].name = "Bounds Max";
+		transformProps[4].type = InspectorPropertyType::Vec3;
+		transformProps[4].value = demo.pgBoundsMax;
 
-			if (transformOpen)
-			{
-				propGridRow("Position", [&]() { vec3Editor("##pgPos", demo.pgPosX, demo.pgPosY, demo.pgPosZ); });
-				propGridRow("Rotation", [&]() { vec3Editor("##pgRot", demo.pgRotX, demo.pgRotY, demo.pgRotZ); });
-				propGridRow("Scale", [&]() { vec3Editor("##pgScale", demo.pgScaleX, demo.pgScaleY, demo.pgScaleZ); });
-				propGridRow("Bounds Min", [&]() { vec3Editor("##pgBMin", demo.pgBoundsMinX, demo.pgBoundsMinY, demo.pgBoundsMinZ); });
-				propGridRow("Bounds Max", [&]() { vec3Editor("##pgBMax", demo.pgBoundsMaxX, demo.pgBoundsMaxY, demo.pgBoundsMaxZ); });
-			}
+		InspectorPropertyInfo materialProps[7] = {};
 
-			// ---- material ----
-			tableRowNext();
-			tableCellNext(2);
-			bool materialOpen = expandable("Material", &demo.pgGroupMaterial);
+		materialProps[0].name = "Albedo";
+		materialProps[0].type = InspectorPropertyType::ColorFloat;
+		materialProps[0].value = &demo.pgAlbedoColor;
+		materialProps[1].name = "Emission";
+		materialProps[1].type = InspectorPropertyType::ColorFloat;
+		materialProps[1].value = &demo.pgEmissionColor;
+		materialProps[2].name = "Roughness";
+		materialProps[2].type = InspectorPropertyType::F32;
+		materialProps[2].value = &demo.pgRoughness;
+		materialProps[2].minValue = 0.0f;
+		materialProps[2].maxValue = 1.0f;
+		materialProps[3].name = "Metalness";
+		materialProps[3].type = InspectorPropertyType::F32;
+		materialProps[3].value = &demo.pgMetalness;
+		materialProps[3].minValue = 0.0f;
+		materialProps[3].maxValue = 1.0f;
+		materialProps[4].name = "Opacity";
+		materialProps[4].type = InspectorPropertyType::F32;
+		materialProps[4].value = &demo.pgOpacity;
+		materialProps[4].minValue = 0.0f;
+		materialProps[4].maxValue = 1.0f;
+		materialProps[4].defaultValue = &opacityDefault;
+		materialProps[5].name = "Shading Mode";
+		materialProps[5].type = InspectorPropertyType::Enum;
+		materialProps[5].value = &demo.pgShadingMode;
+		materialProps[5].enumItems = shadingModes;
+		materialProps[5].enumItemCount = 4;
+		materialProps[6].name = "Texture Map";
+		materialProps[6].type = InspectorPropertyType::Custom;
+		materialProps[6].customValueWidget = demoPropertyGridTexture;
+		materialProps[6].userData = &demo;
 
-			if (materialOpen)
-			{
-				propGridRow("Albedo", [&]() { colorPickerPopup("##pgAlbedo", &demo.pgAlbedoColor); });
-				propGridRow("Emission", [&]() { colorPickerPopup("##pgEmission", &demo.pgEmissionColor); });
-				propGridRow("Roughness", [&]() { sliderFloat("##pgRough", 0.0f, 1.0f, demo.pgRoughness); });
-				propGridRow("Metalness", [&]() { sliderFloat("##pgMetal", 0.0f, 1.0f, demo.pgMetalness); });
-				propGridRow("Opacity", [&]() { sliderFloat("##pgOpacity", 0.0f, 1.0f, demo.pgOpacity); });
-				propGridRow("Shading Mode", [&]() { dropdown("##pgShading", demo.pgShadingMode, shadingModes, 4); });
-				propGridRow("Texture Map", [&]() {
-					WidgetElementInfo btnBody;
-					themeGetWidgetElementInfo(WidgetElementId::ButtonBody, WidgetStateType::Normal, btnBody);
-					f32 btnWidth = (btnBody.border * 2.0f + renderGetTextSize("Browse").x) * scaleGet();
-					f32 spacingPx = 5.0f * scaleGet();
-					widgetSetNextWidth((layoutGetSize().x - btnWidth - spacingPx) / scaleGet());
-					textInput("##pgTexture", demo.pgTexturePath, sizeof(demo.pgTexturePath));
-					sameLine();
-					if (button("Browse"))
-					{
-						char path[512];
-						if (openFileDialog("*.*;*.png;*.jpg;*.jpeg;*.bmp;*.tga", "", path, sizeof(path)))
-							snprintf(demo.pgTexturePath, sizeof(demo.pgTexturePath), "%s", path);
-					}
-				});
-			}
+		InspectorPropertyInfo renderProps[8] = {};
 
-			// ---- render ----
-			tableRowNext();
-			tableCellNext(2);
-			bool renderOpen = expandable("Render", &demo.pgGroupRender);
+		renderProps[0].name = "Cast Shadows";
+		renderProps[0].type = InspectorPropertyType::Bool;
+		renderProps[0].value = &demo.pgCastShadows;
+		renderProps[1].name = "Receive Shadows";
+		renderProps[1].type = InspectorPropertyType::Bool;
+		renderProps[1].value = &demo.pgReceiveShadows;
+		renderProps[2].name = "Double-Sided";
+		renderProps[2].type = InspectorPropertyType::Bool;
+		renderProps[2].value = &demo.pgDoubleSided;
+		renderProps[3].name = "Smooth Normals";
+		renderProps[3].type = InspectorPropertyType::Bool;
+		renderProps[3].value = &demo.pgSmoothNormals;
+		renderProps[4].name = "Wireframe Overlay";
+		renderProps[4].type = InspectorPropertyType::Bool;
+		renderProps[4].value = &demo.pgWireframe;
+		renderProps[5].name = "Frustum Culling";
+		renderProps[5].type = InspectorPropertyType::Bool;
+		renderProps[5].value = &demo.pgFrustumCulling;
+		renderProps[6].name = "Cull Mode";
+		renderProps[6].type = InspectorPropertyType::Enum;
+		renderProps[6].value = &demo.pgCullMode;
+		renderProps[6].enumItems = cullModes;
+		renderProps[6].enumItemCount = 3;
+		renderProps[7].name = "Draw Priority";
+		renderProps[7].type = InspectorPropertyType::I32;
+		renderProps[7].value = &demo.pgDrawPriority;
+		renderProps[7].minValue = 0.0f;
+		renderProps[7].maxValue = 1000.0f;
+		renderProps[7].scrollStep = 10.0f;
+		renderProps[7].formatStr = "Priority %.0f";
+		renderProps[7].defaultValue = &priorityDefault;
 
-			if (renderOpen)
-			{
-				propGridRow("Cast Shadows", [&]() {
-					idPush("pgCastShadows");
-					check("", &demo.pgCastShadows);
-					idPop();
-				});
-				propGridRow("Receive Shadows", [&]() {
-					idPush("pgReceiveShadows");
-					check("", &demo.pgReceiveShadows);
-					idPop();
-				});
-				propGridRow("Double-Sided", [&]() {
-					idPush("pgDoubleSided");
-					check("", &demo.pgDoubleSided);
-					idPop();
-				});
-				propGridRow("Smooth Normals", [&]() {
-					idPush("pgSmoothNormals");
-					check("", &demo.pgSmoothNormals);
-					idPop();
-				});
-				propGridRow("Wireframe Overlay", [&]() {
-					idPush("pgWireframe");
-					check("", &demo.pgWireframe);
-					idPop();
-				});
-				propGridRow("Frustum Culling", [&]() {
-					idPush("pgFrustumCulling");
-					check("", &demo.pgFrustumCulling);
-					idPop();
-				});
-				propGridRow("Cull Mode", [&]() { buttonGroup("##pgCull", cullModes, 3, &demo.pgCullMode); });
-				propGridRow("Draw Priority", [&]() { comboSliderIntRanged(&demo.pgDrawPriority, 0, 1000, 1.0f, 10, "Priority %.0f"); });
-			}
+		InspectorGroup groups[6] = {};
 
-			tableCellPaddingPop();
-			tableEnd();
-		}
+		groups[0].name = "Identity";
+		groups[0].expanded = &demo.pgGroupIdentity;
+		groups[0].properties = identityProps;
+		groups[0].propertyCount = 4;
+		groups[1].name = "Geometry";
+		groups[1].expanded = &demo.pgGroupGeometry;
+		groups[1].properties = geometryProps;
+		groups[1].propertyCount = 3;
+		groups[2].name = "Transform";
+		groups[2].expanded = &demo.pgGroupTransform;
+		groups[2].properties = transformProps;
+		groups[2].propertyCount = 5;
+		groups[3].name = "Material";
+		groups[3].expanded = &demo.pgGroupMaterial;
+		groups[3].properties = materialProps;
+		groups[3].propertyCount = 7;
+		groups[4].name = "Render";
+		groups[4].expanded = &demo.pgGroupRender;
+		groups[4].properties = renderProps;
+		groups[4].propertyCount = 8;
+
+		InspectorParams params;
+
+		params.id = "demoPropertyGrid";
+		params.groups = groups;
+		params.groupCount = 5;
+		params.labelColumnWidth = 150.0f;
+		params.height = 400.0f;
+
+		inspector(params);
+
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -5711,6 +5755,14 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		space();
 		label("vec3 (float):");
 		vec3Editor("##v3f", demo.vec3x, demo.vec3y, demo.vec3z);
+
+		space();
+		label("vec4 (float, white W axis):");
+		vec4Editor("##v4f", demo.vec4x, demo.vec4y, demo.vec4z, demo.vec4w);
+
+		space();
+		label("vec4 (double):");
+		vec4Editor("##v4d", demo.dvec4x, demo.dvec4y, demo.dvec4z, demo.dvec4w);
 
 		space();
 		label("vec2 (double):");

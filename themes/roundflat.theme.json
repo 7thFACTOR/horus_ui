@@ -1732,6 +1732,13 @@
 					"border": 0,
 					"color": "88 145 235 255"
 				}
+			},
+			"axisBoxWImage": {
+				"normal": {
+					"image": "default/waxis",
+					"border": 0,
+					"color": "white"
+				}
 			}
 		},
 		"objectRefEditor": {

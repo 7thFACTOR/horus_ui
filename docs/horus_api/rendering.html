@@ -207,7 +207,7 @@
 	<h2 id="customfiledialog">Complex / combined widgets</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">colorPicker</span>(<span class="prm">const char*</span> id, <span class="prm">Color*</span> inOutColor, <span class="prm">ColorPickerFlags</span> flags = (ColorPickerFlags)0, <span class="prm">const Color*</span> oldColor = nullptr, <span class="prm">Color*</span> customColors = nullptr, <span class="prm">u32*</span> customColorCount = nullptr, <span class="prm">u32</span> maxCustomColors = 0)</code></div>
-		<p class="brief">Draw a color picker popup widget.</p>
+		<p class="brief">Draw an inline color picker widget.</p>
 		<ul class="params">
 			<li><span class="pname">id</span> unique widget id</li>
 			<li><span class="pname">inOutColor</span> the color to edit (in/out)</li>
@@ -270,6 +270,14 @@
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">vec2Editor</span>(<span class="prm">const char*</span> id, <span class="prm">f32&</span> x, <span class="prm">f32&</span> y, <span class="prm">f32</span> scrollStep = 0.03f, <span class="prm">VectorEditorFlags</span> flags = VectorEditorFlags::None, <span class="prm">u32</span> precision = 6, <span class="prm">const char*</span> indeterminateStr = "Indeterminate")</code></div>
 		<p class="brief">Draw a 2D float vector editor widget.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">vec4Editor</span>(<span class="prm">const char*</span> id, <span class="prm">f64&</span> x, <span class="prm">f64&</span> y, <span class="prm">f64&</span> z, <span class="prm">f64&</span> w, <span class="prm">f64</span> scrollStep = 0.03f, <span class="prm">VectorEditorFlags</span> flags = VectorEditorFlags::None, <span class="prm">u32</span> precision = 6, <span class="prm">const char*</span> indeterminateStr = "Indeterminate")</code></div>
+		<p class="brief">Draw a 4D double vector editor widget.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">vec4Editor</span>(<span class="prm">const char*</span> id, <span class="prm">f32&</span> x, <span class="prm">f32&</span> y, <span class="prm">f32&</span> z, <span class="prm">f32&</span> w, <span class="prm">f32</span> scrollStep = 0.03f, <span class="prm">VectorEditorFlags</span> flags = VectorEditorFlags::None, <span class="prm">u32</span> precision = 6, <span class="prm">const char*</span> indeterminateStr = "Indeterminate")</code></div>
+		<p class="brief">Draw a 4D float vector editor widget.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">objectRefEditor</span>(<span class="prm">const char*</span> id, <span class="prm">HImage</span> targetImg, <span class="prm">HImage</span> clearImg, <span class="prm">HImage</span> iconImg, <span class="prm">const char*</span> objectTypeName, <span class="prm">const char*</span> valueAsString, <span class="prm">u32</span> objectType, <span class="prm">void**</span> outObject, <span class="prm">bool*</span> objectValueWasModified, <span class="prm">u32</span> refCount = 0, <span class="prm">const char**</span> refNames = nullptr, <span class="prm">void**</span> refValues = nullptr, <span class="prm">f32</span> iconSize = 0, <span class="prm">const char*</span> indeterminateStr = nullptr)</code></div>

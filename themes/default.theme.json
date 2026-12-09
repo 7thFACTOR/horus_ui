@@ -747,6 +747,10 @@
 			"axisBoxZImage":
 			{
 				"normal": { "image": "default/zaxis", "border": 0, "color": "white", "textColor": "white", "font": "normal" }
+			},
+			"axisBoxWImage":
+			{
+				"normal": { "image": "default/waxis", "border": 0, "color": "white", "textColor": "white", "font": "normal" }
 			}
 		},
 		"objectRefEditor":

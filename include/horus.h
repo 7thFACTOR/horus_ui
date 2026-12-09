@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <stdio.h>
 #include <stdint.h>
 #include <math.h>
@@ -906,7 +906,8 @@ enum class VectorEditorFlags : u32
 	AutoSelectAll = HUI_BIT(1),
 	IndeterminateX = HUI_BIT(2), /// the X component is indeterminate and shows the indeterminate text
 	IndeterminateY = HUI_BIT(3), /// the Y component is indeterminate and shows the indeterminate text
-	IndeterminateZ = HUI_BIT(4) /// the Z component is indeterminate and shows the indeterminate text
+	IndeterminateZ = HUI_BIT(4), /// the Z component is indeterminate and shows the indeterminate text
+	IndeterminateW = HUI_BIT(5) /// the W component is indeterminate and shows the indeterminate text
 };
 HUI_ENUM_AS_FLAGS(VectorEditorFlags);
 
@@ -3069,354 +3070,6 @@ struct Settings
 	f32 fpsThrottleGradualTime = 1.0f; /// the time it takes to reach the minimum FPS when idle, in seconds
 };
 
-//////////////////////////////////////////////////////////////////////////
-// Core
-//////////////////////////////////////////////////////////////////////////
-
-/// Create a new context
-/// \param settings the startup context user defined settings
-/// \return the created context handle
-HUI_API HContext contextCreate(const Settings& settings);
-
-/// Set the current context
-/// \param ctx the context
-HUI_API void contextSet(HContext ctx);
-
-/// \return the current context
-HUI_API HContext contextGet();
-
-/// Delete a context
-/// \param ctx the context to be deleted
-HUI_API void contextDestroy(HContext ctx);
-
-/// \return the context settings reference so you can read/modify them in realtime
-HUI_API Settings& contextGetSettings();
-
-/// Update the UI context, process input events, update animations, etc. This must be called once per frame, before frameBegin()
-HUI_API void contextUpdate();
-
-/// Begin a frame which means the rendering of UI across one or many windows. This must be called first when rendering UI
-HUI_API void frameBegin();
-
-/// Ends an UI frame
-HUI_API void frameEnd();
-
-/// Begin the UI render commands, called between frameBegin/frameEnd to render the UI
-HUI_API void renderBegin();
-/// End the UI render commands
-HUI_API void renderEnd();
-
-/// Get the duration of the last UI frame in milliseconds
-HUI_API f32 frameTimeGetLastMs();
-
-/// Get the peak (maximum) UI frame time in milliseconds since app start
-HUI_API f32 frameTimeGetPeakMs();
-
-/// Get the average UI frame time in milliseconds (rolling one second window)
-HUI_API f32 frameTimeGetAvgMs();
-
-/// Add a render callback at the current UI command list position 
-/// A render callback is called when the UI is rendered, used to issue custom rendering commands
-HUI_API void renderCallbackAdd(RenderCallback callback);
-
-/// \return true if there is nothing to do in the UI (like redrawing or layout computations), used to not render continuously when its not needed, for applications that do not need realtime continuous rendering
-HUI_API bool hasNothingToDo();
-
-/// This will disable rendering functions, used when only widget logic needs to be run, but no drawing, used mostly internally for layout computations
-/// \param disable if true, disable the rendering functions
-HUI_API void skipRenderingThisFrame(bool disable);
-
-/// Call this when you need to repaint the UI, due to data/layout changes
-HUI_API void forceRepaint();
-
-/// If called, rendering and input will be ignored until the frameEnd and the loop will redraw again, used mostly internally when layout is computed
-HUI_API void skipFrame();
-
-/// Copy UTF8 text to the clipboard
-/// \param text the null ended UTF8 text
-/// \return true if text was copied to clipboard
-HUI_API bool clipboardSetText(const char* text);
-
-/// Paste UTF8 from clipboard
-/// \param outText a pointer to a buffer where to store the text, provided by user
-/// \param maxTextSize the available text buffer size
-/// \return true if text was pasted
-HUI_API bool clipboardGetText(char* outText, u32 maxTextSize);
-
-/// \return the current input event which was popped from the event queue
-HUI_API const InputEvent& inputEventGet();
-
-/// Cancel the current event, after this function call the event will be null, so no widget/window will react
-HUI_API void inputEventCancel();
-
-/// Add an input event to the queue, usually used by input providers to push events to event queue
-HUI_API void inputEventAdd(const InputEvent& event);
-
-/// Signal that the mouse was moved, used by input providers
-HUI_API void inputSetMouseMoved(bool moved);
-
-/// \return the input event count in the event queue
-HUI_API size_t inputEventGetCount();
-
-/// \return the input event at the index
-/// \param index the event index (maximum is getInputEventCount())
-HUI_API InputEvent inputEventGetAtIndex(size_t index);
-
-/// Set the current input event, usually called by input providers
-/// \param event the event to be set
-HUI_API void inputEventSet(const InputEvent& event);
-
-/// Clear the input event queue, usually called by input providers
-HUI_API void inputEventClearQueue();
-
-/// Set the current mouse cursor type
-/// \param type the cursor type
-HUI_API void mouseCursorSetType(MouseCursorType type);
-
-/// Create a mouse cursor from a bitmap
-/// \param pixels the 32bit color bitmap, RGBA
-/// \param width width of the cursor bitmap
-/// \param height height of the cursor bitmap
-/// \param hotSpotX the cursor pointer hot spot X coordinate, relative to the bitmap size
-/// \param hotSpotY the cursor pointer hot spot Y coordinate, relative to the bitmap size
-/// \return the created mouse cursor
-HUI_API HMouseCursor mouseCursorCreate(Rgba32* pixels, u32 width, u32 height, u32 hotSpotX = 0, u32 hotSpotY = 0);
-
-/// Delete a custom mouse cursor
-/// \param cursor the cursor to be deleted
-HUI_API void mouseCursorDestroy(HMouseCursor cursor);
-
-/// Set the current custom mouse cursor
-/// \param cursor the custom mouse cursor to be set
-HUI_API void mouseCursorSet(HMouseCursor cursor);
-
-//////////////////////////////////////////////////////////////////////////
-// Windowing & docking functions
-//////////////////////////////////////////////////////////////////////////
-
-/// Set the current native OS window, used before drawing its docking layout
-/// \param nativeWnd the native window handle
-HUI_API void nativeWindowSetCurrent(HNativeWindow nativeWnd);
-/// Create the root dock node of a native window, all windows must be docked in a node tree under this root
-/// \param nativeWnd the native window handle
-/// \return the id of the root dock node
-HUI_API DockNodeId dockNodeCreateRoot(HNativeWindow nativeWnd);
-/// Delete all the children nodes of a root dock node, removing the windows docked in them
-/// \param rootNodeId the root dock node id
-HUI_API void dockNodeDeleteChildren(DockNodeId rootNodeId);
-/// Split a dock node into two sibling nodes
-/// \param nodeId the dock node id to split
-/// \param splitType the split direction
-/// \param firstNodeSizeUnitPercent the size of the first node in unit percent (0..1)
-/// \param outNodeId1 receives the id of the first resulting node
-/// \param outNodeId2 receives the id of the second resulting node
-HUI_API void dockNodeSplit(DockNodeId nodeId, DockNodeSplitType splitType, f32 firstNodeSizeUnitPercent, DockNodeId* outNodeId1, DockNodeId* outNodeId2);
-/// Assign a window to a dock node, must be called before windowBegin for the window
-/// \param parentNode the dock node id where the window will be docked
-/// \param windowId the window id
-HUI_API void dockNodeSetWindow(DockNodeId parentNode, const char* windowId);
-/// Recalculate the dock node layout sizes based on the native window sizes
-HUI_API void dockNodeLayoutRecalculate();
-/// Restrict docking to a dock node subtree, so windows can only be docked inside it.
-/// Used to keep chrome windows pinned: windows cannot be docked into or around the chrome
-/// windows, the native window edges dock relative to the dock area, and dropping on a chrome
-/// window docks next to the dock area in that direction. The content area can still be split
-/// full width or full height (top below the toolbars, bottom of the window). Set the dock area
-/// to the root child that holds the content, below the menu/toolbar windows.
-/// The dock area is saved and restored with the docking layout state.
-/// \param nodeId the dock node acting as the dock area, 0 to allow docking anywhere
-HUI_API void dockNodeSetDockArea(DockNodeId nodeId);
-/// Restrict docking to the highest dock node below the native window root that contains the window.
-/// Useful after loading a layout, when the node ids are not known
-/// \param windowId the window id, it must be docked
-HUI_API void dockNodeSetDockAreaByWindow(const char* windowId);
-/// \return the dock area dock node id, 0 if docking is not restricted
-HUI_API DockNodeId dockNodeGetDockArea();
-
-/// Begin a dockable window widget, must be called inside a layout
-/// \param windowId the unique window id
-/// \param title the window title
-/// \param initialRect optional initial window rect, in window coordinates
-/// \param img optional window icon image
-/// \return true if the window is visible and its layout was begun
-HUI_API bool windowBegin(const char* windowId, const char* title, Rect* initialRect = nullptr, HImage img = 0);
-/// End the window widget
-HUI_API void windowEnd();
-/// Set a window visible or hidden
-/// \param windowId the window id
-/// \param visible true to show, false to hide the window
-HUI_API void windowSetVisible(const char* windowId, bool visible);
-/// \return true if the window is not closed, it will be shown on the next frame when windowBegin is called
-/// \param windowId the window id
-HUI_API bool windowIsVisible(const char* windowId);
-/// Set the flags for the next window drawn
-/// \param flags the window flags
-HUI_API void windowSetNextFlags(WindowFlags flags);
-/// Set a fixed size for the next window drawn, the dock node will keep this size instead of scaling with the native window, 0 means auto for that axis
-/// Call this every frame only for windows that must stay fixed, such as menu/toolbar chrome. Setting it every frame for a resizable panel forces it back to this size on each dock layout recalculation, overriding the user's splitter position.
-/// \param width the fixed width, 0 for auto
-/// \param height the fixed height, 0 for auto
-HUI_API void windowSetNextSize(f32 width, f32 height);
-/// Give keyboard focus to a window
-/// \param windowId the window id
-HUI_API void windowSetFocus(const char* windowId);
-/// Dock a window into another window
-/// \param windowId the window id to dock
-/// \param targetWindowId the target window id where to dock into
-/// \param dockType the docking mode
-HUI_API void windowDock(const char* windowId, const char* targetWindowId, DockType dockType);
-/// Undock a window, making it floating
-/// \param windowId the window id
-/// \param windowPos optional position of the undocked window, in window coordinates
-HUI_API void windowUndock(const char* windowId, const Point& windowPos = Point());
-/// Debug print the docking layout to stdout
-HUI_API void windowDebugPrint();
-/// \return true if the mouse is over the current window
-HUI_API bool windowIsMouseOver();
-/// Capture the mouse input to the current window
-HUI_API void windowSetCapture();
-/// Release the mouse capture from the current window
-HUI_API void windowReleaseCapture();
-/// \return the window client rect
-HUI_API Rect windowGetClientRect();
-/// \return the window client rect, used usually to render custom scenes
-HUI_API Rect windowGetClientRectByWindowId(const char* windowId);
-/// Save the current docking layout to a state object in memory
-/// Existing windows not present in a later loaded state are left untouched
-/// Save before the window close event is processed, the closing native window's docking layout is destroyed in frameBegin
-/// \param dockingState the state object to save into
-HUI_API void dockingStateSaveInMemory(WindowsDockingState& dockingState);
-/// Load a saved docking layout state, reattaching the existing windows and creating the saved ones
-/// Existing windows that are not part of the state are left untouched
-/// Do not call between windowBegin and windowEnd
-/// \param dockingState the state object to load
-/// \return true if the state was valid and was loaded
-HUI_API bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState);
-
-///////////////////////////////////////////////////////////////////////////
-// Overlay toolbar functions (immediate mode dockable toolbars over a client rect)
-///////////////////////////////////////////////////////////////////////////
-
-/// Begin the overlay toolbar system for a viewport rect
-/// \param viewportRect the viewport rect in window coordinates
-HUI_API void overlayToolbarsBegin(const Rect& viewportRect);
-
-/// End the overlay toolbar system
-HUI_API void overlayToolbarsEnd();
-
-/// Begin an overlay toolbar. Returns true if the toolbar is open/visible.
-/// \param id the unique toolbar id
-/// \param title the toolbar title (shown when collapsed)
-/// \param dockZone the dock zone (default Floating)
-/// \param layout the toolbar layout (default Horizontal)
-/// \return true if toolbar is open, false if collapsed/hidden
-HUI_API bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dockZone = OverlayDockZone::Floating, OverlayToolbarLayout layout = OverlayToolbarLayout::Horizontal);
-
-/// End the current overlay toolbar
-HUI_API void overlayToolbarEnd();
-
-/// Add a button to the current toolbar
-/// \param elementId the unique element id inside the toolbar
-/// \param label the button label
-/// \param icon the button icon image
-/// \param onClick the function called when clicked
-/// \param tooltip the button tooltip text
-/// \return true if clicked
-HUI_API bool overlayToolbarButton(const char* elementId, const char* label, HImage icon = 0, void (*onClick)() = nullptr, const char* tooltip = nullptr);
-
-/// Add a toggle button to the current toolbar
-/// \param elementId the unique element id inside the toolbar
-/// \param label the toggle label
-/// \param iconOff the image shown when the toggle is off
-/// \param iconOn the image shown when the toggle is on
-/// \param toggleValue the bool value of the toggle
-/// \param onToggle callback when the toggle value changes (receives the new value)
-/// \param tooltip the toggle tooltip text
-/// \return true if toggled
-HUI_API bool overlayToolbarToggle(const char* elementId, const char* label, HImage iconOff, HImage iconOn, bool* toggleValue, void (*onToggle)(bool) = nullptr, const char* tooltip = nullptr);
-
-/// Add a dropdown list button to the current toolbar, showing the selected item.
-/// The chosen item is reported through the onSelect callback
-/// \param elementId the unique element id inside the toolbar
-/// \param items the array of item labels
-/// \param itemCount the number of items
-/// \param selectedIndex the currently selected item index (in/out)
-/// \param onSelect callback when an item is selected (receives the new index)
-/// \param icon optional icon shown before the text
-/// \param tooltip the dropdown tooltip text
-HUI_API void overlayToolbarDropdown(const char* elementId, const char** items, u32 itemCount, i32* selectedIndex, void (*onSelect)(i32) = nullptr, HImage icon = 0, const char* tooltip = nullptr);
-
-/// Add a separator to the current toolbar
-HUI_API void overlayToolbarSeparator();
-
-/// Add a space to the current toolbar
-HUI_API void overlayToolbarSpace();
-
-/// Add a grip to the current toolbar (for dragging)
-HUI_API void overlayToolbarGrip();
-
-/// Set grid snapping for floating toolbars
-/// \param enable true to enable grid snapping
-/// \param gridSize the grid size in pixels (0 to use the global setting)
-HUI_API void overlayToolbarSetGridAlignment(bool enable, f32 gridSize = 0);
-
-/// Set a custom size for the current floating toolbar
-/// \param size the custom size (width, height)
-/// \param useCustomSize true to use custom size, false to use content-based size
-HUI_API void overlayToolbarSetCustomSize(const Point& size, bool useCustomSize = true);
-
-/// Set the floating position for the current floating toolbar
-/// \param pos the position relative to the viewport
-HUI_API void overlayToolbarSetFloatingPosition(const Point& pos);
-
-/// \return the floating position of the current floating toolbar relative to the viewport (updated after a drag)
-HUI_API Point overlayToolbarGetFloatingPosition();
-
-/// Set collapsed state for the current toolbar
-/// \param collapsed true to collapse the toolbar
-HUI_API void overlayToolbarSetCollapsed(bool collapsed);
-
-/// \return true if the current toolbar is collapsed
-HUI_API bool overlayToolbarIsCollapsed();
-
-/// \return true if a widget has already consumed the current click (prevents other handlers from processing it)
-HUI_API bool inputWasConsumed();
-
-/// \return the rect of a dock zone inside a viewport rect
-/// \param viewportRect the viewport rect
-/// \param zone the dock zone
-/// \param toolbarThickness the thickness of the toolbar in the dock zone
-HUI_API Rect overlayToolbarGetDockZoneRect(const Rect& viewportRect, OverlayDockZone zone, f32 toolbarThickness = 32.0f);
-
-/// \return true if the point is inside a dock zone rect
-/// \param viewportRect the viewport rect
-/// \param pt the point to test
-/// \param zone the dock zone
-/// \param toolbarThickness the thickness of the toolbar in the dock zone
-HUI_API bool overlayToolbarPointInDockZone(const Rect& viewportRect, const Point& pt, OverlayDockZone zone, f32 toolbarThickness = 32.0f);
-
-/// \return true if a point relative to the overlayToolbarBegin viewport rect is inside any visible toolbar
-/// or an open dropdown popup of a toolbar
-/// \param viewportPoint the point relative to the overlayToolbarBegin viewport rect
-HUI_API bool overlayToolbarContainsPoint(const Point& viewportPoint);
-
-///////////////////////////////////////////////////////////////////////////////
-// Application functions
-///////////////////////////////////////////////////////////////////////////////
-
-/// Present the contents of the backbuffer for each OS native window, called after all rendering is done
-HUI_API void present();
-
-/// Present the contents of the backbuffer for a custom OS native window, called after all rendering is done
-HUI_API void presentNativeWindow(HNativeWindow nativeWnd);
-
-/// Shut down the library
-HUI_API void shutdown();
-
-///////////////////////////////////////////////////////////////////////////////
-// Translations
-///////////////////////////////////////////////////////////////////////////////
-
 /// A named value substituted in a translated text at runtime, where the text contains {{name}} tokens.
 /// The value can be a string or any common numeric type.
 struct HUI_STRUCT_API TranslationVar
@@ -3435,580 +3088,6 @@ struct HUI_STRUCT_API TranslationVar
 	std::string value;
 };
 
-/// Load all translation files from a folder. Every .json file is loaded as one language,
-/// the language code is the file name without extension (for example en-us.json).
-/// The previously loaded languages are replaced. If no language is selected, en-us is
-/// selected when present, otherwise the first language found.
-/// \param folderPath the folder containing the translation json files
-/// \return true if at least one valid translation file was loaded
-HUI_API bool translationLoadFolder(const char* folderPath);
-
-/// Load or replace a single translation json file. The language code is read from the
-/// optional "code" field, otherwise it is taken from the file name without extension.
-/// \param filePath the translation json file
-/// \return true if the file was loaded
-HUI_API bool translationLoadFile(const char* filePath);
-
-/// Set the current translation language.
-/// \param code the language code (en-us, ro, jp, ...) or the language display name
-/// \return true if the language exists and was selected
-HUI_API bool translationSetLanguage(const char* code);
-
-/// \return the current language code, empty string when no language is loaded
-HUI_API const char* translationGetLanguageCode();
-
-/// \return the current language display name, empty string when no language is loaded
-HUI_API const char* translationGetLanguageName();
-
-/// \return the loaded language count
-HUI_API u32 translationGetLanguageCount();
-
-/// \return the code of the language at the given index, empty string when out of range
-HUI_API const char* translationGetLanguageCodeAt(u32 index);
-
-/// \return the display name of the language at the given index, empty string when out of range
-HUI_API const char* translationGetLanguageNameAt(u32 index);
-
-/// Translate a label key with optional inline variables. Missing labels return the key itself.
-/// Example: tr("score_message", { {"score", 100}, {"type", "gold"} })
-/// \param labelKey the label key from the translation files
-/// \param vars named values replacing the {{name}} tokens in the translated text
-/// \return the translated text, valid until the next few tr calls, copy it if you need to keep it
-HUI_API const char* tr(const char* labelKey, std::initializer_list<TranslationVar> vars = {});
-
-/// Precache the glyphs of all labels in the current language on a font, usually called after
-/// switching the language and before rebuilding the theme atlas, so the new glyphs get packed
-/// \param font the font to cache the glyphs on
-HUI_API void translationPrecacheLabels(HFont font);
-
-//////////////////////////////////////////////////////////////////////////
-// Themes
-//////////////////////////////////////////////////////////////////////////
-
-/// Set the current theme
-/// \param theme the theme to be set as current
-HUI_API void themeSet(HTheme theme);
-
-/// \return the current theme
-HUI_API HTheme themeGet();
-
-/// \return the image data (pixels, width, height) of the current theme's atlas texture
-HUI_API ImageData themeGetAtlasImageData();
-/// Set the current theme's atlas texture to a custom texture, usually used when the theme was built once and the atlas texture was moved to video memory
-/// \param texture the texture handle
-HUI_API void themeSetAtlasTexture(HTexture texture);
-/// \return the atlas texture of the current theme
-HUI_API HTexture themeGetAtlasTexture();
-
-/// Create a new theme
-/// \param atlasTextureSize the width and height of the atlas texture, where theme images are kept
-/// \return the newly created theme
-HUI_API HTheme themeCreate(u32 atlasTextureSize);
-/// Create a new builtin theme
-/// \param atlasTextureSize the width and height of the atlas texture, where theme images are kept
-/// \return the newly created theme
-HUI_API HTheme createBuiltinTheme(u32 atlasTextureSize);
-/// Delete a theme
-/// \param theme the theme to be deleted, if this is the current theme it will be set to null
-HUI_API void themeDestroy(HTheme theme);
-/// Set a user setting on a theme
-/// \param theme the theme handle
-/// \param name the setting name
-/// \param value the setting value
-HUI_API void themeSetUserSetting(HTheme theme, const char* name, const char* value);
-/// Get a user setting from a theme
-/// \param theme the theme handle
-/// \param name the setting name
-/// \return the setting value or null if it doesn't exist
-HUI_API const char* themeGetUserSetting(HTheme theme, const char* name);
-/// Add an image to a theme, must be called before the theme is built
-/// \param theme the theme handle
-/// \param id the unique image id
-/// \param imgData the image data to add
-/// \return the image handle added
-HUI_API HImage themeAddImage(HTheme theme, const char* id, const ImageData& imgData);
-/// Get an image from a theme by id
-/// \param theme the theme handle
-/// \param id the image id
-/// \return the image handle or null
-HUI_API HImage themeGetImage(HTheme theme, const char* id);
-/// Set the current style of a widget type, used by subsequent widgets
-/// \param widgetType the widget type
-/// \param styleName the style name
-HUI_API void widgetSetStyle(WidgetType widgetType, const char* styleName);
-/// Push the current style of a widget type and sets a new one
-/// \param widgetType the widget type
-/// \param styleName the style name
-HUI_API void widgetPushStyle(WidgetType widgetType, const char* styleName);
-/// Pop the previously pushed style of a widget type
-HUI_API void widgetPopStyle();
-/// Set the current style of a widget element
-/// \param widgetElementId the widget element
-/// \param styleName the style name
-HUI_API void widgetSetElementStyle(WidgetElementId widgetElementId, const char* styleName);
-/// Set a widget type to its default style
-/// \param widgetType the widget type
-HUI_API void widgetSetDefaultStyle(WidgetType widgetType);
-/// Set a widget element to its default style
-/// \param widgetElementId the widget element
-HUI_API void widgetSetDefaultElementStyle(WidgetElementId widgetElementId);
-/// Set the style of a user (custom) widget element
-/// \param elementName the user element name
-/// \param styleName the style name
-HUI_API void widgetSetUserElementStyle(const char* elementName, const char* styleName);
-
-/// Set a theme's widget element info
-/// \param theme the theme of the widget element
-/// \param elementId the element to be set
-/// \param widgetStateType which state to be set
-/// \param elementInfo the element info to be set
-HUI_API void themeSetWidgetElement(
-	HTheme theme,
-	WidgetElementId elementId,
-	WidgetStateType widgetStateType,
-	const WidgetElementInfo& elementInfo,
-	const char* styleName = "default");
-
-/// Build a theme after images were added to its atlas, respectively packing the theme's image atlas
-/// \param theme the theme to be built
-HUI_API void themeBuild(HTheme theme);
-
-/// Rebuild the theme's image atlas if it was marked dirty (e.g. after adding images dynamically)
-/// \param theme the theme to be rebuilt
-/// \return true if the atlas was rebuilt, false if it was already up to date
-HUI_API bool themeRebuildAtlas(HTheme theme);
-
-/// Set a theme's user widget element info
-/// \param theme the theme of the widget element
-/// \param userElementName the element name
-/// \param widgetStateType which state to be set
-/// \param elementInfo the element info to be set
-HUI_API void themeSetUserWidgetElement(
-	HTheme theme,
-	const char* userElementName,
-	WidgetStateType widgetStateType,
-	const WidgetElementInfo& elementInfo,
-	const char* styleName = "default");
-
-/// Return current theme widget element's info
-/// \param elementId the widget element id
-/// \param state the element state
-/// \param outInfo returned element info
-/// Return current theme widget element's info
-/// \param elementId the widget element id
-/// \param state the element state
-/// \param outInfo returned element info
-/// \param styleName the style name
-HUI_API void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName = "default");
-/// Return current theme user widget element's info
-/// \param userElementName the user element name
-/// \param state the element state
-/// \param outInfo returned element info
-/// \param styleName the style name
-HUI_API void themeGetUserWidgetElementInfo(const char* userElementName, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName = "default");
-/// Set a parameter of a theme widget element style
-/// \param theme the theme handle
-/// \param elementId the widget element
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param paramValue the parameter value
-HUI_API void themeSetWidgetElementParameter(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* paramValue);
-/// Get a string parameter of a theme widget element style
-/// \param theme the theme handle
-/// \param elementId the widget element
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param defaultValue the default value if the parameter doesn't exist
-/// \return the parameter value
-HUI_API const char* themeGetWidgetElementParameterString(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* defaultValue = "");
-/// Get a float parameter of a theme widget element style
-/// \param theme the theme handle
-/// \param elementId the widget element
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param defaultValue the default value if the parameter doesn't exist
-/// \return the parameter value
-HUI_API f32 themeGetWidgetElementParameterFloat(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, f32 defaultValue = 0.0f);
-/// Get a color parameter of a theme widget element style, the parameter value must be a color string
-/// \param theme the theme handle
-/// \param elementId the widget element
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param defaultValue the default value if the parameter doesn't exist
-/// \return the parameter value
-HUI_API Color themeGetWidgetElementParameterColor(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const Color& defaultValue = Color());
-/// Set a parameter of a user widget element style
-/// \param theme the theme handle
-/// \param userElementName the user element name
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param paramValue the parameter value
-HUI_API void themeSetUserWidgetElementParameter(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* paramValue);
-/// Get a string parameter of a user widget element style
-/// \param theme the theme handle
-/// \param userElementName the user element name
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param defaultValue the default value if the parameter doesn't exist
-/// \return the parameter value
-HUI_API const char* themeGetUserWidgetElementParameterString(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* defaultValue = "");
-/// Get a float parameter of a user widget element style
-/// \param theme the theme handle
-/// \param userElementName the user element name
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param defaultValue the default value if the parameter doesn't exist
-/// \return the parameter value
-HUI_API f32 themeGetUserWidgetElementParameterFloat(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, f32 defaultValue = 0.0f);
-/// Get a color parameter of a user widget element style, the parameter value must be a color string
-/// \param theme the theme handle
-/// \param userElementName the user element name
-/// \param styleName the style name
-/// \param paramName the parameter name
-/// \param defaultValue the default value if the parameter doesn't exist
-/// \return the parameter value
-HUI_API Color themeGetUserWidgetElementParameterColor(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const Color& defaultValue = Color());
-
-/// Create a new font object
-/// \param theme the theme where to place the font
-/// \param name the name of the font (a given name like for example: 'smallItalic')
-/// \param fontFilename the TTF/OTF font filename, relative to executable
-/// \param faceSize the font face size in font units
-/// \return the newly created font handle
-HUI_API HFont themeFontCreate(HTheme theme, const char* name, const char* fontFilename, u32 faceSize);
-
-/// Release font reference, if font usage is zero, the font is deleted
-/// \param font the font to be reference released
-HUI_API void themeFontDestroy(HTheme theme, HFont font);
-
-/// \return the font by name, from the current theme
-/// \param themeFontName the name of the font as it is in the theme
-HUI_API HFont themeFontGet(const char* themeFontName);
-
-/// \return the font by name, from the specified theme
-HUI_API HFont themeFontGetFromTheme(HTheme theme, const char* themeFontName);
-
-/// Precache all the glyphs of a UTF8 text on a font. The glyphs are packed into the theme atlas
-/// the next time the theme atlas is rebuilt.
-/// \param font the font to cache the glyphs on
-/// \param text the UTF8 text
-HUI_API void fontPrecacheText(HFont font, const char* text);
-
-/// \return the pixel size of the given text when rendered with the given font
-HUI_API Point fontGetTextSize(HFont font, const char* text);
-
-/// \return the line metrics (height, ascender, descender) of the given font
-HUI_API FontMetrics fontGetMetrics(HFont font);
-
-/// \return the pixel width and height of the given image, {0, 0} if the image is null
-HUI_API Point imageGetDimensions(HImage image);
-
-/// \return the horizontal spacing (unscaled) used between widgets on the same line
-HUI_API f32 sameLineSpacingGet();
-
-//////////////////////////////////////////////////////////////////////////
-// Layouts
-//////////////////////////////////////////////////////////////////////////
-
-/// Begin a layout area, an invisible rectangle on the current window area where widgets will be laid out
-HUI_API void layoutBegin(const Rect& rect);
-/// End the current layout area
-HUI_API void layoutEnd();
-/// Push the current layout state (position, size, spacing and same-line state) and start a new one, helper for nested layouts
-HUI_API void layoutPush();
-/// Pop the previously pushed layout state, restoring the outer layout
-HUI_API void layoutPop();
-/// Push an id on the id stack, all widgets after this will have ids generated under this scope
-/// \param id the id to push
-HUI_API void idPush(const char* id);
-/// Push an id on the id stack, all widgets after this will have ids generated under this scope
-/// \param id the id to push
-HUI_API void idPush(u32 id);
-/// Push a pointer id on the id stack, all widgets after this will have ids generated under this scope
-/// \param id the pointer id to push
-HUI_API void idPush(void* id);
-/// Pop the previously pushed id from the id stack
-HUI_API void idPop();
-
-/// Begin a table widget
-/// \param id the unique widget id
-/// \param columnCount the number of columns
-/// \param height the table height, if zero or negative it uses the remaining layout height
-/// \param flags the table flags
-/// \return true if there is space to draw the table and its layout was begun
-HUI_API bool tableBegin(const char* id, u32 columnCount, f32 height = -1, TableFlags flags = TableFlags::None);
-/// End the current table widget
-HUI_API void tableEnd();
-/// Start the table header row, all cells drawn after this until the first tableRowNext make the header row
-HUI_API void tableStartHeader();
-/// Configure a table column
-/// \param columnIndex the column index to configure
-/// \param size the column size in pixels
-/// \param flags the column flags (default TableColumnFlags::None)
-HUI_API void tableColumnSetup(u32 columnIndex, f32 size, TableColumnFlags flags = TableColumnFlags::None);
-/// End the current table row and move to the next one
-HUI_API void tableRowNext();
-/// Set the background color of the current table row
-/// \param color the row color
-HUI_API void tableRowSetColor(const Color& color);
-/// Move to the next cell in the current table row
-/// \param columnSpan the number of columns this cell spans (default 1)
-HUI_API void tableCellNext(u32 columnSpan = 1);
-/// \return the rect of the current table cell, in window coordinates
-HUI_API Rect tableCellGetRect();
-/// Set the background color of the current table cell
-/// \param color the cell color
-HUI_API void tableCellSetColor(const Color& color);
-/// Push the current cell padding and set a new one
-/// \param paddingX the new horizontal cell padding
-/// \param paddingY the new vertical cell padding
-HUI_API void tableCellPaddingPush(f32 paddingX, f32 paddingY);
-/// Pop the previous cell padding
-HUI_API void tableCellPaddingPop();
-
-/// Get the remaining height in the current layout from current position to bottom
-HUI_API f32 layoutGetRemainingHeight();
-
-/// Get the remaining width in the current layout from current position to right edge
-HUI_API f32 layoutGetRemainingWidth();
-/// \return the size of the current layout in unscaled pixels
-HUI_API Point layoutGetSize();
-
-/// Begin a scroll view area widget
-/// \param height the height of the scroll area
-/// \param scrollPosition the current scroll position (given by endScrollView)
-/// \param virtualHeight the virtual inside scroll height, if its zero then its automatically calculated from the child widgets inside this area
-HUI_API void scrollViewBegin(const char* id, f32 height, f32 scrollPosition, f32 virtualHeight, ScrollViewFlags flags);
-/// Convenience overload of scrollViewBegin with a single f32 scroll position and no flags
-/// \param id the unique widget id
-/// \param size the scroll view size (height)
-/// \param scrollPos the current scroll position
-HUI_API void scrollViewBegin(const char* id, f32 size, f32 scrollPos);
-/// Convenience overload of scrollViewBegin with a virtual height and no flags
-/// \param id the unique widget id
-/// \param size the scroll view size (height)
-/// \param scrollPos the current scroll position
-/// \param virtualHeight the virtual inside scroll height
-HUI_API void scrollViewBegin(const char* id, f32 size, f32 scrollPos, f32 virtualHeight);
-/// Convenience overload of scrollViewBegin with flags and a virtual height
-/// \param id the unique widget id
-/// \param height the scroll view size (height)
-/// \param scrollOffset the current scroll offset
-/// \param virtualSize the virtual inside size of the scroll contents
-/// \param flags the scroll view flags
-HUI_API void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtualSize, ScrollViewFlags flags);
-
-/// Ends a scroll view area widget
-/// \return the current scroll position (offset)
-HUI_API Point scrollViewEnd();
-
-/// Scroll the view to the bounds of the last submitted widget (or a specific widget if id is provided).
-/// When called inside a virtual list (between virtualListContentBegin/End), `id` is interpreted as the `virtualItemIndex`.
-HUI_API void scrollViewScrollToWidget(WidgetId id = 0, ScrollToItemSnapMode mode = ScrollToItemSnapMode::Minimal);
-
-/// Begin a virtual list content area, used for many items, inside the beginScrollView/endScrollView
-/// \param totalRowCount the number of rows
-/// \param itemHeight the height of one item
-/// \param scrollPosition the current scroll offset of the scroll view widget
-HUI_API void virtualListContentBegin(u32 totalRowCount, f32 itemHeight, f32 scrollPosition);
-
-/// Begin a virtual list content area using VirtualScrollInfo, used for many items, inside the beginScrollView/endScrollView
-/// \param info the virtual scroll information (computed by VirtualScrollInfo::nextStep)
-HUI_API void virtualListContentBegin(VirtualScrollInfo& info);
-
-/// End a virtual list content area
-HUI_API void virtualListContentEnd();
-
-/// Push the old padding and set a new one, padding is the left and right side horizontal spacing for widgets
-/// \param newPadding the new horizontal padding value
-HUI_API void paddingPush(PaddingType type, const Point& newPadding);
-/// Push the old widget padding and set a new one, only affects subsequent widgets
-/// \param newPadding the new widget padding
-HUI_API void widgetPaddingPush(const Point& newPadding);
-
-/// Pop the previous padding value from stack and set it as current
-HUI_API void paddingPop(PaddingType type);
-/// Pop the previous widget padding
-HUI_API void widgetPaddingPop();
-
-/// \return the current vertical spacing value
-HUI_API f32 spacingGet();
-
-/// \return the current horizontal left and right side padding value
-HUI_API const Point& paddingGet(PaddingType type);
-
-/// Begin a same-line group where all widgets get equal width from available layout width
-/// \param widgetCount the number of widgets that will be in this group
-HUI_API void sameLineGroupBegin(u32 widgetCount);
-
-/// Move to the next widget position in the same-line group
-HUI_API void sameLineGroupNext();
-
-/// End the same-line group
-HUI_API void sameLineGroupEnd();
-
-/// \return the current widget padding, shorthand for paddingGet(PaddingType::Widget)
-HUI_API const Point& widgetGetPadding();
-
-/// Push the old spacing value to stack and set a new spacing value, spacing is the vertical space between widgets
-/// \param newSpacing the new vertical spacing value
-HUI_API void spacingPush(f32 newSpacing);
-
-/// Pop old spacing value from stack and set it as current
-HUI_API void spacingPop();
-
-/// Set the global UI scale, this will scale all the elements from widgets to text
-/// \param scale a value, use with consideration, will regenerate font atlas, slow
-HUI_API void scaleSet(f32 scale);
-
-/// \return the current global UI scale
-HUI_API f32 scaleGet();
-
-/// Push and set a new tinting color on stack, to colorize the next widget on specific parts
-/// \param color the tint color
-/// \param type what elements of the widget to tint
-HUI_API void tintPush(const Color& color, TintColorType type = TintColorType::All, TintColorOpType opType = TintColorOpType::Multiply);
-
-/// Pop the old tint color from stack
-HUI_API void tintPop();
-
-/// Apply the current tint color to a color
-/// \param originalColor the color to apply the tint to
-/// \param type the tint color type
-/// \return the tinted color
-HUI_API Color tintApply(const Color& originalColor, TintColorType type);
-
-/// Draw a delayed tooltip widget near the previous widget
-/// \param text the label of the tooltip
-/// \return true if the tooltip is visible now
-HUI_API bool tooltip(const char* text);
-
-/// Begin drawing a custom tooltip (delayed), which contains other widgets like image and labels etc.
-/// \param width the tooltip width
-/// \return true if the tooltip is visible now
-HUI_API bool customTooltipBegin(f32 width);
-
-/// End drawing a custom tooltip
-HUI_API void customTooltipEnd();
-
-/// Begin draw a box, which may contain other widgets
-/// \param color the box tint color
-/// \param widgetElementId the widget element id image to use when drawing the box
-/// \param state the widget element state to draw with
-/// \param customHeight a forced custom height, otherwise auto calculated from the total height the child widgets have
-HUI_API void boxBegin(
-	const char* id,
-	const Color& tintColor,
-	WidgetElementId widgetElementId = WidgetElementId::BoxBody,
-	WidgetStateType state = WidgetStateType::Normal,
-	f32 customHeight = 0.0f);
-
-/// Begin draw a box, which may contain other widgets
-/// \param color the box tint color
-/// \param userElementName the user widget element name whose image to use when drawing the box
-/// \param state the widget element state to draw with
-/// \param customHeight a forced custom height, otherwise auto calculated from the total height the child widgets have
-HUI_API void boxBeginUserElement(
-	const char* id,
-	const Color& tintColor,
-	const char* userElementName,
-	WidgetStateType state = WidgetStateType::Normal,
-	f32 customHeight = 0.0f);
-
-/// End the box layout
-HUI_API bool boxEnd();
-
-/// Begin drawing a modal popup widget on top of all other popups or widgets
-/// \param width the width of the popup, scaled by the current UI scale unless PopupFlags::NoScale is set
-/// \param flags the popup flags
-/// \param position when custom position, this is the window coordinates of the popup
-/// \param widgetElementId will use this element's theme to draw the popup body
-HUI_API void popupBegin(
-	const char* id,
-	f32 width,
-	PopupFlags flags = PopupFlags::BelowLastWidget,
-	const Point& position = Point(),
-	WidgetElementId widgetElementId = WidgetElementId::PopupBody);
-
-/// End a popup widget
-HUI_API void popupEnd();
-
-/// Close the current popup, used inside begin/endPopup
-HUI_API void popupClose();
-
-/// \return true if the popup must be closed, due to user input, used inside begin/endPopup
-HUI_API bool popupMustClose();
-
-/// \return true if the user clicked outside popup's rect, used inside begin/end popup
-HUI_API bool popupClickedOutside();
-
-/// \return true if mouse is outside popup's rect, used inside begin/end popup
-HUI_API bool popupMouseOutside();
-
-/// \return true if the user pressed escape while current popup is active, used inside begin/endPopup
-HUI_API bool popupPressedEscape();
-
-/// Draw a message box popup
-/// \param title the message box title
-/// \param message the message
-/// \param buttons the visible buttons flags in the message box
-/// \param img the image of the message box
-/// \param width the width of the message box
-/// \param customImg the custom image, if set in the image param
-/// \return the pushed button in the message box
-HUI_API MessageBoxButtons messageBox(
-	const char* title,
-	const char* message,
-	MessageBoxButtons buttons = MessageBoxButtons::Ok,
-	MessageBoxImage img = MessageBoxImage::Info,
-	u32 width = 400,
-	HImage customImg = 0);
-
-/// Set the next widget as disabled
-HUI_API void widgetSetNextDisabled(bool disabled = true);
-
-/// Nest the disabled state, all widgets inside will be disabled
-HUI_API void widgetPushDisabled(bool disabled = true);
-
-/// Pop the disabled nesting state
-HUI_API void widgetPopDisabled();
-
-/// Returns true if the next widget will be disabled (either by parent or next-state)
-HUI_API bool widgetGetDisabled();
-
-/// Set next widget as focused
-HUI_API void widgetSetNextFocused();
-
-/// Set whether the next widget can receive keyboard focus, buttons are not focusable by default
-HUI_API void widgetSetNextFocusable(bool focusable = true);
-
-/// Draw a button widget
-/// \param label the button text
-/// \return true if button was pressed
-HUI_API bool button(const char* label);
-/// Draw a group of segment buttons, only one is selected at a time
-/// \param id the unique widget id
-/// \param labels the array of button labels
-/// \param count the number of buttons
-/// \param currentIndex the current selected button index, in/out
-/// \return true if the selected index changed
-HUI_API bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentIndex);
-/// Draw a group of segment buttons, only one is selected at a time
-/// \param id the unique widget id
-/// \param labels the array of button labels
-/// \param count the number of buttons
-/// \param currentIndex the current selected button index, in/out
-/// \param fullWidth if true the buttons share the full available layout width equally, otherwise they take their text width
-/// \return true if the selected index changed
-HUI_API bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentIndex, bool fullWidth);
-
-/// Draw a button with an image on it
-/// \param img the image
-/// \param height the button height, if zero then it takes the image's height
-/// \param down if true the button is in the pressed state
-/// \return true if the button was pressed
-HUI_API bool imageButton(HImage img, f32 width, f32 height, HImage disabledImg = 0, bool down = false);
-
 /// Options for the icon button
 enum class IconButtonFlags
 {
@@ -4025,243 +3104,6 @@ enum class IconButtonResult
 	Button = 1,
 	Arrow = 2,
 };
-
-/// Draw a button with an image and an optional drop down arrow on the right
-/// \param img the image
-/// \param width the main icon button width; the drop down arrow adds its own width
-/// \param height the button height
-/// \param flags the button options
-/// \param disabledImg the image drawn when disabled
-/// \param down if true the button is in the pressed state
-/// \return the pressed part, or None
-HUI_API IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButtonFlags flags = IconButtonFlags::None, HImage disabledImg = 0, bool down = false);
-
-/// Draw a text input widget
-/// \param text the text to be edited, provided by user
-/// \param maxTextSize the max size of the text buffer
-/// \param flags various flags for text input
-/// \param defaultText the grayed default text when there is no text value
-/// \param img the image drawn in the widget
-/// \param textColor optional color override for the drawn text, null uses the theme color
-/// \return true if the text was modified
-HUI_API bool textInput(const char* id, char* text, u32 maxTextSize, TextInputFlags flags = TextInputFlags::None, const char* defaultText = nullptr, HImage img = 0, bool password = false, const char* passwordChar = "*", const Color* textColor = nullptr);
-
-/// Start editing a text input by id, as if it had just been clicked
-HUI_API void textInputStartEdit(const char* id);
-
-/// Multi-line text input widget. Enter key creates a new line instead of submitting.
-HUI_API bool textInputMultiline(const char* id, char* text, u32 maxTextSize, u32 visibleLines = 10, MultilineTextInputFlags flags = MultilineTextInputFlags::None, const KeywordInfo* keywords = nullptr, u32 keywordCount = 0, const RangeHighlight* rangeHighlights = nullptr, u32 rangeHighlightCount = 0);
-
-/// Draw an integer number slider widget
-/// \param minVal the minimum value
-/// \param maxVal the maximum value
-/// \param value the value ref
-/// \param useStep use stepping when moving slider
-/// \param step if useStep is true, then this is the step size
-/// \return true if value was modified
-HUI_API bool sliderInt(const char* id, i32 minVal, i32 maxVal, i32& value, bool useStep = false, i32 step = 0);
-
-/// Draw a float number slider widget
-/// \param minVal the minimum value
-/// \param maxVal the maximum value
-/// \param value the value ref
-/// \param useStep use stepping when moving slider
-/// \param step if useStep is true, then this is the step size
-/// \return true if value was modified
-HUI_API bool sliderFloat(const char* id, f32 minVal, f32 maxVal, f32& value, bool useStep = false, f32 step = 0);
-
-/// Draw an integer combo slider widget
-/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
-/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderInt(i32* value, f32 stepsPerPixel = 1.0f, i32 arrowStep = 1, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
-
-/// Draw an integer combo slider widget with a min/max range
-/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
-/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel = 1, i32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
-
-/// Draw a float combo slider widget
-/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
-/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderFloat(f32* value, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
-
-/// Draw a float combo slider widget with a min/max range
-/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
-/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
-/// Draw a circular slider widget, the value is changed by rotating the mouse around the slider
-/// \param label the widget label
-/// \param value the value pointer
-/// \param minVal the minimum value
-/// \param maxVal the maximum value
-/// \param step the step per mouse rotation amount
-/// \param twoSide if true the slider is two sided (angle 180 degrees)
-/// \param fineStepDivideFactor divides the step for fine control when a modifier key is held
-/// \param flags the circular slider flags
-/// \return true if the value was modified
-HUI_API bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, f32 step, bool twoSide = false, f32 fineStepDivideFactor = 10.f, CircularSliderFlags flags = CircularSliderFlags::Normal);
-
-/// Draw a image widget
-/// \param image the image to draw
-/// \param height the height of the image, if zero then the actual image height will be used
-/// \param horizontalAlign the horizontal image align mode
-/// \param verticalAlign the vertical image align mode
-/// \param fit how the image is fitted in the rectangle, resize mode
-/// \return true if it was clicked on
-HUI_API bool image(HImage image, f32 height = 0, HAlignType horizontalAlign = HAlignType::Center, VAlignType verticalAlign = VAlignType::Center, ImageFitType fit = ImageFitType::KeepAspect);
-
-/// Draw a texture widget
-/// \param texture the texture to draw
-/// \param height the height of the image, if zero then the actual image height will be used
-/// \param horizontalAlign the horizontal image align mode
-/// \param verticalAlign the vertical image align mode
-/// \param fit how the image is fitted in the rectangle, resize mode
-/// \return true if it was clicked on
-HUI_API bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height = 0, HAlignType horizontalAlign = HAlignType::Center, VAlignType verticalAlign = VAlignType::Center, ImageFitType fit = ImageFitType::KeepAspect);
-
-/// Draw a progress bar widget
-/// \param value the progress as a percentage
-HUI_API void progress(f32 value, f32 maxValue = 0.0f, bool showText = false, bool showRealValues = true, const char* indeterminateText = nullptr);
-
-/// Draw a loading spinner widget, the spinner always animates and requests a repaint
-/// \param style the spinner animation style
-/// \param size the spinner diameter, if zero it uses the current line height
-/// \param speed the animation speed multiplier
-HUI_API void spinner(SpinnerStyle style = SpinnerStyle::Arc, f32 size = 0.0f, f32 speed = 1.0f);
-
-/// Draw a check box widget
-/// \param label the check's label
-/// \param checked true if it has check mark on
-/// \param indeterminate optional tri-state flag, when true the check shows the
-/// indeterminate mark (minus sign) and clicking it checks the box
-/// \return true if it was changed, result put in checked
-HUI_API bool check(const char* label, bool* checkVar, bool* indeterminate = nullptr);
-
-/// Draw a check box that toggles a single bit in a u32 flag value
-/// \param label the check's label
-/// \param flags the bit flag value to modify
-/// \param mask the bit mask this check represents
-/// \return true if it was changed, the flag bit is toggled in place
-HUI_API bool checkFlag(const char* label, u32* flags, u32 mask);
-
-/// Draw a toggle switch widget
-/// \param label the toggle's label
-/// \param value true if the switch is on
-/// \return true if it was changed, result put in value
-HUI_API bool toggle(const char* label, bool* value);
-
-/// Draw a radio box widget
-/// \param label the radio's label
-/// \param currentRadioValue location of the current value of the radio group
-/// \param thisValue the value of this radio button
-/// \return true if it was changed, result put in checked
-HUI_API bool radio(const char* label, i32* currentRadioValue, i32 thisValue);
-
-/// Draw a label text widget
-/// \param label the label's text
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool label(const char* label, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a label text widget with a custom font
-/// \param label the label's text
-/// \param font the label's font
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomFont(const char* label, HFont font, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a multiline label text widget (involves more logic than a single lined label)
-/// \param label the label's text
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelMultiline(const char* label, HAlignType horizontalAlign);
-
-/// Draw a multiline label text widget with a custom font (involves more logic than a single lined label)
-/// \param label the label's text
-/// \param font the label's font
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomFontMultiline(const char* label, HFont font, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a label text widget with a custom color
-/// \param label the label's text
-/// \param color the text color
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomColor(const char* label, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a multiline label text widget with a custom color
-/// \param label the label's text
-/// \param color the text color
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomColorMultiline(const char* label, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a label text widget with a custom font and color
-/// \param label the label's text
-/// \param font the label's font
-/// \param color the text color
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustom(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a multiline label text widget with a custom font and color
-/// \param label the label's text
-/// \param font the label's font
-/// \param color the text color
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomMultiline(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a markdown document. The whole document is laid out and drawn by this single widget, so a selection can span
-/// headings, paragraphs, lists and code blocks, and the copied text keeps the document order.
-/// \param id the unique widget id
-/// \param text the markdown source, UTF-8
-/// \param flags the markdown flags
-/// \param clickedLink if not null, receives the href of the link clicked this frame, valid until the document changes
-/// \return true if a link was clicked this frame
-HUI_API bool markdown(const char* id, const char* text, MarkdownFlags flags = MarkdownFlags::None, const char** clickedLink = nullptr);
-
-/// Draw a scrollable markdown document, a scroll view and a markdown widget wrapped together
-/// \param id the unique widget id
-/// \param text the markdown source, UTF-8
-/// \param height the scroll view height
-/// \param scrollPos the scroll position, returned by the function so it persists between frames
-/// \param flags the markdown flags
-/// \param clickedLink if not null, receives the href of the link clicked this frame
-/// \return the new scroll position
-HUI_API Point markdownView(const char* id, const char* text, f32 height, const Point& scrollPos, MarkdownFlags flags = MarkdownFlags::Selectable, const char** clickedLink = nullptr);
-
-/// Draw a expandable widget
-/// \param label the text of the widget
-/// \param expandedVar keeps true if its expanded
-/// \return true if the state changed
-HUI_API bool expandable(const char* label, bool* expandedVar = nullptr);
-/// Begin an expandable section, call expandableEnd after drawing the content inside it
-/// \param label the text of the widget
-/// \param expandedVar keeps true if its expanded
-/// \return true if the section is expanded, use it in an if() to draw the content
-HUI_API bool expandableBegin(const char* label, bool* expandedVar = nullptr);
-/// End the currently open expandable section
-HUI_API void expandableEnd();
-
-/// Draw a tree node widget
-/// \param label the text of the widget
-/// \param expandedVar keeps true if its expanded
-/// \param stateFlags the selection state flags of the node
-/// \param treeFlags the tree node flags
-/// \return true if the node is expanded/clicked
-HUI_API bool treeNode(const char* label, bool* expandedVar = nullptr, SelectableFlags stateFlags = SelectableFlags::Normal, TreeNodeFlags treeFlags = TreeNodeFlags::Normal);
-/// Begin a tree node section, call treeNodeEnd after drawing the content inside it
-/// \param label the text of the widget
-/// \param expandedVar keeps true if its expanded
-/// \param stateFlags the selection state flags of the node
-/// \param treeFlags the tree node flags
-/// \return true if the node is expanded, use it in an if() to draw the content
-HUI_API bool treeNodeBegin(const char* label, bool* expandedVar = nullptr, SelectableFlags stateFlags = SelectableFlags::Normal, TreeNodeFlags treeFlags = TreeNodeFlags::Normal);
-/// End the currently open tree node section
-HUI_API void treeNodeEnd();
-
 /// The maximum number of custom icons drawn in the left gutter of a hierarchy row
 static constexpr u32 hierarchyMaxLeftIcons = 8;
 /// The maximum number of custom buttons drawn after a hierarchy row label
@@ -4391,6 +3233,1374 @@ struct HierarchyResult
 	i32 lastVisible = -1;
 	Rect contentRect; /// the rect of the row area, the row at index i starts at contentRect.y + i * rowHeight
 };
+/// The property types supported by the inspector widget
+enum class InspectorPropertyType : u32
+{
+	U8, I8, U16, I16, U32, I32, U64, I64,
+	F32, F64,
+	Vec2, Vec3, Vec4, /// f32 components
+	Vec2D, Vec3D, Vec4D, /// f64 components
+	Bool,
+	String, /// char buffer with textSize
+	Ref, /// object reference with drop support
+	ColorFloat, /// Color with float channels
+	ColorByte, /// packed 0xAABBGGRR u32
+	Enum, /// dropdown from items
+	Label, /// read only text, the value pointer is the const char* text
+	Custom, /// custom value widget supplied by the caller
+	Count
+};
+
+/// A single property row drawn by the inspector
+struct InspectorPropertyInfo
+{
+	const char* name = nullptr;
+	InspectorPropertyType type = InspectorPropertyType::F32;
+	void* value = nullptr; /// pointer to the edited value
+	const void* defaultValue = nullptr; /// copied back on Reset from the label context menu, nullptr disables reset
+	f32 minValue = 0.0f; /// ranged editors when minValue < maxValue
+	f32 maxValue = 0.0f;
+	f32 scrollStep = 0.01f; /// slider drag step
+	const char* formatStr = nullptr; /// printf format for numeric displays, nullptr uses defaults
+	const char* indeterminateStr = nullptr; /// shown when the value differs across a multi selection
+	// enum
+	const char** enumItems = nullptr;
+	u32 enumItemCount = 0;
+	// string
+	u32 textSize = 0;
+	// ref
+	const char* refTypeName = nullptr;
+	const char* refValueAsString = nullptr;
+	HImage refTargetIcon = 0;
+	HImage refClearIcon = 0;
+	HImage refObjectIcon = 0;
+	u32 refObjectType = 0;
+	bool* refModified = nullptr;
+	// custom value widget drawn in the value column, both parameters are passed through
+	void (*customValueWidget)(void* userData, void* value);
+	void* userData = nullptr;
+	// out: the value changed this frame
+	bool changed = false;
+};
+
+/// A named group of properties, drawn as an expandable section, expanded by default
+struct InspectorGroup
+{
+	const char* name = nullptr; /// nullptr draws the properties without an expandable wrapper
+	bool* expanded = nullptr; /// nullptr uses internal state, expanded by default
+	InspectorPropertyInfo* properties = nullptr;
+	u32 propertyCount = 0;
+};
+
+/// The parameters of an inspector widget
+struct InspectorParams
+{
+	const char* id = "inspector"; /// unique id, seeds the scroll and internal state
+	InspectorGroup* groups = nullptr;
+	u32 groupCount = 0;
+	f32 height = 0.0f; /// 0 fills the remaining layout height
+	f32 labelColumnWidth = 110.0f;
+	Point* scrollOffset = nullptr; /// persistent scroll position, nullptr uses internal state
+};
+/// The animation editor toolbar actions, can be used to build a custom toolbar
+/// when the built in one is hidden with AnimationEditorSettings::showToolbar
+enum class AnimationEditorAction
+{
+	Play, /// toggles playback, restarts from the beginning when the cursor is at the end
+	KeyframesMode, /// switches to the keyframes view
+	CurvesMode, /// switches to the curves view
+	AddKey, /// adds a key at the playhead on the selected or first enabled channel
+	DeleteSelected, /// deletes the selected keys
+	ToggleSnap, /// toggles snapping to frames
+	ZoomOut, /// zooms the time axis out
+	ZoomIn, /// zooms the time axis in
+	FitView, /// fits the whole time range in the visible width
+};
+/// The sequencer toolbar actions, can be used to build a custom toolbar when
+/// the built in one is hidden with SequencerSettings::showToolbar
+enum class SequencerAction
+{
+	Play, /// toggles playback, restarts from the beginning when the cursor is at the end
+	AddSegment, /// adds a segment at the playhead on the selected or first track
+	DeleteSelected, /// deletes the selected segments
+	ToggleSnap, /// toggles snapping to frames
+	ZoomOut, /// zooms the time axis out
+	ZoomIn, /// zooms the time axis in
+	FitView, /// fits the whole time range in the visible width
+};
+/// The performance profiler toolbar actions, can be used to build a custom toolbar
+/// when the built in one is hidden with PerfProfilerSettings::showToolbar
+enum class PerfProfilerAction
+{
+	PreviousFrame, /// selects the frame before the selected one
+	NextFrame, /// selects the frame after the selected one
+	LatestFrame, /// selects the newest frame and follows it
+	FitView, /// fits the whole selected frame in the visible width
+	TogglePause, /// stops or resumes adding new frames to the state
+	Clear, /// clears the state frames and the profiler capture
+};
+/// An automatic marker scope, begins a marker on construction and ends it on destruction
+struct HUI_STRUCT_API PerfProfilerScope
+{
+	PerfProfilerScope(const char* name, const Color& color = Color::transparent);
+	PerfProfilerScope(const char* name, const char* file, u32 line, const Color& color = Color::transparent);
+	~PerfProfilerScope();
+	PerfProfilerScope(const PerfProfilerScope&) = delete;
+	PerfProfilerScope& operator=(const PerfProfilerScope&) = delete;
+};
+/// An automatic frame scope, begins a profiler frame on construction and ends it on destruction
+struct HUI_STRUCT_API PerfProfilerFrameScope
+{
+	explicit PerfProfilerFrameScope(const char* name = nullptr);
+	~PerfProfilerFrameScope();
+	PerfProfilerFrameScope(const PerfProfilerFrameScope&) = delete;
+	PerfProfilerFrameScope& operator=(const PerfProfilerFrameScope&) = delete;
+};
+
+#define HUI_PERF_CONCAT_INNER(a, b) a##b
+#define HUI_PERF_CONCAT(a, b) HUI_PERF_CONCAT_INNER(a, b)
+/// Automatically profile the current scope with a named marker, capturing the file and line
+#define HUI_PERF_SCOPE(name) hui::PerfProfilerScope HUI_PERF_CONCAT(huiPerfScope, __COUNTER__)(name, __FILE__, __LINE__)
+/// Automatically profile the current scope with a named and colored marker, capturing the file and line
+#define HUI_PERF_SCOPE_COLOR(name, color) hui::PerfProfilerScope HUI_PERF_CONCAT(huiPerfScope, __COUNTER__)(name, __FILE__, __LINE__, color)
+/// Automatically profile the current function, capturing the file and line
+#define HUI_PERF_FUNCTION() HUI_PERF_SCOPE(__FUNCTION__)
+/// Automatically profile the current application frame
+#define HUI_PERF_FRAME(name) hui::PerfProfilerFrameScope HUI_PERF_CONCAT(huiPerfFrame, __COUNTER__)(name)
+
+/// Callback used by the undo history to revert or reapply an entry
+/// \param userData the user data provided to historyPush
+typedef void (*HistoryCallback)(void* userData);
+
+/// Callback used by the undo history to release the user data of an entry that is discarded
+/// Called when an entry is cleared, replaced by a newer action or removed by the history limit
+/// \param userData the user data provided to historyPush
+typedef void (*HistoryDiscardCallback)(void* userData);
+
+//////////////////////////////////////////////////////////////////////////
+// Core
+//////////////////////////////////////////////////////////////////////////
+
+/// Create a new context
+/// \param settings the startup context user defined settings
+/// \return the created context handle
+HUI_API HContext contextCreate(const Settings& settings);
+
+/// Set the current context
+/// \param ctx the context
+HUI_API void contextSet(HContext ctx);
+
+/// \return the current context
+HUI_API HContext contextGet();
+
+/// Delete a context
+/// \param ctx the context to be deleted
+HUI_API void contextDestroy(HContext ctx);
+
+/// \return the context settings reference so you can read/modify them in realtime
+HUI_API Settings& contextGetSettings();
+
+/// Update the UI context, process input events, update animations, etc. This must be called once per frame, before frameBegin()
+HUI_API void contextUpdate();
+
+/// Begin a frame which means the rendering of UI across one or many windows. This must be called first when rendering UI
+HUI_API void frameBegin();
+
+/// Ends an UI frame
+HUI_API void frameEnd();
+
+/// Begin the UI render commands, called between frameBegin/frameEnd to render the UI
+HUI_API void renderBegin();
+/// End the UI render commands
+HUI_API void renderEnd();
+
+/// Get the duration of the last UI frame in milliseconds
+HUI_API f32 frameTimeGetLastMs();
+
+/// Get the peak (maximum) UI frame time in milliseconds since app start
+HUI_API f32 frameTimeGetPeakMs();
+
+/// Get the average UI frame time in milliseconds (rolling one second window)
+HUI_API f32 frameTimeGetAvgMs();
+
+/// Add a render callback at the current UI command list position 
+/// A render callback is called when the UI is rendered, used to issue custom rendering commands
+/// \param callback the callback, called with the native window the commands are rendered on
+HUI_API void renderCallbackAdd(RenderCallback callback);
+
+/// \return true if there is nothing to do in the UI (like redrawing or layout computations), used to not render continuously when its not needed, for applications that do not need realtime continuous rendering
+HUI_API bool hasNothingToDo();
+
+/// This will disable rendering functions, used when only widget logic needs to be run, but no drawing, used mostly internally for layout computations
+/// \param disable if true, disable the rendering functions
+HUI_API void skipRenderingThisFrame(bool disable);
+
+/// Call this when you need to repaint the UI, due to data/layout changes
+HUI_API void forceRepaint();
+
+/// If called, rendering and input will be ignored until the frameEnd and the loop will redraw again, used mostly internally when layout is computed
+HUI_API void skipFrame();
+
+/// Copy UTF8 text to the clipboard
+/// \param text the null ended UTF8 text
+/// \return true if text was copied to clipboard
+HUI_API bool clipboardSetText(const char* text);
+
+/// Paste UTF8 from clipboard
+/// \param outText a pointer to a buffer where to store the text, provided by user
+/// \param maxTextSize the available text buffer size
+/// \return true if text was pasted
+HUI_API bool clipboardGetText(char* outText, u32 maxTextSize);
+
+/// \return the current input event which was popped from the event queue
+HUI_API const InputEvent& inputEventGet();
+
+/// Cancel the current event, after this function call the event will be null, so no widget/window will react
+HUI_API void inputEventCancel();
+
+/// Add an input event to the queue, usually used by input providers to push events to event queue
+/// \param event the input event to add
+HUI_API void inputEventAdd(const InputEvent& event);
+
+/// Signal that the mouse was moved, used by input providers
+/// \param moved true if the mouse moved since the last frame
+HUI_API void inputSetMouseMoved(bool moved);
+
+/// \return the input event count in the event queue
+HUI_API size_t inputEventGetCount();
+
+/// \return the input event at the index
+/// \param index the event index (maximum is getInputEventCount())
+HUI_API InputEvent inputEventGetAtIndex(size_t index);
+
+/// Set the current input event, usually called by input providers
+/// \param event the event to be set
+HUI_API void inputEventSet(const InputEvent& event);
+
+/// Clear the input event queue, usually called by input providers
+HUI_API void inputEventClearQueue();
+
+/// Set the current mouse cursor type
+/// \param type the cursor type
+HUI_API void mouseCursorSetType(MouseCursorType type);
+
+/// Create a mouse cursor from a bitmap
+/// \param pixels the 32bit color bitmap, RGBA
+/// \param width width of the cursor bitmap
+/// \param height height of the cursor bitmap
+/// \param hotSpotX the cursor pointer hot spot X coordinate, relative to the bitmap size
+/// \param hotSpotY the cursor pointer hot spot Y coordinate, relative to the bitmap size
+/// \return the created mouse cursor
+HUI_API HMouseCursor mouseCursorCreate(Rgba32* pixels, u32 width, u32 height, u32 hotSpotX = 0, u32 hotSpotY = 0);
+
+/// Delete a custom mouse cursor
+/// \param cursor the cursor to be deleted
+HUI_API void mouseCursorDestroy(HMouseCursor cursor);
+
+/// Set the current custom mouse cursor
+/// \param cursor the custom mouse cursor to be set
+HUI_API void mouseCursorSet(HMouseCursor cursor);
+
+//////////////////////////////////////////////////////////////////////////
+// Windowing & docking functions
+//////////////////////////////////////////////////////////////////////////
+
+/// Set the current native OS window, used before drawing its docking layout
+/// \param nativeWnd the native window handle
+HUI_API void nativeWindowSetCurrent(HNativeWindow nativeWnd);
+/// Create the root dock node of a native window, all windows must be docked in a node tree under this root
+/// \param nativeWnd the native window handle
+/// \return the id of the root dock node
+HUI_API DockNodeId dockNodeCreateRoot(HNativeWindow nativeWnd);
+/// Delete all the children nodes of a root dock node, removing the windows docked in them
+/// \param rootNodeId the root dock node id
+HUI_API void dockNodeDeleteChildren(DockNodeId rootNodeId);
+/// Split a dock node into two sibling nodes
+/// \param nodeId the dock node id to split
+/// \param splitType the split direction
+/// \param firstNodeSizeUnitPercent the size of the first node in unit percent (0..1)
+/// \param outNodeId1 receives the id of the first resulting node
+/// \param outNodeId2 receives the id of the second resulting node
+HUI_API void dockNodeSplit(DockNodeId nodeId, DockNodeSplitType splitType, f32 firstNodeSizeUnitPercent, DockNodeId* outNodeId1, DockNodeId* outNodeId2);
+/// Assign a window to a dock node, must be called before windowBegin for the window
+/// \param parentNode the dock node id where the window will be docked
+/// \param windowId the window id
+HUI_API void dockNodeSetWindow(DockNodeId parentNode, const char* windowId);
+/// Recalculate the dock node layout sizes based on the native window sizes
+HUI_API void dockNodeLayoutRecalculate();
+/// Restrict docking to a dock node subtree, so windows can only be docked inside it.
+/// Used to keep chrome windows pinned: windows cannot be docked into or around the chrome
+/// windows, the native window edges dock relative to the dock area, and dropping on a chrome
+/// window docks next to the dock area in that direction. The content area can still be split
+/// full width or full height (top below the toolbars, bottom of the window). Set the dock area
+/// to the root child that holds the content, below the menu/toolbar windows.
+/// The dock area is saved and restored with the docking layout state.
+/// \param nodeId the dock node acting as the dock area, 0 to allow docking anywhere
+HUI_API void dockNodeSetDockArea(DockNodeId nodeId);
+/// Restrict docking to the highest dock node below the native window root that contains the window.
+/// Useful after loading a layout, when the node ids are not known
+/// \param windowId the window id, it must be docked
+HUI_API void dockNodeSetDockAreaByWindow(const char* windowId);
+/// \return the dock area dock node id, 0 if docking is not restricted
+HUI_API DockNodeId dockNodeGetDockArea();
+
+/// Begin a dockable window widget, must be called inside a layout
+/// \param windowId the unique window id
+/// \param title the window title
+/// \param initialRect optional initial window rect, in window coordinates
+/// \param img optional window icon image
+/// \return true if the window is visible and its layout was begun
+HUI_API bool windowBegin(const char* windowId, const char* title, Rect* initialRect = nullptr, HImage img = 0);
+/// End the window widget
+HUI_API void windowEnd();
+/// Set a window visible or hidden
+/// \param windowId the window id
+/// \param visible true to show, false to hide the window
+HUI_API void windowSetVisible(const char* windowId, bool visible);
+/// \return true if the window is not closed, it will be shown on the next frame when windowBegin is called
+/// \param windowId the window id
+HUI_API bool windowIsVisible(const char* windowId);
+/// Set the flags for the next window drawn
+/// \param flags the window flags
+HUI_API void windowSetNextFlags(WindowFlags flags);
+/// Set a fixed size for the next window drawn, the dock node will keep this size instead of scaling with the native window, 0 means auto for that axis
+/// Call this every frame only for windows that must stay fixed, such as menu/toolbar chrome. Setting it every frame for a resizable panel forces it back to this size on each dock layout recalculation, overriding the user's splitter position.
+/// \param width the fixed width, 0 for auto
+/// \param height the fixed height, 0 for auto
+HUI_API void windowSetNextSize(f32 width, f32 height);
+/// Give keyboard focus to a window
+/// \param windowId the window id
+HUI_API void windowSetFocus(const char* windowId);
+/// Dock a window into another window
+/// \param windowId the window id to dock
+/// \param targetWindowId the target window id where to dock into
+/// \param dockType the docking mode
+HUI_API void windowDock(const char* windowId, const char* targetWindowId, DockType dockType);
+/// Undock a window, making it floating
+/// \param windowId the window id
+/// \param windowPos optional position of the undocked window, in window coordinates
+HUI_API void windowUndock(const char* windowId, const Point& windowPos = Point());
+/// Debug print the docking layout to stdout
+HUI_API void windowDebugPrint();
+/// \return true if the mouse is over the current window
+HUI_API bool windowIsMouseOver();
+/// Capture the mouse input to the current window
+HUI_API void windowSetCapture();
+/// Release the mouse capture from the current window
+HUI_API void windowReleaseCapture();
+/// \return the window client rect
+HUI_API Rect windowGetClientRect();
+/// \param windowId the id of the window to get the client rect of
+/// \return the window client rect, used usually to render custom scenes
+HUI_API Rect windowGetClientRectByWindowId(const char* windowId);
+/// Save the current docking layout to a state object in memory
+/// Existing windows not present in a later loaded state are left untouched
+/// Save before the window close event is processed, the closing native window's docking layout is destroyed in frameBegin
+/// \param dockingState the state object to save into
+HUI_API void dockingStateSaveInMemory(WindowsDockingState& dockingState);
+/// Load a saved docking layout state, reattaching the existing windows and creating the saved ones
+/// Existing windows that are not part of the state are left untouched
+/// Do not call between windowBegin and windowEnd
+/// \param dockingState the state object to load
+/// \return true if the state was valid and was loaded
+HUI_API bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState);
+
+///////////////////////////////////////////////////////////////////////////
+// Overlay toolbar functions (immediate mode dockable toolbars over a client rect)
+///////////////////////////////////////////////////////////////////////////
+
+/// Begin the overlay toolbar system for a viewport rect
+/// \param viewportRect the viewport rect in window coordinates
+HUI_API void overlayToolbarsBegin(const Rect& viewportRect);
+
+/// End the overlay toolbar system
+HUI_API void overlayToolbarsEnd();
+
+/// Begin an overlay toolbar. Returns true if the toolbar is open/visible.
+/// \param id the unique toolbar id
+/// \param title the toolbar title (shown when collapsed)
+/// \param dockZone the dock zone (default Floating)
+/// \param layout the toolbar layout (default Horizontal)
+/// \return true if toolbar is open, false if collapsed/hidden
+HUI_API bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dockZone = OverlayDockZone::Floating, OverlayToolbarLayout layout = OverlayToolbarLayout::Horizontal);
+
+/// End the current overlay toolbar
+HUI_API void overlayToolbarEnd();
+
+/// Add a button to the current toolbar
+/// \param elementId the unique element id inside the toolbar
+/// \param label the button label
+/// \param icon the button icon image
+/// \param onClick the function called when clicked
+/// \param tooltip the button tooltip text
+/// \return true if clicked
+HUI_API bool overlayToolbarButton(const char* elementId, const char* label, HImage icon = 0, void (*onClick)() = nullptr, const char* tooltip = nullptr);
+
+/// Add a toggle button to the current toolbar
+/// \param elementId the unique element id inside the toolbar
+/// \param label the toggle label
+/// \param iconOff the image shown when the toggle is off
+/// \param iconOn the image shown when the toggle is on
+/// \param toggleValue the bool value of the toggle
+/// \param onToggle callback when the toggle value changes (receives the new value)
+/// \param tooltip the toggle tooltip text
+/// \return true if toggled
+HUI_API bool overlayToolbarToggle(const char* elementId, const char* label, HImage iconOff, HImage iconOn, bool* toggleValue, void (*onToggle)(bool) = nullptr, const char* tooltip = nullptr);
+
+/// Add a dropdown list button to the current toolbar, showing the selected item.
+/// The chosen item is reported through the onSelect callback
+/// \param elementId the unique element id inside the toolbar
+/// \param items the array of item labels
+/// \param itemCount the number of items
+/// \param selectedIndex the currently selected item index (in/out)
+/// \param onSelect callback when an item is selected (receives the new index)
+/// \param icon optional icon shown before the text
+/// \param tooltip the dropdown tooltip text
+HUI_API void overlayToolbarDropdown(const char* elementId, const char** items, u32 itemCount, i32* selectedIndex, void (*onSelect)(i32) = nullptr, HImage icon = 0, const char* tooltip = nullptr);
+
+/// Add a separator to the current toolbar
+HUI_API void overlayToolbarSeparator();
+
+/// Add a space to the current toolbar
+HUI_API void overlayToolbarSpace();
+
+/// Add a grip to the current toolbar (for dragging)
+HUI_API void overlayToolbarGrip();
+
+/// Set grid snapping for floating toolbars
+/// \param enable true to enable grid snapping
+/// \param gridSize the grid size in pixels (0 to use the global setting)
+HUI_API void overlayToolbarSetGridAlignment(bool enable, f32 gridSize = 0);
+
+/// Set a custom size for the current floating toolbar
+/// \param size the custom size (width, height)
+/// \param useCustomSize true to use custom size, false to use content-based size
+HUI_API void overlayToolbarSetCustomSize(const Point& size, bool useCustomSize = true);
+
+/// Set the floating position for the current floating toolbar
+/// \param pos the position relative to the viewport
+HUI_API void overlayToolbarSetFloatingPosition(const Point& pos);
+
+/// \return the floating position of the current floating toolbar relative to the viewport (updated after a drag)
+HUI_API Point overlayToolbarGetFloatingPosition();
+
+/// Set collapsed state for the current toolbar
+/// \param collapsed true to collapse the toolbar
+HUI_API void overlayToolbarSetCollapsed(bool collapsed);
+
+/// \return true if the current toolbar is collapsed
+HUI_API bool overlayToolbarIsCollapsed();
+
+/// \return true if a widget has already consumed the current click (prevents other handlers from processing it)
+HUI_API bool inputWasConsumed();
+
+/// \return the rect of a dock zone inside a viewport rect
+/// \param viewportRect the viewport rect
+/// \param zone the dock zone
+/// \param toolbarThickness the thickness of the toolbar in the dock zone
+HUI_API Rect overlayToolbarGetDockZoneRect(const Rect& viewportRect, OverlayDockZone zone, f32 toolbarThickness = 32.0f);
+
+/// \return true if the point is inside a dock zone rect
+/// \param viewportRect the viewport rect
+/// \param pt the point to test
+/// \param zone the dock zone
+/// \param toolbarThickness the thickness of the toolbar in the dock zone
+HUI_API bool overlayToolbarPointInDockZone(const Rect& viewportRect, const Point& pt, OverlayDockZone zone, f32 toolbarThickness = 32.0f);
+
+/// \return true if a point relative to the overlayToolbarBegin viewport rect is inside any visible toolbar
+/// or an open dropdown popup of a toolbar
+/// \param viewportPoint the point relative to the overlayToolbarBegin viewport rect
+HUI_API bool overlayToolbarContainsPoint(const Point& viewportPoint);
+
+///////////////////////////////////////////////////////////////////////////////
+// Application functions
+///////////////////////////////////////////////////////////////////////////////
+
+/// Present the contents of the backbuffer for each OS native window, called after all rendering is done
+HUI_API void present();
+
+/// Present the contents of the backbuffer for a custom OS native window, called after all rendering is done
+/// \param nativeWnd the native window to present
+HUI_API void presentNativeWindow(HNativeWindow nativeWnd);
+
+/// Shut down the library
+HUI_API void shutdown();
+
+///////////////////////////////////////////////////////////////////////////////
+// Translations
+///////////////////////////////////////////////////////////////////////////////
+
+/// Load all translation files from a folder. Every .json file is loaded as one language,
+/// the language code is the file name without extension (for example en-us.json).
+/// The previously loaded languages are replaced. If no language is selected, en-us is
+/// selected when present, otherwise the first language found.
+/// \param folderPath the folder containing the translation json files
+/// \return true if at least one valid translation file was loaded
+HUI_API bool translationLoadFolder(const char* folderPath);
+
+/// Load or replace a single translation json file. The language code is read from the
+/// optional "code" field, otherwise it is taken from the file name without extension.
+/// \param filePath the translation json file
+/// \return true if the file was loaded
+HUI_API bool translationLoadFile(const char* filePath);
+
+/// Set the current translation language.
+/// \param code the language code (en-us, ro, jp, ...) or the language display name
+/// \return true if the language exists and was selected
+HUI_API bool translationSetLanguage(const char* code);
+
+/// \return the current language code, empty string when no language is loaded
+HUI_API const char* translationGetLanguageCode();
+
+/// \return the current language display name, empty string when no language is loaded
+HUI_API const char* translationGetLanguageName();
+
+/// \return the loaded language count
+HUI_API u32 translationGetLanguageCount();
+
+/// \param index the language index, between 0 and translationGetLanguageCount()
+/// \return the code of the language at the given index, empty string when out of range
+HUI_API const char* translationGetLanguageCodeAt(u32 index);
+
+/// \param index the language index, between 0 and translationGetLanguageCount()
+/// \return the display name of the language at the given index, empty string when out of range
+HUI_API const char* translationGetLanguageNameAt(u32 index);
+
+/// Translate a label key with optional inline variables. Missing labels return the key itself.
+/// Example: tr("score_message", { {"score", 100}, {"type", "gold"} })
+/// \param labelKey the label key from the translation files
+/// \param vars named values replacing the {{name}} tokens in the translated text
+/// \return the translated text, valid until the next few tr calls, copy it if you need to keep it
+HUI_API const char* tr(const char* labelKey, std::initializer_list<TranslationVar> vars = {});
+
+/// Precache the glyphs of all labels in the current language on a font, usually called after
+/// switching the language and before rebuilding the theme atlas, so the new glyphs get packed
+/// \param font the font to cache the glyphs on
+HUI_API void translationPrecacheLabels(HFont font);
+
+//////////////////////////////////////////////////////////////////////////
+// Themes
+//////////////////////////////////////////////////////////////////////////
+
+/// Set the current theme
+/// \param theme the theme to be set as current
+HUI_API void themeSet(HTheme theme);
+
+/// \return the current theme
+HUI_API HTheme themeGet();
+
+/// \return the image data (pixels, width, height) of the current theme's atlas texture
+HUI_API ImageData themeGetAtlasImageData();
+/// Set the current theme's atlas texture to a custom texture, usually used when the theme was built once and the atlas texture was moved to video memory
+/// \param texture the texture handle
+HUI_API void themeSetAtlasTexture(HTexture texture);
+/// \return the atlas texture of the current theme
+HUI_API HTexture themeGetAtlasTexture();
+
+/// Create a new theme
+/// \param atlasTextureSize the width and height of the atlas texture, where theme images are kept
+/// \return the newly created theme
+HUI_API HTheme themeCreate(u32 atlasTextureSize);
+/// Create a new builtin theme
+/// \param atlasTextureSize the width and height of the atlas texture, where theme images are kept
+/// \return the newly created theme
+HUI_API HTheme createBuiltinTheme(u32 atlasTextureSize);
+/// Delete a theme
+/// \param theme the theme to be deleted, if this is the current theme it will be set to null
+HUI_API void themeDestroy(HTheme theme);
+/// Set a user setting on a theme
+/// \param theme the theme handle
+/// \param name the setting name
+/// \param value the setting value
+HUI_API void themeSetUserSetting(HTheme theme, const char* name, const char* value);
+/// Get a user setting from a theme
+/// \param theme the theme handle
+/// \param name the setting name
+/// \return the setting value or null if it doesn't exist
+HUI_API const char* themeGetUserSetting(HTheme theme, const char* name);
+/// Add an image to a theme, must be called before the theme is built
+/// \param theme the theme handle
+/// \param id the unique image id
+/// \param imgData the image data to add
+/// \return the image handle added
+HUI_API HImage themeAddImage(HTheme theme, const char* id, const ImageData& imgData);
+/// Get an image from a theme by id
+/// \param theme the theme handle
+/// \param id the image id
+/// \return the image handle or null
+HUI_API HImage themeGetImage(HTheme theme, const char* id);
+/// Set the current style of a widget type, used by subsequent widgets
+/// \param widgetType the widget type
+/// \param styleName the style name
+HUI_API void widgetSetStyle(WidgetType widgetType, const char* styleName);
+/// Push the current style of a widget type and sets a new one
+/// \param widgetType the widget type
+/// \param styleName the style name
+HUI_API void widgetPushStyle(WidgetType widgetType, const char* styleName);
+/// Pop the previously pushed style of a widget type
+HUI_API void widgetPopStyle();
+/// Set the current style of a widget element
+/// \param widgetElementId the widget element
+/// \param styleName the style name
+HUI_API void widgetSetElementStyle(WidgetElementId widgetElementId, const char* styleName);
+/// Set a widget type to its default style
+/// \param widgetType the widget type
+HUI_API void widgetSetDefaultStyle(WidgetType widgetType);
+/// Set a widget element to its default style
+/// \param widgetElementId the widget element
+HUI_API void widgetSetDefaultElementStyle(WidgetElementId widgetElementId);
+/// Set the style of a user (custom) widget element
+/// \param elementName the user element name
+/// \param styleName the style name
+HUI_API void widgetSetUserElementStyle(const char* elementName, const char* styleName);
+
+/// Set a theme's widget element info
+/// \param theme the theme of the widget element
+/// \param elementId the element to be set
+/// \param widgetStateType which state to be set
+/// \param elementInfo the element info to be set
+/// \param styleName the style name to set the element on
+HUI_API void themeSetWidgetElement(
+	HTheme theme,
+	WidgetElementId elementId,
+	WidgetStateType widgetStateType,
+	const WidgetElementInfo& elementInfo,
+	const char* styleName = "default");
+
+/// Build a theme after images were added to its atlas, respectively packing the theme's image atlas
+/// \param theme the theme to be built
+HUI_API void themeBuild(HTheme theme);
+
+/// Rebuild the theme's image atlas if it was marked dirty (e.g. after adding images dynamically)
+/// \param theme the theme to be rebuilt
+/// \return true if the atlas was rebuilt, false if it was already up to date
+HUI_API bool themeRebuildAtlas(HTheme theme);
+
+/// Set a theme's user widget element info
+/// \param theme the theme of the widget element
+/// \param userElementName the element name
+/// \param widgetStateType which state to be set
+/// \param elementInfo the element info to be set
+/// \param styleName the style name to set the element on
+HUI_API void themeSetUserWidgetElement(
+	HTheme theme,
+	const char* userElementName,
+	WidgetStateType widgetStateType,
+	const WidgetElementInfo& elementInfo,
+	const char* styleName = "default");
+
+/// Return current theme widget element's info
+/// \param elementId the widget element id
+/// \param state the element state
+/// \param outInfo returned element info
+/// \param styleName the style name
+HUI_API void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName = "default");
+/// Return current theme user widget element's info
+/// \param userElementName the user element name
+/// \param state the element state
+/// \param outInfo returned element info
+/// \param styleName the style name
+HUI_API void themeGetUserWidgetElementInfo(const char* userElementName, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName = "default");
+/// Set a parameter of a theme widget element style
+/// \param theme the theme handle
+/// \param elementId the widget element
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param paramValue the parameter value
+HUI_API void themeSetWidgetElementParameter(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* paramValue);
+/// Get a string parameter of a theme widget element style
+/// \param theme the theme handle
+/// \param elementId the widget element
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param defaultValue the default value if the parameter doesn't exist
+/// \return the parameter value
+HUI_API const char* themeGetWidgetElementParameterString(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* defaultValue = "");
+/// Get a float parameter of a theme widget element style
+/// \param theme the theme handle
+/// \param elementId the widget element
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param defaultValue the default value if the parameter doesn't exist
+/// \return the parameter value
+HUI_API f32 themeGetWidgetElementParameterFloat(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, f32 defaultValue = 0.0f);
+/// Get a color parameter of a theme widget element style, the parameter value must be a color string
+/// \param theme the theme handle
+/// \param elementId the widget element
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param defaultValue the default value if the parameter doesn't exist
+/// \return the parameter value
+HUI_API Color themeGetWidgetElementParameterColor(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const Color& defaultValue = Color());
+/// Set a parameter of a user widget element style
+/// \param theme the theme handle
+/// \param userElementName the user element name
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param paramValue the parameter value
+HUI_API void themeSetUserWidgetElementParameter(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* paramValue);
+/// Get a string parameter of a user widget element style
+/// \param theme the theme handle
+/// \param userElementName the user element name
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param defaultValue the default value if the parameter doesn't exist
+/// \return the parameter value
+HUI_API const char* themeGetUserWidgetElementParameterString(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* defaultValue = "");
+/// Get a float parameter of a user widget element style
+/// \param theme the theme handle
+/// \param userElementName the user element name
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param defaultValue the default value if the parameter doesn't exist
+/// \return the parameter value
+HUI_API f32 themeGetUserWidgetElementParameterFloat(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, f32 defaultValue = 0.0f);
+/// Get a color parameter of a user widget element style, the parameter value must be a color string
+/// \param theme the theme handle
+/// \param userElementName the user element name
+/// \param styleName the style name
+/// \param paramName the parameter name
+/// \param defaultValue the default value if the parameter doesn't exist
+/// \return the parameter value
+HUI_API Color themeGetUserWidgetElementParameterColor(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const Color& defaultValue = Color());
+
+/// Create a new font object
+/// \param theme the theme where to place the font
+/// \param name the name of the font (a given name like for example: 'smallItalic')
+/// \param fontFilename the TTF/OTF font filename, relative to executable
+/// \param faceSize the font face size in font units
+/// \return the newly created font handle
+HUI_API HFont themeFontCreate(HTheme theme, const char* name, const char* fontFilename, u32 faceSize);
+
+/// Release font reference, if font usage is zero, the font is deleted
+/// \param theme the theme handle
+/// \param font the font to be reference released
+HUI_API void themeFontDestroy(HTheme theme, HFont font);
+
+/// \return the font by name, from the current theme
+/// \param themeFontName the name of the font as it is in the theme
+HUI_API HFont themeFontGet(const char* themeFontName);
+
+/// \param theme the theme handle
+/// \param themeFontName the font name, as set when the font was created
+/// \return the font by name, from the specified theme
+HUI_API HFont themeFontGetFromTheme(HTheme theme, const char* themeFontName);
+
+/// Precache all the glyphs of a UTF8 text on a font. The glyphs are packed into the theme atlas
+/// the next time the theme atlas is rebuilt.
+/// \param font the font to cache the glyphs on
+/// \param text the UTF8 text
+HUI_API void fontPrecacheText(HFont font, const char* text);
+
+/// \param font the font to measure the text with
+/// \param text the text to measure
+/// \return the pixel size of the given text when rendered with the given font
+HUI_API Point fontGetTextSize(HFont font, const char* text);
+
+/// \param font the font to get the metrics of
+/// \return the line metrics (height, ascender, descender) of the given font
+HUI_API FontMetrics fontGetMetrics(HFont font);
+
+/// \param image the image to get the dimensions of
+/// \return the pixel width and height of the given image, {0, 0} if the image is null
+HUI_API Point imageGetDimensions(HImage image);
+
+/// \return the horizontal spacing (unscaled) used between widgets on the same line
+HUI_API f32 sameLineSpacingGet();
+
+//////////////////////////////////////////////////////////////////////////
+// Layouts
+//////////////////////////////////////////////////////////////////////////
+
+/// Begin a layout area, an invisible rectangle on the current window area where widgets will be laid out
+/// \param rect the layout rectangle, in window coordinates
+HUI_API void layoutBegin(const Rect& rect);
+/// End the current layout area
+HUI_API void layoutEnd();
+/// Push the current layout state (position, size, spacing and same-line state) and start a new one, helper for nested layouts
+HUI_API void layoutPush();
+/// Pop the previously pushed layout state, restoring the outer layout
+HUI_API void layoutPop();
+/// Push an id on the id stack, all widgets after this will have ids generated under this scope
+/// \param id the id to push
+HUI_API void idPush(const char* id);
+/// Push an id on the id stack, all widgets after this will have ids generated under this scope
+/// \param id the id to push
+HUI_API void idPush(u32 id);
+/// Push a pointer id on the id stack, all widgets after this will have ids generated under this scope
+/// \param id the pointer id to push
+HUI_API void idPush(void* id);
+/// Pop the previously pushed id from the id stack
+HUI_API void idPop();
+
+/// Begin a table widget
+/// \param id the unique widget id
+/// \param columnCount the number of columns
+/// \param height the table height, if zero or negative it uses the remaining layout height
+/// \param flags the table flags
+/// \return true if there is space to draw the table and its layout was begun
+HUI_API bool tableBegin(const char* id, u32 columnCount, f32 height = -1, TableFlags flags = TableFlags::None);
+/// End the current table widget
+HUI_API void tableEnd();
+/// Start the table header row, all cells drawn after this until the first tableRowNext make the header row
+HUI_API void tableStartHeader();
+/// Configure a table column
+/// \param columnIndex the column index to configure
+/// \param size the column size in pixels
+/// \param flags the column flags (default TableColumnFlags::None)
+HUI_API void tableColumnSetup(u32 columnIndex, f32 size, TableColumnFlags flags = TableColumnFlags::None);
+/// End the current table row and move to the next one
+HUI_API void tableRowNext();
+/// Set the background color of the current table row
+/// \param color the row color
+HUI_API void tableRowSetColor(const Color& color);
+/// Move to the next cell in the current table row
+/// \param columnSpan the number of columns this cell spans (default 1)
+HUI_API void tableCellNext(u32 columnSpan = 1);
+/// \return the rect of the current table cell, in window coordinates
+HUI_API Rect tableCellGetRect();
+/// Set the background color of the current table cell
+/// \param color the cell color
+HUI_API void tableCellSetColor(const Color& color);
+/// Push the current cell padding and set a new one
+/// \param paddingX the new horizontal cell padding
+/// \param paddingY the new vertical cell padding
+HUI_API void tableCellPaddingPush(f32 paddingX, f32 paddingY);
+/// Pop the previous cell padding
+HUI_API void tableCellPaddingPop();
+
+/// Get the remaining height in the current layout from current position to bottom
+HUI_API f32 layoutGetRemainingHeight();
+
+/// Get the remaining width in the current layout from current position to right edge
+HUI_API f32 layoutGetRemainingWidth();
+/// \return the size of the current layout in unscaled pixels
+HUI_API Point layoutGetSize();
+
+/// Begin a scroll view area widget
+/// \param id the unique widget id
+/// \param height the height of the scroll area
+/// \param scrollPosition the current scroll position (given by endScrollView)
+/// \param virtualHeight the virtual inside scroll height, if its zero then its automatically calculated from the child widgets inside this area
+/// \param flags the scroll view flags
+HUI_API void scrollViewBegin(const char* id, f32 height, f32 scrollPosition, f32 virtualHeight, ScrollViewFlags flags);
+/// Convenience overload of scrollViewBegin with a single f32 scroll position and no flags
+/// \param id the unique widget id
+/// \param size the scroll view size (height)
+/// \param scrollPos the current scroll position
+HUI_API void scrollViewBegin(const char* id, f32 size, f32 scrollPos);
+/// Convenience overload of scrollViewBegin with a virtual height and no flags
+/// \param id the unique widget id
+/// \param size the scroll view size (height)
+/// \param scrollPos the current scroll position
+/// \param virtualHeight the virtual inside scroll height
+HUI_API void scrollViewBegin(const char* id, f32 size, f32 scrollPos, f32 virtualHeight);
+/// Convenience overload of scrollViewBegin with flags and a virtual height
+/// \param id the unique widget id
+/// \param height the scroll view size (height)
+/// \param scrollOffset the current scroll offset
+/// \param virtualSize the virtual inside size of the scroll contents
+/// \param flags the scroll view flags
+HUI_API void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtualSize, ScrollViewFlags flags);
+
+/// Ends a scroll view area widget
+/// \return the current scroll position (offset)
+HUI_API Point scrollViewEnd();
+
+/// Scroll the view to the bounds of the last submitted widget (or a specific widget if id is provided).
+/// When called inside a virtual list (between virtualListContentBegin/End), `id` is interpreted as the `virtualItemIndex`.
+/// \param id the widget id to scroll to, or zero for the last submitted widget
+/// \param mode how the target widget is aligned inside the scroll view
+HUI_API void scrollViewScrollToWidget(WidgetId id = 0, ScrollToItemSnapMode mode = ScrollToItemSnapMode::Minimal);
+
+/// Begin a virtual list content area, used for many items, inside the beginScrollView/endScrollView
+/// \param totalRowCount the number of rows
+/// \param itemHeight the height of one item
+/// \param scrollPosition the current scroll offset of the scroll view widget
+HUI_API void virtualListContentBegin(u32 totalRowCount, f32 itemHeight, f32 scrollPosition);
+
+/// Begin a virtual list content area using VirtualScrollInfo, used for many items, inside the beginScrollView/endScrollView
+/// \param info the virtual scroll information (computed by VirtualScrollInfo::nextStep)
+HUI_API void virtualListContentBegin(VirtualScrollInfo& info);
+
+/// End a virtual list content area
+HUI_API void virtualListContentEnd();
+
+/// Push the old padding and set a new one, padding is the left and right side horizontal spacing for widgets
+/// \param type which padding stack to push onto
+/// \param newPadding the new horizontal padding value
+HUI_API void paddingPush(PaddingType type, const Point& newPadding);
+/// Push the old widget padding and set a new one, only affects subsequent widgets
+/// \param newPadding the new widget padding
+HUI_API void widgetPaddingPush(const Point& newPadding);
+
+/// Pop the previous padding value from stack and set it as current
+/// \param type which padding stack to pop
+HUI_API void paddingPop(PaddingType type);
+/// Pop the previous widget padding
+HUI_API void widgetPaddingPop();
+
+/// \return the current vertical spacing value
+HUI_API f32 spacingGet();
+
+/// \param type which padding stack to read
+/// \return the current horizontal left and right side padding value
+HUI_API const Point& paddingGet(PaddingType type);
+
+/// Begin a same-line group where all widgets get equal width from available layout width
+/// \param widgetCount the number of widgets that will be in this group
+HUI_API void sameLineGroupBegin(u32 widgetCount);
+
+/// Move to the next widget position in the same-line group
+HUI_API void sameLineGroupNext();
+
+/// End the same-line group
+HUI_API void sameLineGroupEnd();
+
+/// \return the current widget padding, shorthand for paddingGet(PaddingType::Widget)
+HUI_API const Point& widgetGetPadding();
+
+/// Push the old spacing value to stack and set a new spacing value, spacing is the vertical space between widgets
+/// \param newSpacing the new vertical spacing value
+HUI_API void spacingPush(f32 newSpacing);
+
+/// Pop old spacing value from stack and set it as current
+HUI_API void spacingPop();
+
+/// Set the global UI scale, this will scale all the elements from widgets to text
+/// \param scale a value, use with consideration, will regenerate font atlas, slow
+HUI_API void scaleSet(f32 scale);
+
+/// \return the current global UI scale
+HUI_API f32 scaleGet();
+
+/// Push and set a new tinting color on stack, to colorize the next widget on specific parts
+/// \param color the tint color
+/// \param type what elements of the widget to tint
+/// \param opType how the tint color is combined with the element color
+HUI_API void tintPush(const Color& color, TintColorType type = TintColorType::All, TintColorOpType opType = TintColorOpType::Multiply);
+
+/// Pop the old tint color from stack
+HUI_API void tintPop();
+
+/// Apply the current tint color to a color
+/// \param originalColor the color to apply the tint to
+/// \param type the tint color type
+/// \return the tinted color
+HUI_API Color tintApply(const Color& originalColor, TintColorType type);
+
+/// Draw a delayed tooltip widget near the previous widget
+/// \param text the label of the tooltip
+/// \return true if the tooltip is visible now
+HUI_API bool tooltip(const char* text);
+
+/// Begin drawing a custom tooltip (delayed), which contains other widgets like image and labels etc.
+/// \param width the tooltip width
+/// \return true if the tooltip is visible now
+HUI_API bool customTooltipBegin(f32 width);
+
+/// End drawing a custom tooltip
+HUI_API void customTooltipEnd();
+
+/// Begin draw a box, which may contain other widgets
+/// \param id the box id
+/// \param tintColor the box tint color
+/// \param widgetElementId the widget element id image to use when drawing the box
+/// \param state the widget element state to draw with
+/// \param customHeight a forced custom height, otherwise auto calculated from the total height the child widgets have
+HUI_API void boxBegin(
+	const char* id,
+	const Color& tintColor,
+	WidgetElementId widgetElementId = WidgetElementId::BoxBody,
+	WidgetStateType state = WidgetStateType::Normal,
+	f32 customHeight = 0.0f);
+
+/// Begin draw a box, which may contain other widgets
+/// \param id the box id
+/// \param tintColor the box tint color
+/// \param userElementName the user widget element name whose image to use when drawing the box
+/// \param state the widget element state to draw with
+/// \param customHeight a forced custom height, otherwise auto calculated from the total height the child widgets have
+HUI_API void boxBeginUserElement(
+	const char* id,
+	const Color& tintColor,
+	const char* userElementName,
+	WidgetStateType state = WidgetStateType::Normal,
+	f32 customHeight = 0.0f);
+
+/// End the box layout
+HUI_API bool boxEnd();
+
+/// Begin drawing a modal popup widget on top of all other popups or widgets
+/// \param id the popup id
+/// \param width the width of the popup, scaled by the current UI scale unless PopupFlags::NoScale is set
+/// \param flags the popup flags
+/// \param position when custom position, this is the window coordinates of the popup
+/// \param widgetElementId will use this element's theme to draw the popup body
+HUI_API void popupBegin(
+	const char* id,
+	f32 width,
+	PopupFlags flags = PopupFlags::BelowLastWidget,
+	const Point& position = Point(),
+	WidgetElementId widgetElementId = WidgetElementId::PopupBody);
+
+/// End a popup widget
+HUI_API void popupEnd();
+
+/// Close the current popup, used inside begin/endPopup
+HUI_API void popupClose();
+
+/// \return true if the popup must be closed, due to user input, used inside begin/endPopup
+HUI_API bool popupMustClose();
+
+/// \return true if the user clicked outside popup's rect, used inside begin/end popup
+HUI_API bool popupClickedOutside();
+
+/// \return true if mouse is outside popup's rect, used inside begin/end popup
+HUI_API bool popupMouseOutside();
+
+/// \return true if the user pressed escape while current popup is active, used inside begin/endPopup
+HUI_API bool popupPressedEscape();
+
+/// Draw a message box popup
+/// \param title the message box title
+/// \param message the message
+/// \param buttons the visible buttons flags in the message box
+/// \param img the image of the message box
+/// \param width the width of the message box
+/// \param customImg the custom image, if set in the image param
+/// \return the pushed button in the message box
+HUI_API MessageBoxButtons messageBox(
+	const char* title,
+	const char* message,
+	MessageBoxButtons buttons = MessageBoxButtons::Ok,
+	MessageBoxImage img = MessageBoxImage::Info,
+	u32 width = 400,
+	HImage customImg = 0);
+
+/// Set the next widget as disabled
+/// \param disabled true to disable the next widget
+HUI_API void widgetSetNextDisabled(bool disabled = true);
+
+/// Nest the disabled state, all widgets inside will be disabled
+/// \param disabled true to disable the widgets inside
+HUI_API void widgetPushDisabled(bool disabled = true);
+
+/// Pop the disabled nesting state
+HUI_API void widgetPopDisabled();
+
+/// Returns true if the next widget will be disabled (either by parent or next-state)
+HUI_API bool widgetGetDisabled();
+
+/// Set next widget as focused
+HUI_API void widgetSetNextFocused();
+
+/// Set whether the next widget can receive keyboard focus, buttons are not focusable by default
+/// \param focusable true if the next widget can receive keyboard focus
+HUI_API void widgetSetNextFocusable(bool focusable = true);
+
+/// Draw a button widget
+/// \param label the button text
+/// \return true if button was pressed
+HUI_API bool button(const char* label);
+/// Draw a group of segment buttons, only one is selected at a time
+/// \param id the unique widget id
+/// \param labels the array of button labels
+/// \param count the number of buttons
+/// \param currentIndex the current selected button index, in/out
+/// \return true if the selected index changed
+HUI_API bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentIndex);
+/// Draw a group of segment buttons, only one is selected at a time
+/// \param id the unique widget id
+/// \param labels the array of button labels
+/// \param count the number of buttons
+/// \param currentIndex the current selected button index, in/out
+/// \param fullWidth if true the buttons share the full available layout width equally, otherwise they take their text width
+/// \return true if the selected index changed
+HUI_API bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentIndex, bool fullWidth);
+
+/// Draw a button with an image on it
+/// \param img the image
+/// \param width the button width
+/// \param height the button height, if zero then it takes the image's height
+/// \param disabledImg the image drawn when disabled, zero uses img
+/// \param down if true the button is in the pressed state
+/// \return true if the button was pressed
+HUI_API bool imageButton(HImage img, f32 width, f32 height, HImage disabledImg = 0, bool down = false);
+
+/// Draw a button with an image and an optional drop down arrow on the right
+/// \param img the image
+/// \param width the main icon button width; the drop down arrow adds its own width
+/// \param height the button height
+/// \param flags the button options
+/// \param disabledImg the image drawn when disabled
+/// \param down if true the button is in the pressed state
+/// \return the pressed part, or None
+HUI_API IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButtonFlags flags = IconButtonFlags::None, HImage disabledImg = 0, bool down = false);
+
+/// Draw a text input widget
+/// \param id unique widget id
+/// \param text the text to be edited, provided by user
+/// \param maxTextSize the max size of the text buffer
+/// \param flags various flags for text input
+/// \param defaultText the grayed default text when there is no text value
+/// \param img the image drawn in the widget
+/// \param password if true the text is drawn masked with passwordChar
+/// \param passwordChar the mask character used when password is true
+/// \param textColor optional color override for the drawn text, null uses the theme color
+/// \return true if the text was modified
+HUI_API bool textInput(const char* id, char* text, u32 maxTextSize, TextInputFlags flags = TextInputFlags::None, const char* defaultText = nullptr, HImage img = 0, bool password = false, const char* passwordChar = "*", const Color* textColor = nullptr);
+
+/// Start editing a text input by id, as if it had just been clicked
+/// \param id the id of the text input to start editing
+HUI_API void textInputStartEdit(const char* id);
+
+/// Multi-line text input widget. Enter key creates a new line instead of submitting.
+/// \param id unique widget id
+/// \param text the text to be edited, provided by user
+/// \param maxTextSize the max size of the text buffer
+/// \param visibleLines the number of text lines visible at once
+/// \param flags various flags for the multiline text input
+/// \param keywords optional syntax highlighting keywords
+/// \param keywordCount the number of keywords
+/// \param rangeHighlights optional range highlights, coloring text between two keywords
+/// \param rangeHighlightCount the number of range highlights
+/// \return true if the text was modified
+HUI_API bool textInputMultiline(const char* id, char* text, u32 maxTextSize, u32 visibleLines = 10, MultilineTextInputFlags flags = MultilineTextInputFlags::None, const KeywordInfo* keywords = nullptr, u32 keywordCount = 0, const RangeHighlight* rangeHighlights = nullptr, u32 rangeHighlightCount = 0);
+
+/// Draw an integer number slider widget
+/// \param id unique widget id
+/// \param minVal the minimum value
+/// \param maxVal the maximum value
+/// \param value the value ref
+/// \param useStep use stepping when moving slider
+/// \param step if useStep is true, then this is the step size
+/// \return true if value was modified
+HUI_API bool sliderInt(const char* id, i32 minVal, i32 maxVal, i32& value, bool useStep = false, i32 step = 0);
+
+/// Draw a float number slider widget
+/// \param id unique widget id
+/// \param minVal the minimum value
+/// \param maxVal the maximum value
+/// \param value the value ref
+/// \param useStep use stepping when moving slider
+/// \param step if useStep is true, then this is the step size
+/// \return true if value was modified
+HUI_API bool sliderFloat(const char* id, f32 minVal, f32 maxVal, f32& value, bool useStep = false, f32 step = 0);
+
+/// Draw an integer combo slider widget
+/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
+/// \param stepsPerPixel how much the value changes per dragged pixel
+/// \param arrowStep how much the value changes when an arrow button is pressed
+/// \param formatStr optional printf format for the displayed value, null uses the default
+/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
+HUI_API bool comboSliderInt(i32* value, f32 stepsPerPixel = 1.0f, i32 arrowStep = 1, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+
+/// Draw an integer combo slider widget with a min/max range
+/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
+/// \param minVal the minimum value
+/// \param maxVal the maximum value
+/// \param stepsPerPixel how much the value changes per dragged pixel
+/// \param arrowStep how much the value changes when an arrow button is pressed
+/// \param formatStr optional printf format for the displayed value, null uses the default
+/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
+HUI_API bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel = 1, i32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+
+/// Draw a float combo slider widget
+/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
+/// \param stepsPerPixel how much the value changes per dragged pixel
+/// \param arrowStep how much the value changes when an arrow button is pressed
+/// \param formatStr optional printf format for the displayed value, null uses the default
+/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
+HUI_API bool comboSliderFloat(f32* value, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+
+/// Draw a float combo slider widget with a min/max range
+/// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
+/// \param minVal the minimum value
+/// \param maxVal the maximum value
+/// \param stepsPerPixel how much the value changes per dragged pixel
+/// \param arrowStep how much the value changes when an arrow button is pressed
+/// \param formatStr optional printf format for the displayed value, null uses the default
+/// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
+HUI_API bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+/// Draw a circular slider widget, the value is changed by rotating the mouse around the slider
+/// \param label the widget label
+/// \param value the value pointer
+/// \param minVal the minimum value
+/// \param maxVal the maximum value
+/// \param step the step per mouse rotation amount
+/// \param twoSide if true the slider is two sided (angle 180 degrees)
+/// \param fineStepDivideFactor divides the step for fine control when a modifier key is held
+/// \param flags the circular slider flags
+/// \return true if the value was modified
+HUI_API bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, f32 step, bool twoSide = false, f32 fineStepDivideFactor = 10.f, CircularSliderFlags flags = CircularSliderFlags::Normal);
+
+/// Draw a image widget
+/// \param image the image to draw
+/// \param height the height of the image, if zero then the actual image height will be used
+/// \param horizontalAlign the horizontal image align mode
+/// \param verticalAlign the vertical image align mode
+/// \param fit how the image is fitted in the rectangle, resize mode
+/// \return true if it was clicked on
+HUI_API bool image(HImage image, f32 height = 0, HAlignType horizontalAlign = HAlignType::Center, VAlignType verticalAlign = VAlignType::Center, ImageFitType fit = ImageFitType::KeepAspect);
+
+/// Draw a texture widget
+/// \param texture the texture to draw
+/// \param textureWidth the texture width in pixels
+/// \param textureHeight the texture height in pixels
+/// \param height the height of the image, if zero then the actual image height will be used
+/// \param horizontalAlign the horizontal image align mode
+/// \param verticalAlign the vertical image align mode
+/// \param fit how the image is fitted in the rectangle, resize mode
+/// \return true if it was clicked on
+HUI_API bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height = 0, HAlignType horizontalAlign = HAlignType::Center, VAlignType verticalAlign = VAlignType::Center, ImageFitType fit = ImageFitType::KeepAspect);
+
+/// Draw a progress bar widget
+/// \param value the progress as a percentage, or the current value when maxValue is set
+/// \param maxValue the maximum value, when zero value is treated as a percentage
+/// \param showText draw the progress text on the bar
+/// \param showRealValues show the value/maxValue numbers instead of the percentage
+/// \param indeterminateText text shown while the progress is indeterminate
+HUI_API void progress(f32 value, f32 maxValue = 0.0f, bool showText = false, bool showRealValues = true, const char* indeterminateText = nullptr);
+
+/// Draw a loading spinner widget, the spinner always animates and requests a repaint
+/// \param style the spinner animation style
+/// \param size the spinner diameter, if zero it uses the current line height
+/// \param speed the animation speed multiplier
+HUI_API void spinner(SpinnerStyle style = SpinnerStyle::Arc, f32 size = 0.0f, f32 speed = 1.0f);
+
+/// Draw a check box widget
+/// \param label the check's label
+/// \param checkVar the check state, true if it has check mark on
+/// \param indeterminate optional tri-state flag, when true the check shows the
+/// indeterminate mark (minus sign) and clicking it checks the box
+/// \return true if it was changed, result put in checkVar
+HUI_API bool check(const char* label, bool* checkVar, bool* indeterminate = nullptr);
+
+/// Draw a check box that toggles a single bit in a u32 flag value
+/// \param label the check's label
+/// \param flags the bit flag value to modify
+/// \param mask the bit mask this check represents
+/// \return true if it was changed, the flag bit is toggled in place
+HUI_API bool checkFlag(const char* label, u32* flags, u32 mask);
+
+/// Draw a toggle switch widget
+/// \param label the toggle's label
+/// \param value true if the switch is on
+/// \return true if it was changed, result put in value
+HUI_API bool toggle(const char* label, bool* value);
+
+/// Draw a radio box widget
+/// \param label the radio's label
+/// \param currentRadioValue location of the current value of the radio group
+/// \param thisValue the value of this radio button
+/// \return true if it was changed, result put in checked
+HUI_API bool radio(const char* label, i32* currentRadioValue, i32 thisValue);
+
+/// Draw a label text widget
+/// \param label the label's text
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool label(const char* label, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a label text widget with a custom font
+/// \param label the label's text
+/// \param font the label's font
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelCustomFont(const char* label, HFont font, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a multiline label text widget (involves more logic than a single lined label)
+/// \param label the label's text
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelMultiline(const char* label, HAlignType horizontalAlign);
+
+/// Draw a multiline label text widget with a custom font (involves more logic than a single lined label)
+/// \param label the label's text
+/// \param font the label's font
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelCustomFontMultiline(const char* label, HFont font, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a label text widget with a custom color
+/// \param label the label's text
+/// \param color the text color
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelCustomColor(const char* label, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a multiline label text widget with a custom color
+/// \param label the label's text
+/// \param color the text color
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelCustomColorMultiline(const char* label, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a label text widget with a custom font and color
+/// \param label the label's text
+/// \param font the label's font
+/// \param color the text color
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelCustom(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a multiline label text widget with a custom font and color
+/// \param label the label's text
+/// \param font the label's font
+/// \param color the text color
+/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
+/// \return true if it was clicked on
+HUI_API bool labelCustomMultiline(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
+
+/// Draw a markdown document. The whole document is laid out and drawn by this single widget, so a selection can span
+/// headings, paragraphs, lists and code blocks, and the copied text keeps the document order.
+/// \param id the unique widget id
+/// \param text the markdown source, UTF-8
+/// \param flags the markdown flags
+/// \param clickedLink if not null, receives the href of the link clicked this frame, valid until the document changes
+/// \return true if a link was clicked this frame
+HUI_API bool markdown(const char* id, const char* text, MarkdownFlags flags = MarkdownFlags::None, const char** clickedLink = nullptr);
+
+/// Draw a scrollable markdown document, a scroll view and a markdown widget wrapped together
+/// \param id the unique widget id
+/// \param text the markdown source, UTF-8
+/// \param height the scroll view height
+/// \param scrollPos the scroll position, returned by the function so it persists between frames
+/// \param flags the markdown flags
+/// \param clickedLink if not null, receives the href of the link clicked this frame
+/// \return the new scroll position
+HUI_API Point markdownView(const char* id, const char* text, f32 height, const Point& scrollPos, MarkdownFlags flags = MarkdownFlags::Selectable, const char** clickedLink = nullptr);
+
+/// Draw a expandable widget
+/// \param label the text of the widget
+/// \param expandedVar keeps true if its expanded
+/// \return true if the state changed
+HUI_API bool expandable(const char* label, bool* expandedVar = nullptr);
+/// Begin an expandable section, call expandableEnd after drawing the content inside it
+/// \param label the text of the widget
+/// \param expandedVar keeps true if its expanded
+/// \return true if the section is expanded, use it in an if() to draw the content
+HUI_API bool expandableBegin(const char* label, bool* expandedVar = nullptr);
+/// End the currently open expandable section
+HUI_API void expandableEnd();
+
+/// Draw a tree node widget
+/// \param label the text of the widget
+/// \param expandedVar keeps true if its expanded
+/// \param stateFlags the selection state flags of the node
+/// \param treeFlags the tree node flags
+/// \return true if the node is expanded/clicked
+HUI_API bool treeNode(const char* label, bool* expandedVar = nullptr, SelectableFlags stateFlags = SelectableFlags::Normal, TreeNodeFlags treeFlags = TreeNodeFlags::Normal);
+/// Begin a tree node section, call treeNodeEnd after drawing the content inside it
+/// \param label the text of the widget
+/// \param expandedVar keeps true if its expanded
+/// \param stateFlags the selection state flags of the node
+/// \param treeFlags the tree node flags
+/// \return true if the node is expanded, use it in an if() to draw the content
+HUI_API bool treeNodeBegin(const char* label, bool* expandedVar = nullptr, SelectableFlags stateFlags = SelectableFlags::Normal, TreeNodeFlags treeFlags = TreeNodeFlags::Normal);
+/// End the currently open tree node section
+HUI_API void treeNodeEnd();
 
 /// Draw a virtualized scene hierarchy widget, rows are supplied by the data source
 /// \param id unique widget id
@@ -4404,7 +4614,13 @@ struct HierarchyResult
 /// \return the interaction result of this frame
 HUI_API HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point& scrollOffset, f32 height = 0.0f, f32 rowHeight = 0.0f, HierarchyRenameState* rename = nullptr, HierarchyDragState* drag = nullptr);
 
+/// Draw a property inspector, every property is a row with a label column and a
+/// value column. Right clicking a label opens a context menu with Copy/Paste/Reset.
+/// \param params the groups and properties to draw
+HUI_API void inspector(const InspectorParams& params);
+
 /// Draw a dropdown widget
+/// \param id unique widget id
 /// \param selectedIndex the current selected item index
 /// \param items an array of strings for the items
 /// \param itemCount the number of items in the list
@@ -4420,7 +4636,7 @@ HUI_API bool dropdown(const char* id, i32& selectedIndex, const char** items, u3
 /// \param items array of item label strings
 /// \param itemCount number of items
 /// \param height widget height
-/// \param dragDropType when non-zero enables drag-drop (items are drag sources, list accepts drops of same type)
+/// \param dragDropUserType when non-zero enables drag-drop (items are drag sources, list accepts drops of same type)
 /// \return true if selection changed
 HUI_API bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, const char** items, u32 itemCount, f32 height = 200.0f, u32 dragDropUserType = 0);
 
@@ -4434,21 +4650,6 @@ HUI_API bool list(const char* id, bool* selectedItems, ListSelectionMode selecti
 /// \param height the widget height, if zero it takes the remaining layout height or the settings default
 /// \return true if the Animation editor state changed (keys moved/added/removed, cursor moved, view changed, etc.)
 HUI_API bool animationEditor(const char* id, AnimationEditorState* state, f32 height = 0.0f);
-
-/// The animation editor toolbar actions, can be used to build a custom toolbar
-/// when the built in one is hidden with AnimationEditorSettings::showToolbar
-enum class AnimationEditorAction
-{
-	Play, /// toggles playback, restarts from the beginning when the cursor is at the end
-	KeyframesMode, /// switches to the keyframes view
-	CurvesMode, /// switches to the curves view
-	AddKey, /// adds a key at the playhead on the selected or first enabled channel
-	DeleteSelected, /// deletes the selected keys
-	ToggleSnap, /// toggles snapping to frames
-	ZoomOut, /// zooms the time axis out
-	ZoomIn, /// zooms the time axis in
-	FitView, /// fits the whole time range in the visible width
-};
 
 /// Applies an animation editor toolbar action to the state
 /// \param state the Animation editor state
@@ -4473,19 +4674,6 @@ HUI_API bool animationEditorAction(AnimationEditorState* state, AnimationEditorA
 /// \param height the widget height, if zero it takes the remaining layout height or the settings default
 /// \return true if the sequencer state changed (segments moved/added/removed, cursor moved, view changed, etc.)
 HUI_API bool sequencer(const char* id, SequencerState* state, f32 height = 0.0f);
-
-/// The sequencer toolbar actions, can be used to build a custom toolbar when
-/// the built in one is hidden with SequencerSettings::showToolbar
-enum class SequencerAction
-{
-	Play, /// toggles playback, restarts from the beginning when the cursor is at the end
-	AddSegment, /// adds a segment at the playhead on the selected or first track
-	DeleteSelected, /// deletes the selected segments
-	ToggleSnap, /// toggles snapping to frames
-	ZoomOut, /// zooms the time axis out
-	ZoomIn, /// zooms the time axis in
-	FitView, /// fits the whole time range in the visible width
-};
 
 /// Applies a sequencer toolbar action to the state
 /// \param state the sequencer state
@@ -4552,18 +4740,6 @@ HUI_API const char* perfProfilerGetThreadName();
 /// Clear all the captured frames and any open markers, the profiler state frames must be cleared by the caller
 HUI_API void perfProfilerClear();
 
-/// The performance profiler toolbar actions, can be used to build a custom toolbar
-/// when the built in one is hidden with PerfProfilerSettings::showToolbar
-enum class PerfProfilerAction
-{
-	PreviousFrame, /// selects the frame before the selected one
-	NextFrame, /// selects the frame after the selected one
-	LatestFrame, /// selects the newest frame and follows it
-	FitView, /// fits the whole selected frame in the visible width
-	TogglePause, /// stops or resumes adding new frames to the state
-	Clear, /// clears the state frames and the profiler capture
-};
-
 /// Applies a performance profiler toolbar action to the state
 /// \param state the profiler state
 /// \param action the action to apply
@@ -4580,36 +4756,6 @@ HUI_API bool perfProfilerAction(PerfProfilerState* state, PerfProfilerAction act
 /// \param height the widget height, if zero it takes the remaining layout height or the settings default
 /// \return true if the profiler state changed (new frames, selection, view, pause, etc.)
 HUI_API bool perfProfiler(const char* id, PerfProfilerState* state, f32 height = 0.0f);
-
-/// An automatic marker scope, begins a marker on construction and ends it on destruction
-struct HUI_STRUCT_API PerfProfilerScope
-{
-	PerfProfilerScope(const char* name, const Color& color = Color::transparent);
-	PerfProfilerScope(const char* name, const char* file, u32 line, const Color& color = Color::transparent);
-	~PerfProfilerScope();
-	PerfProfilerScope(const PerfProfilerScope&) = delete;
-	PerfProfilerScope& operator=(const PerfProfilerScope&) = delete;
-};
-
-/// An automatic frame scope, begins a profiler frame on construction and ends it on destruction
-struct HUI_STRUCT_API PerfProfilerFrameScope
-{
-	explicit PerfProfilerFrameScope(const char* name = nullptr);
-	~PerfProfilerFrameScope();
-	PerfProfilerFrameScope(const PerfProfilerFrameScope&) = delete;
-	PerfProfilerFrameScope& operator=(const PerfProfilerFrameScope&) = delete;
-};
-
-#define HUI_PERF_CONCAT_INNER(a, b) a##b
-#define HUI_PERF_CONCAT(a, b) HUI_PERF_CONCAT_INNER(a, b)
-/// Automatically profile the current scope with a named marker, capturing the file and line
-#define HUI_PERF_SCOPE(name) hui::PerfProfilerScope HUI_PERF_CONCAT(huiPerfScope, __COUNTER__)(name, __FILE__, __LINE__)
-/// Automatically profile the current scope with a named and colored marker, capturing the file and line
-#define HUI_PERF_SCOPE_COLOR(name, color) hui::PerfProfilerScope HUI_PERF_CONCAT(huiPerfScope, __COUNTER__)(name, __FILE__, __LINE__, color)
-/// Automatically profile the current function, capturing the file and line
-#define HUI_PERF_FUNCTION() HUI_PERF_SCOPE(__FUNCTION__)
-/// Automatically profile the current application frame
-#define HUI_PERF_FRAME(name) hui::PerfProfilerFrameScope HUI_PERF_CONCAT(huiPerfFrame, __COUNTER__)(name)
 
 /// Draw a flowgraph node editor widget. Nodes are moved with the left mouse button and
 /// clicking one brings it to the front. Output slots can be dragged to compatible input
@@ -4691,10 +4837,16 @@ HUI_API void plotSetupMouseText(PlotLocation location = PlotLocation::SouthEast)
 HUI_API bool plotIsHovered();
 
 /// Get the visible limits of the last drawn plot
+/// \param xMin [out] the minimum X axis limit
+/// \param xMax [out] the maximum X axis limit
+/// \param yMin [out] the minimum Y axis limit
+/// \param yMax [out] the maximum Y axis limit
 /// \return true if there is a last drawn plot
 HUI_API bool plotGetLimits(f32* xMin, f32* xMax, f32* yMin, f32* yMax);
 
 /// Get the mouse position in plot coordinates of the last drawn plot
+/// \param x [out] the mouse X position in plot coordinates
+/// \param y [out] the mouse Y position in plot coordinates
 /// \return true if the mouse is over the plot area
 HUI_API bool plotGetMousePosition(f32* x, f32* y);
 
@@ -4955,6 +5107,12 @@ HUI_API void plot3dSetupMouseText(PlotLocation location = PlotLocation::SouthEas
 HUI_API bool plot3dIsHovered();
 
 /// Get the visible limits of the last drawn 3D plot
+/// \param xMin [out] the minimum X axis limit
+/// \param xMax [out] the maximum X axis limit
+/// \param yMin [out] the minimum Y axis limit
+/// \param yMax [out] the maximum Y axis limit
+/// \param zMin [out] the minimum Z axis limit
+/// \param zMax [out] the maximum Z axis limit
 /// \return true if there is a last drawn 3D plot
 HUI_API bool plot3dGetLimits(
 	f32* xMin,
@@ -4965,14 +5123,23 @@ HUI_API bool plot3dGetLimits(
 	f32* zMax);
 
 /// Get the mouse position in 3D plot coordinates on the view plane through the plot center
+/// \param x [out] the mouse X position in plot coordinates
+/// \param y [out] the mouse Y position in plot coordinates
+/// \param z [out] the mouse Z position in plot coordinates
 /// \return true if the mouse is over the plot area
 HUI_API bool plot3dGetMousePosition(f32* x, f32* y, f32* z);
 
 /// Get the camera yaw, pitch and zoom of the last drawn 3D plot
+/// \param yaw [out] the camera yaw angle in radians
+/// \param pitch [out] the camera pitch angle in radians
+/// \param zoom [out] the camera zoom
 /// \return true if there is a last drawn 3D plot
 HUI_API bool plot3dGetCamera(f32* yaw, f32* pitch, f32* zoom);
 
 /// Set the camera yaw, pitch and zoom of the current or last 3D plot
+/// \param yaw the camera yaw angle in radians
+/// \param pitch the camera pitch angle in radians
+/// \param zoom the camera zoom
 HUI_API void plot3dSetCamera(f32 yaw, f32 pitch, f32 zoom);
 
 /// Reset the camera and fit the axes of the current or last 3D plot to its data
@@ -5089,6 +5256,7 @@ HUI_API bool link(const char* label, HAlignType horizontalAlign = HAlignType::Le
 HUI_API void line();
 
 /// Leave a normal space between previous widget and next one
+/// \param customSpacing custom spacing amount, zero uses the current widget spacing
 HUI_API void space(f32 customSpacing = 0.0f);
 
 /// Make the next widget appear on the same line as the previous widget (Dear ImGui style)
@@ -5107,6 +5275,7 @@ HUI_API void widgetSetNextWidth(f32 width);
 HUI_API void widgetSetNextHeight(f32 height);
 
 /// Begin a custom user viewport area
+/// \param id unique widget id
 /// \param height the height of the viewport, if zero, it will take the entire remaining container height
 /// \return the rectangle in window coordinates of the actual viewport area, use this to draw your custom things in
 HUI_API Rect viewportBegin(const char* id, f32 height = 0);
@@ -5134,6 +5303,7 @@ HUI_API bool menuBegin(const char* label, SelectableFlags flags = SelectableFlag
 HUI_API void menuEnd();
 
 /// Begin drawing a context menu which will open on right click on the previous widget
+/// \param flags the context menu flags
 /// \return true if the menu is opened/visible
 HUI_API bool contextMenuBegin(ContextMenuFlags flags = ContextMenuFlags::None);
 
@@ -5215,15 +5385,6 @@ HUI_API void mouseSetPosition(const Point& pos);
 // Undo / redo history
 //////////////////////////////////////////////////////////////////////////
 
-/// Callback used by the undo history to revert or reapply an entry
-/// \param userData the user data provided to historyPush
-typedef void (*HistoryCallback)(void* userData);
-
-/// Callback used by the undo history to release the user data of an entry that is discarded
-/// Called when an entry is cleared, replaced by a newer action or removed by the history limit
-/// \param userData the user data provided to historyPush
-typedef void (*HistoryDiscardCallback)(void* userData);
-
 /// Add an undoable action to the history, clearing all redoable entries
 /// \param name the action name, shown in custom history UIs
 /// \param undo callback that reverts the action, called by historyUndo
@@ -5268,7 +5429,8 @@ HUI_API u32 historyGetCount();
 /// \return the index of the current position in the history, entries before it are applied
 HUI_API u32 historyGetPosition();
 
-/// \return the name of the entry at index, the oldest entry has index zero, empty string on invalid index
+/// \param index the entry index, the oldest entry has index zero
+/// \return the name of the entry at index, empty string on invalid index
 /// The returned string is valid until the history changes
 HUI_API const char* historyGetEntryName(u32 index);
 
@@ -5319,6 +5481,7 @@ HUI_API u32 dragDropGetObjectType();
 //////////////////////////////////////////////////////////////////////////
 
 /// Begin drawing a custom widget
+/// \param id unique widget id
 /// \param height the widget height
 /// \return the widget rectangle in window coordinates
 HUI_API Rect customWidgetBegin(const char* id, f32 height = 0.0f);
@@ -5440,6 +5603,14 @@ HUI_API void renderDrawSolidRectangle(const Rect& rc);
 HUI_API void renderDrawSpline(SplineControlPoint* points, u32 count, SplineType type = SplineType::Hermite, f32 segmentSize = 15, bool closed = false);
 /// Sample a spline into an output buffer of 2d points. Returns number of points written.
 /// If outPoints is null, returns how many points would be generated with given params.
+/// \param points the spline control points
+/// \param count the number of control points
+/// \param type the spline interpolation algorithm
+/// \param segmentSize the distance between sampled points
+/// \param closed true to join the last point back to the first one
+/// \param outPoints optional output buffer, null to only query the point count
+/// \param maxPoints the capacity of outPoints, in points
+/// \return the number of points written, or the number of points that would be generated
 HUI_API u32 splineSample(const SplineControlPoint* points, u32 count, SplineType type = SplineType::Hermite, f32 segmentSize = 15, bool closed = false, Point* outPoints = nullptr, u32 maxPoints = 0);
 /// Draw an arrow from a start point to an end point
 /// \param startPoint the arrow start point
@@ -5458,16 +5629,26 @@ HUI_API void renderDrawSolidTriangle(const Point& p1, const Point& p2, const Poi
 // Utility and complex/combined widgets
 //////////////////////////////////////////////////////////////////////////
 
-/// Draw a color picker popup widget
+/// Draw an inline color picker widget
+/// \param id unique widget id
+/// \param inOutColor the color to edit (in/out)
+/// \param flags the color picker flags
+/// \param oldColor optional previous color for comparison
 /// \param customColors optional array of custom swatch colors (requires ShowPalette flag)
 /// \param customColorCount pointer to number of custom colors (in/out)
 /// \param maxCustomColors max capacity of the customColors array
+/// \return true if the color was changed
 HUI_API bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags = (ColorPickerFlags)0, const Color* oldColor = nullptr, Color* customColors = nullptr, u32* customColorCount = nullptr, u32 maxCustomColors = 0);
 
 /// Draw a color picker popup (a color swatch that opens a full color picker in a popup on click)
+/// \param id unique widget id
+/// \param inOutColor the color to edit (in/out)
+/// \param flags the color picker flags
+/// \param oldColor optional previous color for comparison
 /// \param customColors optional array of custom swatch colors (requires ShowPalette flag)
 /// \param customColorCount pointer to number of custom colors (in/out)
 /// \param maxCustomColors max capacity of the customColors array
+/// \return true if the color was changed
 HUI_API bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags = (ColorPickerFlags)0, const Color* oldColor = nullptr, Color* customColors = nullptr, u32* customColorCount = nullptr, u32 maxCustomColors = 0);
 
 /// Draw a date time picker widget, with an inline calendar and optional time fields
@@ -5500,22 +5681,91 @@ HUI_API bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTi
 HUI_API bool customFileDialog(const char* id, CustomFileDialogListCallback listCallback, void* userData, char* outResult, u32 resultBufferSize, CustomFileDialogFlags flags = CustomFileDialogFlags::None, CustomFileDialogPreviewCallback previewCallback = nullptr, void* previewUserData = nullptr, CustomFileDialogCreateFolderCallback createFolderCallback = nullptr, void* createFolderUserData = nullptr);
 
 /// Draw a 3D double vector editor widget
+/// \param id unique widget id
+/// \param x the X component (in/out)
+/// \param y the Y component (in/out)
+/// \param z the Z component (in/out)
+/// \param scrollStep how much the value changes per scrolled pixel
+/// \param flags the vector editor flags
+/// \param precision the number of displayed decimal places
 /// \param indeterminateStr text shown for components flagged with the Indeterminate* flags
+/// \return true if any component was changed
 HUI_API bool vec3Editor(const char* id, f64& x, f64& y, f64& z, f64 scrollStep = 0.03f, VectorEditorFlags flags = VectorEditorFlags::None, u32 precision = 6, const char* indeterminateStr = "Indeterminate");
 
 /// Draw a 3D float vector editor widget
+/// \param id unique widget id
+/// \param x the X component (in/out)
+/// \param y the Y component (in/out)
+/// \param z the Z component (in/out)
+/// \param scrollStep how much the value changes per scrolled pixel
+/// \param flags the vector editor flags
+/// \param precision the number of displayed decimal places
 /// \param indeterminateStr text shown for components flagged with the Indeterminate* flags
+/// \return true if any component was changed
 HUI_API bool vec3Editor(const char* id, f32& x, f32& y, f32& z, f32 scrollStep = 0.03f, VectorEditorFlags flags = VectorEditorFlags::None, u32 precision = 6, const char* indeterminateStr = "Indeterminate");
 
 /// Draw a 2D double vector editor widget
+/// \param id unique widget id
+/// \param x the X component (in/out)
+/// \param y the Y component (in/out)
+/// \param scrollStep how much the value changes per scrolled pixel
+/// \param flags the vector editor flags
+/// \param precision the number of displayed decimal places
 /// \param indeterminateStr text shown for components flagged with the Indeterminate* flags
+/// \return true if any component was changed
 HUI_API bool vec2Editor(const char* id, f64& x, f64& y, f64 scrollStep = 0.03f, VectorEditorFlags flags = VectorEditorFlags::None, u32 precision = 6, const char* indeterminateStr = "Indeterminate");
 
 /// Draw a 2D float vector editor widget
+/// \param id unique widget id
+/// \param x the X component (in/out)
+/// \param y the Y component (in/out)
+/// \param scrollStep how much the value changes per scrolled pixel
+/// \param flags the vector editor flags
+/// \param precision the number of displayed decimal places
 /// \param indeterminateStr text shown for components flagged with the Indeterminate* flags
+/// \return true if any component was changed
 HUI_API bool vec2Editor(const char* id, f32& x, f32& y, f32 scrollStep = 0.03f, VectorEditorFlags flags = VectorEditorFlags::None, u32 precision = 6, const char* indeterminateStr = "Indeterminate");
 
+/// Draw a 4D double vector editor widget
+/// \param id unique widget id
+/// \param x the X component (in/out)
+/// \param y the Y component (in/out)
+/// \param z the Z component (in/out)
+/// \param w the W component (in/out)
+/// \param scrollStep how much the value changes per scrolled pixel
+/// \param flags the vector editor flags
+/// \param precision the number of displayed decimal places
+/// \param indeterminateStr text shown for components flagged with the Indeterminate* flags
+/// \return true if any component was changed
+HUI_API bool vec4Editor(const char* id, f64& x, f64& y, f64& z, f64& w, f64 scrollStep = 0.03f, VectorEditorFlags flags = VectorEditorFlags::None, u32 precision = 6, const char* indeterminateStr = "Indeterminate");
+
+/// Draw a 4D float vector editor widget
+/// \param id unique widget id
+/// \param x the X component (in/out)
+/// \param y the Y component (in/out)
+/// \param z the Z component (in/out)
+/// \param w the W component (in/out)
+/// \param scrollStep how much the value changes per scrolled pixel
+/// \param flags the vector editor flags
+/// \param precision the number of displayed decimal places
+/// \param indeterminateStr text shown for components flagged with the Indeterminate* flags
+/// \return true if any component was changed
+HUI_API bool vec4Editor(const char* id, f32& x, f32& y, f32& z, f32& w, f32 scrollStep = 0.03f, VectorEditorFlags flags = VectorEditorFlags::None, u32 precision = 6, const char* indeterminateStr = "Indeterminate");
+
 /// Draw an object reference editor
+/// \param id unique widget id
+/// \param targetImg the target/crosshair button image, zero uses the theme image
+/// \param clearImg the clear button image, zero uses the theme image
+/// \param iconImg optional icon of the referenced object, drawn before its name
+/// \param objectTypeName the object type name, shown when no object is assigned
+/// \param valueAsString the text shown for the current object
+/// \param objectType the drag-drop user type accepted by the editor
+/// \param outObject the referenced object (in/out), null when nothing is assigned
+/// \param objectValueWasModified [out] set true when the reference changed this frame
+/// \param refCount the number of optional entries in the reference drop down
+/// \param refNames the names of the optional reference entries
+/// \param refValues the values of the optional reference entries
+/// \param iconSize the size of iconImg, zero derives it from the row height
 /// \param indeterminateStr optional text shown when no object is assigned (instead of "None (TypeName)")
 HUI_API bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage iconImg, const char* objectTypeName, const char* valueAsString, u32 objectType, void** outObject, bool* objectValueWasModified, u32 refCount = 0, const char** refNames = nullptr, void** refValues = nullptr, f32 iconSize = 0, const char* indeterminateStr = nullptr);
 
@@ -5524,9 +5774,17 @@ HUI_API bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, 
 //////////////////////////////////////////////////////////////////////////
 
 /// Convert an int value to string
+/// \param value the value to convert
+/// \param outString the buffer where the string is written
+/// \param outStringMaxSize the size of the outString buffer in bytes
+/// \param fillerZeroesCount the minimum number of digits, padded with leading zeroes
 HUI_API void stringFromI32(i32 value, char* outString, u32 outStringMaxSize, u32 fillerZeroesCount = 0);
 
 /// Convert a float value to string
+/// \param value the value to convert
+/// \param outString the buffer where the string is written
+/// \param outStringMaxSize the size of the outString buffer in bytes
+/// \param decimalPlaces the number of decimal places, ~0 uses a default
 HUI_API void stringFromF32(f32 value, char* outString, u32 outStringMaxSize, i32 decimalPlaces = ~0);
 
 /// Create a color from a text string, supports named colors (like "red", "darkBlue") and "r g b a" components (0-255)
