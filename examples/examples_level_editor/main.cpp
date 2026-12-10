@@ -79,7 +79,7 @@ struct SceneObject
 	bool expanded = true;
 	bool transformExpanded = true;
 	bool renderingExpanded = true;
-	bool physicsExpanded = false;
+	bool physicsExpanded = true;
 	i32 meshIndex = 0;
 };
 

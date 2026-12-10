@@ -153,7 +153,7 @@ void expandableEnd()
 	// otherwise the Y stays at the top of the sameLine row
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
-		ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
 	}

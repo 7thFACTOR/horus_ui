@@ -225,9 +225,10 @@ void addWidget(f32 height, bool useLineHeight)
 	// handle transition from sameLine back to normal layout
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
-		// end of same-line group - move to next line
+		// end of same-line group - move to next line starting from the row baseline,
+		// not the vertically centered position of the last widget
 		ctx->position.x = ctx->sameLine.currentPosition.x;
-		ctx->position.y += ctx->sameLine.maxHeight + spacing;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + spacing;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0; // reset to prevent stale values

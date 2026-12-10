@@ -10,28 +10,6 @@
 
 namespace hui
 {
-enum AnimationEditorToolbarAction
-{
-	AnimationEditorTbPlay,
-	AnimationEditorTbKeys,
-	AnimationEditorTbCurves,
-	AnimationEditorTbAddKey,
-	AnimationEditorTbDeleteKey,
-	AnimationEditorTbSnap,
-	AnimationEditorTbZoomOut,
-	AnimationEditorTbZoomIn,
-	AnimationEditorTbFit,
-	AnimationEditorTbCount
-};
-
-struct AnimationEditorToolbarButton
-{
-	AnimationEditorToolbarAction action;
-	Rect rect;
-	const char* label;
-	bool active;
-};
-
 struct AnimationEditorKeyHit
 {
 	i32 channel = -1;
@@ -416,11 +394,13 @@ static Color animationEditorChannelColor(i32 channelIndex, i32 component = -1)
 	return color;
 }
 
-static void animationEditorComputeAutoValueRange(const AnimationEditorState& state, f32& valueMin, f32& valueMax)
+static void animationEditorComputeAutoValueRange(const AnimationEditorState& state, const AnimationEditorSettings& settings, f32& valueMin, f32& valueMax)
 {
 	bool hasValues = false;
 	f32 computedMin = FLT_MAX;
 	f32 computedMax = -FLT_MAX;
+	f32 pixelsPerSecond = std::max(state.pixelsPerSecond, 0.0001f);
+	f32 handleTime = settings.tangentHandleLength / pixelsPerSecond;
 
 	for (auto& channel : state.channels)
 	{
@@ -429,12 +409,31 @@ static void animationEditorComputeAutoValueRange(const AnimationEditorState& sta
 
 		i32 components = animationEditorComponentCount(channel.type);
 
-		for (auto& key : channel.keys)
+		for (i32 keyIndex = 0; keyIndex < (i32)channel.keys.size(); keyIndex++)
 		{
+			const AnimationEditorKey& key = channel.keys[keyIndex];
+
 			for (i32 i = 0; i < components; i++)
 			{
 				computedMin = std::min(computedMin, key.value[i]);
 				computedMax = std::max(computedMax, key.value[i]);
+				hasValues = true;
+			}
+
+			// include the visible tangent handles so they fit in the canvas too
+			if (!key.selected && key.selectedComponents == 0)
+				continue;
+
+			for (i32 i = 0; i < components; i++)
+			{
+				if (!animationEditorComponentVisible(channel, i) || !animationEditorKeyHasComponent(key, i))
+					continue;
+
+				f32 inTangent = animationEditorKeyTangent(channel, keyIndex, i, false);
+				f32 outTangent = animationEditorKeyTangent(channel, keyIndex, i, true);
+
+				computedMin = std::min(computedMin, key.value[i] - inTangent * handleTime);
+				computedMax = std::max(computedMax, key.value[i] + outTangent * handleTime);
 				hasValues = true;
 			}
 		}
@@ -470,11 +469,11 @@ static void animationEditorComputeAutoValueRange(const AnimationEditorState& sta
 		valueMax = valueMin + 1.0f;
 }
 
-static void animationEditorComputeValueRange(const AnimationEditorState& state, f32& valueMin, f32& valueMax)
+static void animationEditorComputeValueRange(const AnimationEditorState& state, const AnimationEditorSettings& settings, f32& valueMin, f32& valueMax)
 {
 	if (state.viewMode == AnimationEditorViewMode::Curves && state.autoValueRange)
 	{
-		animationEditorComputeAutoValueRange(state, valueMin, valueMax);
+		animationEditorComputeAutoValueRange(state, settings, valueMin, valueMax);
 		return;
 	}
 
@@ -595,9 +594,6 @@ static void animationEditorApplyThemeColors(AnimationEditorSettings& animationEd
 	animationEditorSettings.dimTextColor = { textColor.r, textColor.g, textColor.b, 0.55f };
 	animationEditorSettings.keySelectedColor = accentColor;
 	animationEditorSettings.playheadColor = Color::white;
-	animationEditorSettings.toolbarToggleColor = animationEditorShadeColor(
-		animationEditorSettings.toolbarToggleColor,
-		luminance < 0.3f ? 0.08f : (luminance > 0.55f ? -0.1f : 0.0f));
 	animationEditorSettings.selectionFillColor = { accentColor.r, accentColor.g, accentColor.b, 0.14f };
 	animationEditorSettings.selectionBorderColor = { accentColor.r, accentColor.g, accentColor.b, 0.7f };
 	animationEditorSettings.endTimeLineColor = { textColor.r, textColor.g, textColor.b, 0.35f };
@@ -685,93 +681,6 @@ static AnimationEditorTangentHit animationEditorFindTangentHandle(
 	return result;
 }
 
-struct AnimationEditorToolbarField
-{
-	Rect rect;
-	i32 channel = -1;
-	i32 key = -1;
-	i32 component = -1; // -1 is the key time, -2 is the key tag
-};
-
-static u32 animationEditorBuildToolbarFields(
-	const Rect& toolbarRect,
-	const AnimationEditorToolbarButton* buttons,
-	u32 buttonCount,
-	const AnimationEditorSettings& settings,
-	const AnimationEditorState& state,
-	AnimationEditorToolbarField* fields,
-	u32 maxFields)
-{
-	if (buttonCount == 0 || maxFields == 0)
-		return 0;
-
-	i32 selectedChannel = -1;
-	i32 selectedKey = -1;
-	i32 selectedCount = 0;
-
-	for (i32 channelIndex = 0; channelIndex < (i32)state.channels.size(); channelIndex++)
-	{
-		for (i32 keyIndex = 0; keyIndex < (i32)state.channels[channelIndex].keys.size(); keyIndex++)
-		{
-			if (!state.channels[channelIndex].keys[keyIndex].selected
-				&& state.channels[channelIndex].keys[keyIndex].selectedComponents == 0)
-				continue;
-
-			if (selectedCount == 0)
-			{
-				selectedChannel = channelIndex;
-				selectedKey = keyIndex;
-			}
-
-			selectedCount++;
-		}
-	}
-
-	if (selectedCount != 1)
-		return 0;
-
-	const AnimationEditorChannel& channel = state.channels[selectedChannel];
-	f32 scale = ctx->scale;
-	f32 x = buttons[buttonCount - 1].rect.right() + 10.0f * scale;
-	f32 y = toolbarRect.y + 3.0f * scale;
-	f32 height = std::max(toolbarRect.height - 6.0f * scale, 1.0f);
-	f32 gap = 4.0f * scale;
-	u32 count = 0;
-
-	auto addField = [&](i32 component, f32 width)
-	{
-		if (count >= maxFields || x + width > toolbarRect.right() - 4.0f * scale)
-			return;
-
-		fields[count].rect = { x, y, width, height };
-		fields[count].channel = selectedChannel;
-		fields[count].key = selectedKey;
-		fields[count].component = component;
-		count++;
-		x += width + gap;
-	};
-
-	addField(-1, settings.toolbarTimeFieldWidth * scale);
-
-	if (channel.type != AnimationEditorKeyType::Bool)
-	{
-		const AnimationEditorKey& key = channel.keys[selectedKey];
-		i32 components = animationEditorComponentCount(channel.type);
-
-		for (i32 component = 0; component < components; component++)
-		{
-			if (!animationEditorKeyHasComponent(key, component))
-				continue;
-
-			addField(component, settings.toolbarValueFieldWidth * scale);
-		}
-	}
-
-	addField(-2, settings.toolbarTagFieldWidth * scale);
-
-	return count;
-}
-
 static const char* animationEditorComponentLabel(AnimationEditorKeyType type, i32 component)
 {
 	switch (type)
@@ -841,35 +750,6 @@ static void animationEditorDrawDiamond(const Point& center, f32 radius, const Co
 	ctx->renderer.cmdSetColor(color);
 	ctx->renderer.cmdDrawSolidTriangle(top, right, bottom, color, color, color);
 	ctx->renderer.cmdDrawSolidTriangle(top, bottom, left, color, color, color);
-}
-
-static void animationEditorDrawButton(Font* font, const Rect& rect, const char* label, bool active, bool hovered, bool pressed, const Color& activeColor)
-{
-	auto& buttonElem = ctx->theme->getElement(WidgetElementId::ButtonBody);
-	ThemeElement::State* state = &buttonElem.normalState();
-
-	if (pressed || active)
-	{
-		auto& pressedState = buttonElem.getState(WidgetStateType::Pressed);
-		Color backgroundColor = activeColor;
-
-		if (pressed)
-			backgroundColor = animationEditorShadeColor(backgroundColor, -0.08f);
-		else if (hovered)
-			backgroundColor = animationEditorShadeColor(backgroundColor, 0.06f);
-
-		ctx->renderer.cmdSetColor(backgroundColor);
-		ctx->renderer.cmdDrawImageBordered(pressedState.image, pressedState.border, rect, ctx->scale);
-		animationEditorDrawText(font, label, rect, Color::white, HAlignType::Center);
-		return;
-	}
-
-	if (hovered)
-		state = &buttonElem.getState(WidgetStateType::Hovered);
-
-	ctx->renderer.cmdSetColor(state->color);
-	ctx->renderer.cmdDrawImageBordered(state->image, state->border, rect, ctx->scale);
-	animationEditorDrawText(font, label, rect, state->textColor, HAlignType::Center);
 }
 
 static void animationEditorDrawCheckbox(const Rect& rect, bool checked, bool disabled)
@@ -1343,45 +1223,13 @@ static void animationEditorFitView(AnimationEditorState& state, const AnimationE
 
 	state.scrollTime = state.startTime;
 	state.pixelsPerSecond = animationEditorClamp(plotRect.width / (timeRange * ctx->scale), settings.minPixelsPerSecond, settings.maxPixelsPerSecond);
-}
 
-static u32 animationEditorBuildToolbar(
-	Font* font,
-	const Rect& toolbarRect,
-	const AnimationEditorState& state,
-	AnimationEditorToolbarButton* buttons)
-{
-	f32 scale = ctx->scale;
-	f32 x = toolbarRect.x + 4.0f * scale;
-	f32 y = toolbarRect.y + 3.0f * scale;
-	f32 height = std::max(toolbarRect.height - 6.0f * scale, 1.0f);
-	u32 count = 0;
+	// fit the value axis too, including the visible tangent handles
+	f32 valueMin, valueMax;
 
-	auto addButton = [&](AnimationEditorToolbarAction action, const char* label, bool active, f32 gap)
-	{
-		x += gap * scale;
-		Point textSize = animationEditorTextSize(font, label);
-		f32 width = textSize.x + 16.0f * scale;
-
-		buttons[count].action = action;
-		buttons[count].rect = { x, y, width, height };
-		buttons[count].label = label;
-		buttons[count].active = active;
-		count++;
-		x += width + 2.0f * scale;
-	};
-
-	addButton(AnimationEditorTbPlay, state.playing ? "Pause" : "Play", state.playing, 0.0f);
-	addButton(AnimationEditorTbKeys, "Keys", state.viewMode == AnimationEditorViewMode::Keyframes, 6.0f);
-	addButton(AnimationEditorTbCurves, "Curves", state.viewMode == AnimationEditorViewMode::Curves, 6.0f);
-	addButton(AnimationEditorTbAddKey, "+ Key", false, 10.0f);
-	addButton(AnimationEditorTbDeleteKey, "Del", false, 3.0f);
-	addButton(AnimationEditorTbSnap, "Snap", state.snapToFrames, 10.0f);
-	addButton(AnimationEditorTbZoomOut, "-", false, 10.0f);
-	addButton(AnimationEditorTbZoomIn, "+", false, 2.0f);
-	addButton(AnimationEditorTbFit, "Fit", false, 6.0f);
-
-	return count;
+	animationEditorComputeAutoValueRange(state, settings, valueMin, valueMax);
+	state.valueMin = valueMin;
+	state.valueMax = valueMax;
 }
 
 static AnimationEditorKeyHit animationEditorFindKeyUnderMouse(
@@ -1613,7 +1461,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	}
 
 	auto& runtime = ctx->animationEditorStates[animationEditorId];
-	f32 toolbarHeight = animationEditorSettings.showToolbar ? animationEditorSettings.toolbarHeight * scale : 0.0f;
 	f32 rulerHeight = animationEditorSettings.rulerHeight * scale;
 	f32 rowHeight = animationEditorSettings.rowHeight * scale;
 
@@ -1626,11 +1473,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 	channelWidth = std::max(channelWidth, std::min(40.0f * scale, outerRect.width));
 
-	Rect toolbarRect = { outerRect.x, outerRect.y, outerRect.width, toolbarHeight };
-	Rect listHeaderRect = { outerRect.x, outerRect.y + toolbarHeight, channelWidth, rulerHeight };
-	Rect listRect = { outerRect.x, outerRect.y + toolbarHeight + rulerHeight, channelWidth, outerRect.height - toolbarHeight - rulerHeight };
-	Rect rulerRect = { outerRect.x + channelWidth, outerRect.y + toolbarHeight, outerRect.width - channelWidth, rulerHeight };
-	Rect canvasRect = { outerRect.x + channelWidth, outerRect.y + toolbarHeight + rulerHeight, outerRect.width - channelWidth, outerRect.height - toolbarHeight - rulerHeight };
+	Rect listHeaderRect = { outerRect.x, outerRect.y, channelWidth, rulerHeight };
+	Rect listRect = { outerRect.x, outerRect.y + rulerHeight, channelWidth, outerRect.height - rulerHeight };
+	Rect rulerRect = { outerRect.x + channelWidth, outerRect.y, outerRect.width - channelWidth, rulerHeight };
+	Rect canvasRect = { outerRect.x + channelWidth, outerRect.y + rulerHeight, outerRect.width - channelWidth, outerRect.height - rulerHeight };
 
 	listRect.height = std::max(listRect.height, 0.0f);
 	rulerRect.width = std::max(rulerRect.width, 0.0f);
@@ -1639,9 +1485,9 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 	Rect channelSplitterRect = {
 		outerRect.x + channelWidth - 3.0f * scale,
-		toolbarRect.bottom(),
+		outerRect.y,
 		6.0f * scale,
-		outerRect.bottom() - toolbarRect.bottom() };
+		outerRect.height };
 
 	f32 axisWidth = state->viewMode == AnimationEditorViewMode::Curves ? animationEditorSettings.valueAxisWidth * scale : 0.0f;
 
@@ -1654,11 +1500,11 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	f32 valueMin, valueMax;
 
 	if (runtime.valueRangeModeInitialized && !state->autoValueRange && runtime.wasAutoValueRange)
-		animationEditorComputeAutoValueRange(*state, state->valueMin, state->valueMax);
+		animationEditorComputeAutoValueRange(*state, animationEditorSettings, state->valueMin, state->valueMax);
 
 	runtime.wasAutoValueRange = state->autoValueRange;
 	runtime.valueRangeModeInitialized = true;
-	animationEditorComputeValueRange(*state, valueMin, valueMax);
+	animationEditorComputeValueRange(*state, animationEditorSettings, valueMin, valueMax);
 
 	animationEditorClampChannelScroll(*state, listRect, animationEditorSettings);
 	animationEditorClampView(*state, plotRect, animationEditorSettings);
@@ -1673,11 +1519,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	if (!font && !ctx->theme->fonts.empty())
 		font = &ctx->theme->fonts[0]->font;
 
-	AnimationEditorToolbarButton toolbarButtons[AnimationEditorTbCount];
-	u32 toolbarButtonCount = animationEditorSettings.showToolbar
-		? animationEditorBuildToolbar(font, toolbarRect, *state, toolbarButtons)
-		: 0;
-
 	Point mouse = ctx->mousePosition;
 	bool mouseInAnimationEditor = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer();
 	InputEvent event = ctx->event;
@@ -1689,23 +1530,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		ctx->widget.hovered = true;
 		ctx->widget.hoveredWidgetRect = outerRect;
 	}
-
-	i32 hoveredToolbarButton = -1;
-
-	if (mouseInAnimationEditor && (!ctx->widget.captureId || runtime.pressedToolbarButton >= 0))
-	{
-		for (u32 i = 0; i < toolbarButtonCount; i++)
-		{
-			if (toolbarButtons[i].rect.contains(mouse))
-			{
-				hoveredToolbarButton = (i32)i;
-				break;
-			}
-		}
-	}
-
-	AnimationEditorToolbarField toolbarFields[8];
-	u32 toolbarFieldCount = 0;
 
 	auto focusAnimationEditor = [&]()
 	{
@@ -1727,54 +1551,8 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		windowReleaseCapture();
 	};
 
-	auto applyToolbarAction = [&](AnimationEditorToolbarAction action)
-	{
-		AnimationEditorAction publicAction = AnimationEditorAction::Play;
-		bool mapped = true;
-
-		switch (action)
-		{
-		case AnimationEditorTbPlay: publicAction = AnimationEditorAction::Play; break;
-		case AnimationEditorTbKeys: publicAction = AnimationEditorAction::KeyframesMode; break;
-		case AnimationEditorTbCurves: publicAction = AnimationEditorAction::CurvesMode; break;
-		case AnimationEditorTbAddKey: publicAction = AnimationEditorAction::AddKey; break;
-		case AnimationEditorTbDeleteKey: publicAction = AnimationEditorAction::DeleteSelected; break;
-		case AnimationEditorTbSnap: publicAction = AnimationEditorAction::ToggleSnap; break;
-		case AnimationEditorTbZoomOut: publicAction = AnimationEditorAction::ZoomOut; break;
-		case AnimationEditorTbZoomIn: publicAction = AnimationEditorAction::ZoomIn; break;
-		case AnimationEditorTbFit: publicAction = AnimationEditorAction::FitView; break;
-		default: mapped = false; break;
-		}
-
-		if (mapped && animationEditorAction(state, publicAction, plotRect.width))
-			changed = true;
-	};
-
 	if (!disabled)
 	{
-		if (event.type == InputEvent::Type::MouseDown
-			&& event.mouse.button == MouseButton::Left
-			&& hoveredToolbarButton >= 0)
-		{
-			runtime.pressedToolbarButton = hoveredToolbarButton;
-			beginCapture();
-			consumed = true;
-		}
-		else if (event.type == InputEvent::Type::MouseUp
-			&& event.mouse.button == MouseButton::Left
-			&& runtime.pressedToolbarButton >= 0)
-		{
-			i32 pressedButton = runtime.pressedToolbarButton;
-
-			runtime.pressedToolbarButton = -1;
-			endCapture();
-
-			if (pressedButton == hoveredToolbarButton && pressedButton < (i32)toolbarButtonCount)
-				applyToolbarAction(toolbarButtons[pressedButton].action);
-
-			consumed = true;
-		}
-
 		if (!consumed && mouseInAnimationEditor && event.type == InputEvent::Type::MouseWheel)
 		{
 			if (canvasRect.contains(mouse) || rulerRect.contains(mouse))
@@ -2113,6 +1891,7 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 					{
 						i32 channelIndex = -1;
 						i32 component = -1;
+						f32 addTime = animationEditorSnapTime(*state, animationEditorXToTime(*state, plotRect, mouse.x));
 
 						if (state->viewMode == AnimationEditorViewMode::Keyframes)
 						{
@@ -2131,24 +1910,33 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 						}
 						else
 						{
-							channelIndex = animationEditorTargetChannel(*state);
+							// pick the visible curve closest to the mouse at the clicked time,
+							// across all selected channels and components
+							f32 bestDistance = FLT_MAX;
 
-							if (channelIndex >= 0)
+							for (i32 candidateChannel = 0; candidateChannel < (i32)state->channels.size(); candidateChannel++)
 							{
-								AnimationEditorChannel& channel = state->channels[channelIndex];
-								i32 components = animationEditorComponentCount(channel.type);
-								f32 bestDistance = FLT_MAX;
+								AnimationEditorChannel& channel = state->channels[candidateChannel];
 
-								for (i32 i = 0; i < components; i++)
+								if (!channel.enabled || channel.keys.empty())
+									continue;
+
+								i32 components = animationEditorComponentCount(channel.type);
+
+								for (i32 candidateComponent = 0; candidateComponent < components; candidateComponent++)
 								{
-									f32 value = animationEditorEvaluateComponent(channel, i, animationEditorXToTime(*state, plotRect, mouse.x));
+									if (!animationEditorComponentVisible(channel, candidateComponent))
+										continue;
+
+									f32 value = animationEditorEvaluateComponent(channel, candidateComponent, addTime);
 									f32 y = animationEditorValueToY(plotRect, value, valueMin, valueMax);
 									f32 distance = fabsf(mouse.y - y);
 
 									if (distance < bestDistance)
 									{
 										bestDistance = distance;
-										component = i;
+										channelIndex = candidateChannel;
+										component = candidateComponent;
 									}
 								}
 							}
@@ -2157,7 +1945,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 						if (channelIndex >= 0)
 						{
 							f32 values[4];
-							f32 addTime = animationEditorSnapTime(*state, animationEditorXToTime(*state, plotRect, mouse.x));
 							u32 componentMask = 0;
 
 							animationEditorEvaluateChannel(state->channels[channelIndex], addTime, values);
@@ -2283,10 +2070,20 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 				{
 					f32 tangent = valueDelta / duration;
 
-					if (outgoing)
-						key.outTangent[runtime.dragComponent] = tangent;
+					// ctrl breaks the mirror and edits only the dragged tangent
+					if (has(event.mouse.modifiers, KeyModifiers::Control))
+					{
+						if (outgoing)
+							key.outTangent[runtime.dragComponent] = tangent;
+						else
+							key.inTangent[runtime.dragComponent] = tangent;
+					}
 					else
+					{
+						// mirror the opposite tangent so the curve stays smooth at the key
 						key.inTangent[runtime.dragComponent] = tangent;
+						key.outTangent[runtime.dragComponent] = tangent;
+					}
 
 					key.tangentAuto = false;
 					changed = true;
@@ -2659,16 +2456,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		inputEventCancel();
 	}
 
-	// update the geometry for a mode change, the toolbar active states and the curves value range after input
+	// update the geometry for a mode change and the curves value range after input
 	axisWidth = state->viewMode == AnimationEditorViewMode::Curves ? animationEditorSettings.valueAxisWidth * scale : 0.0f;
 	axisWidth = std::min(axisWidth, canvasRect.width * 0.6f);
 	plotRect = { canvasRect.x + axisWidth, canvasRect.y, canvasRect.width - axisWidth, canvasRect.height };
 	plotRect.width = std::max(plotRect.width, 1.0f);
 
 	animationEditorClampView(*state, plotRect, animationEditorSettings);
-
-	toolbarButtonCount = animationEditorBuildToolbar(font, toolbarRect, *state, toolbarButtons);
-	toolbarFieldCount = animationEditorBuildToolbarFields(toolbarRect, toolbarButtons, toolbarButtonCount, animationEditorSettings, *state, toolbarFields, 8);
 
 	if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys && state->viewMode == AnimationEditorViewMode::Curves)
 	{
@@ -2677,7 +2471,7 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	}
 	else
 	{
-		animationEditorComputeValueRange(*state, valueMin, valueMax);
+		animationEditorComputeValueRange(*state, animationEditorSettings, valueMin, valueMax);
 	}
 
 	// drawing
@@ -2702,7 +2496,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	ctx->renderer.cmdDrawFilledRectangle(outerRect);
 
 	ctx->renderer.cmdSetColor(headerColor);
-	ctx->renderer.cmdDrawFilledRectangle(toolbarRect);
 	ctx->renderer.cmdDrawFilledRectangle(listHeaderRect);
 	ctx->renderer.cmdDrawFilledRectangle(rulerRect);
 
@@ -2717,34 +2510,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		ctx->renderer.cmdSetColor(channelListColor);
 		ctx->renderer.cmdDrawFilledRectangle({ canvasRect.x, canvasRect.y, axisWidth, canvasRect.height });
 	}
-
-	ctx->renderer.pushClipRect(toolbarRect);
-
-	for (u32 i = 0; i < toolbarButtonCount; i++)
-	{
-		bool hovered = (i32)i == hoveredToolbarButton;
-		bool pressed = (i32)i == runtime.pressedToolbarButton;
-
-		animationEditorDrawButton(font, toolbarButtons[i].rect, toolbarButtons[i].label, toolbarButtons[i].active, hovered, pressed, animationEditorSettings.toolbarToggleColor);
-	}
-
-	if (toolbarFieldCount == 0 && toolbarRect.width > 520.0f * scale)
-	{
-		i32 totalKeys = 0;
-
-		for (auto& channel : state->channels)
-			totalKeys += (i32)channel.keys.size();
-
-		char status[160];
-
-		snprintf(status, sizeof(status), "t %.3fs   keys %d   zoom %.0f%%", state->cursorTime, totalKeys, state->pixelsPerSecond / animationEditorSettings.defaultPixelsPerSecond * 100.0f);
-
-		Rect statusRect = { toolbarRect.right() - 330.0f * scale, toolbarRect.y, 320.0f * scale, toolbarRect.height };
-
-		animationEditorDrawText(font, status, statusRect, dimTextColor, HAlignType::Right);
-	}
-
-	ctx->renderer.popClipRect();
 
 	animationEditorDrawText(font, "Channels", { listHeaderRect.x + 8.0f * scale, listHeaderRect.y, std::max(listHeaderRect.width - 64.0f * scale, 0.0f), listHeaderRect.height }, textColor, HAlignType::Left);
 
@@ -3485,9 +3250,8 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 	// separators
 	ctx->renderer.cmdSetLineStyle(LineStyle(animationEditorSettings.gridStrongColor, scale));
-	ctx->renderer.cmdDrawLine({ outerRect.x, toolbarRect.bottom() }, { outerRect.right(), toolbarRect.bottom() });
 	ctx->renderer.cmdDrawLine({ outerRect.x, listHeaderRect.bottom() }, { outerRect.right(), listHeaderRect.bottom() });
-	ctx->renderer.cmdDrawLine({ listHeaderRect.right(), toolbarRect.bottom() }, { listHeaderRect.right(), outerRect.bottom() });
+	ctx->renderer.cmdDrawLine({ listHeaderRect.right(), outerRect.y }, { listHeaderRect.right(), outerRect.bottom() });
 	ctx->renderer.cmdDrawLine({ rulerRect.x, rulerRect.bottom() }, { rulerRect.right(), rulerRect.bottom() });
 
 	if (disabled)
@@ -3497,108 +3261,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	}
 
 	ctx->renderer.popClipRect();
-
-	// selected key value editors
-	if (!disabled && toolbarFieldCount > 0 && !ctx->contextMenuActive && !ctx->contextMenuWidgetId)
-	{
-		Point savedPosition = ctx->position;
-		WidgetId savedId = ctx->id;
-		f32 timeRange = std::max(state->endTime - state->startTime, 0.001f);
-		f32 valueRange = std::max(valueMax - valueMin, 0.0001f);
-		f32 timeStepsPerPixel = timeRange / std::max(plotRect.width, 1.0f);
-		f32 valueStepsPerPixel = valueRange / std::max(plotRect.height, 1.0f);
-		f32 timeArrowStep = 1.0f / std::max(state->frameRate, 1.0f);
-		f32 valueArrowStep = valueRange / 100.0f;
-		f32 comboHeight = ctx->theme->getElement(WidgetElementId::ComboSliderLeftButton).normalState().height * scale;
-
-		paddingPush(PaddingType::Layout, Point(0, 0));
-
-		for (u32 i = 0; i < toolbarFieldCount; i++)
-		{
-			const AnimationEditorToolbarField& field = toolbarFields[i];
-
-			if (field.channel < 0 || field.channel >= (i32)state->channels.size())
-				continue;
-
-			AnimationEditorChannel& channel = state->channels[field.channel];
-
-			if (field.key < 0 || field.key >= (i32)channel.keys.size())
-				continue;
-
-			AnimationEditorKey& key = channel.keys[field.key];
-			Rect fieldRect = field.rect;
-			bool fieldChanged = false;
-
-			if (field.component == -2)
-			{
-				f32 inputHeight = ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().height * scale;
-
-				if (inputHeight > 0.0f && inputHeight < fieldRect.height)
-				{
-					fieldRect.y += (fieldRect.height - inputHeight) * 0.5f;
-					fieldRect.height = inputHeight;
-				}
-			}
-			else if (comboHeight > 0.0f && comboHeight < fieldRect.height)
-			{
-				fieldRect.y += (fieldRect.height - comboHeight) * 0.5f;
-				fieldRect.height = comboHeight;
-			}
-
-			layoutBegin(fieldRect);
-
-			if (field.component == -1)
-			{
-				// the full timeline range is used so the slider fill reflects the
-				// key position in the timeline, the key is clamped between its
-				// neighbours afterwards to keep the keys ordered
-				fieldChanged = comboSliderFloatRanged(&key.time, state->startTime, state->endTime, timeStepsPerPixel, timeArrowStep, "t %.3f");
-
-				if (fieldChanged)
-				{
-					if (field.key > 0)
-						key.time = std::max(key.time, channel.keys[field.key - 1].time + 0.001f);
-
-					if (field.key + 1 < (i32)channel.keys.size())
-						key.time = std::min(key.time, channel.keys[field.key + 1].time - 0.001f);
-				}
-			}
-			else if (field.component == -2)
-			{
-				idPush((void*)&runtime);
-				fieldChanged = textInput("animationEditorKeyTag", key.tag, AnimationEditorKey::maxTagSize, TextInputFlags::None, "Tag");
-				idPop();
-			}
-			else if (field.component >= 0 && field.component < animationEditorComponentCount(channel.type))
-			{
-				const char* label = animationEditorComponentLabel(channel.type, field.component);
-				char format[32];
-				f32 stepsPerPixel = valueStepsPerPixel;
-				f32 arrowStep = valueArrowStep;
-
-				if (channel.type == AnimationEditorKeyType::Int)
-				{
-					stepsPerPixel = 1.0f;
-					arrowStep = 1.0f;
-				}
-
-				snprintf(format, sizeof(format), "%s %s", label, channel.type == AnimationEditorKeyType::Int ? "%.0f" : "%.3f");
-				fieldChanged = comboSliderFloat(&key.value[field.component], stepsPerPixel, arrowStep, format);
-
-				if (fieldChanged)
-					key.value[field.component] = animationEditorQuantizeComponent(channel.type, key.value[field.component], field.component);
-			}
-
-			layoutEnd();
-
-			if (fieldChanged)
-				changed = true;
-		}
-
-		paddingPop(PaddingType::Layout);
-		ctx->position = savedPosition;
-		ctx->id = savedId;
-	}
 
 	// channel checkbox context menus
 	if (!disabled && !state->channels.empty())
@@ -3673,7 +3335,7 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			mouseCursorSetType(MouseCursorType::SizeWE);
 		else if (runtime.dragType == AnimationEditorWidgetState::DragType::ChannelScroll || channelScrollbar.track.contains(mouse))
 			mouseCursorSetType(MouseCursorType::HandPointing);
-		else if (hoveredToolbarButton >= 0 || listRect.contains(mouse))
+		else if (listRect.contains(mouse))
 			mouseCursorSetType(MouseCursorType::HandPointing);
 		else if (rulerRect.contains(mouse) || fabsf(mouse.x - animationEditorTimeToX(*state, plotRect, state->cursorTime)) <= 5.0f * scale)
 			mouseCursorSetType(MouseCursorType::SizeWE);

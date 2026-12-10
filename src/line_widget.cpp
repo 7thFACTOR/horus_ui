@@ -54,6 +54,12 @@ void sameLine(f32 offsetX, f32 spacing)
 	actualSpacing += offsetX;
 	
 	ctx->sameLine.nextSpacing = actualSpacing;
+
+	// seed the same-line height with the widget already placed on it, so a taller
+	// widget before the same-line group still reserves its full row height
+	if (ctx->widget.rect.height > ctx->sameLine.maxHeight)
+		ctx->sameLine.maxHeight = ctx->widget.rect.height;
+
 	ctx->sameLine.enabled = true;
 }
 

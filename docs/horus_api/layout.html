@@ -91,7 +91,7 @@
 		<ul class="params">
 			<li><span class="pname">id</span> the unique widget id</li>
 			<li><span class="pname">columnCount</span> the number of columns</li>
-			<li><span class="pname">height</span> the table height, if zero or negative it uses the remaining layout height</li>
+			<li><span class="pname">height</span> the table body height; if greater than zero the body scrolls vertically at this height, otherwise the table grows to fit its rows. The default -1 auto grows the table.</li>
 			<li><span class="pname">flags</span> the table flags (<a href="types.html">TableFlags</a>)</li>
 		</ul>
 		<p class="returns">Returns true if there is space to draw the table and its layout was begun.</p>
@@ -109,13 +109,13 @@
 		<p class="brief">Configure a table column.</p>
 		<ul class="params">
 			<li><span class="pname">columnIndex</span> the column index to configure</li>
-			<li><span class="pname">size</span> the column size in pixels</li>
+			<li><span class="pname">size</span> the column size in ui units or fill weight: 0 fills the remaining space, values up to 1 are fill weights and values above 1 are fixed sizes</li>
 			<li><span class="pname">flags</span> the column flags (<a href="types.html">TableColumnFlags</a>)</li>
 		</ul>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">tableRowNext</span>()</code></div>
-		<p class="brief">End the current table row and move to the next one.</p>
+		<p class="brief">End the current table row and move to the next one. When the table has no header, call this once after <code>tableBegin</code> to start the first row.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">tableRowSetColor</span>(<span class="prm">const Color&</span> color)</code></div>
@@ -124,7 +124,7 @@
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">tableCellNext</span>(<span class="prm">u32</span> columnSpan = 1)</code></div>
-		<p class="brief">Move to the next cell in the current table row.</p>
+		<p class="brief">Move to the next cell in the current table row. When <code>columnSpan</code> is greater than 1 the current cell is expanded to span that many columns instead of advancing to a new cell; call it before drawing the content of the merged cell, then call it once more with the default span to continue after it.</p>
 		<ul class="params"><li><span class="pname">columnSpan</span> the number of columns this cell spans</li></ul>
 	</div>
 	<div class="member">
@@ -140,8 +140,8 @@
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">tableCellPaddingPush</span>(<span class="prm">f32</span> paddingX, <span class="prm">f32</span> paddingY)</code></div>
 		<p class="brief">Push the current cell padding and set a new one.</p>
 		<ul class="params">
-			<li><span class="pname">paddingX</span> the new horizontal cell padding</li>
-			<li><span class="pname">paddingY</span> the new vertical cell padding</li>
+			<li><span class="pname">paddingX</span> the new horizontal cell padding at 100% ui scale</li>
+			<li><span class="pname">paddingY</span> the new vertical cell padding at 100% ui scale</li>
 		</ul>
 	</div>
 	<div class="member">

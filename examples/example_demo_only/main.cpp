@@ -387,11 +387,20 @@ int main(int argc, char** args)
 
 			hui::sameLine();
 
-			if (hui::button("Reset Scale"))
+			if (hui::button("Reset Scale (OS)"))
 			{
 				uiScale = osScale;
 				scalePending = true;
 				scaleUserOverride = false;
+			}
+
+			hui::sameLine();
+
+			if (hui::button("Reset Scale to 1:1"))
+			{
+				uiScale = 1.0f;
+				scalePending = true;
+				scaleUserOverride = true;
 			}
 
 			hui::line();

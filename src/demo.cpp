@@ -126,8 +126,9 @@ static void drawSmileyIcon(Rgba32* pixels, u32 w, u32 h)
 // a node of the hierarchy widget demo tree
 struct DemoHierarchyNode
 {
-	const char* label = "";
+	char label[64] = "";
 	i32 parent = -1;
+	i32 order = 0;
 	bool expanded = true;
 	bool visible = true;
 	bool locked = false;
@@ -184,6 +185,14 @@ struct DemoState
 	std::string markdownFilePath;
 	std::string markdownClickedLink;
 	Point markdownScrollPos = { 0, 0 };
+
+	// message box
+	bool expandMessageBox = false;
+	bool disableMessageBox = false;
+	bool messageBoxOpen = false;
+	i32 messageBoxButtonsIndex = 0;
+	i32 messageBoxImageIndex = 0;
+	MessageBoxButtons messageBoxResult = MessageBoxButtons::None;
 
 	// textInput Multiline
 	char multiText[4096] =
@@ -546,7 +555,7 @@ struct DemoState
 	Point dragScrollListB = { 0, 0 };
 	bool imageSlots[3] = {};
 
-	// property grid (mesh inspector)
+	// inspector
 	bool expandPropertyGrid = false;
 	bool disablePropertyGrid = false;
 	char pgMeshName[128] = "MonkeyMesh.obj";
@@ -575,11 +584,11 @@ struct DemoState
 	bool pgFrustumCulling = true;
 	i32 pgCullMode = 1;
 	i32 pgDrawPriority = 100;
-	bool pgGroupIdentity = false;
-	bool pgGroupGeometry = false;
-	bool pgGroupTransform = false;
-	bool pgGroupMaterial = false;
-	bool pgGroupRender = false;
+	bool pgGroupIdentity = true;
+	bool pgGroupGeometry = true;
+	bool pgGroupTransform = true;
+	bool pgGroupMaterial = true;
+	bool pgGroupRender = true;
 
 	Point scrollPos = { 0, 0 };
 
@@ -598,6 +607,15 @@ struct DemoState
 	std::vector<DemoHierarchyNode> hierarchyNodes;
 	std::vector<u32> hierarchyRows;
 	i32 hierarchySelected = -1;
+	std::vector<i32> hierarchySelection;
+	i32 hierarchyAnchor = -1;
+	i32 hierarchyPendingClickCollapse = -1;
+	i32 hierarchyRenameNode = -1;
+	i32 hierarchyRenameOnRelease = -1;
+	char hierarchyRenameText[128] = { 0 };
+	bool hierarchyRenameJustStarted = false;
+	bool hierarchyRenameCancelled = false;
+	bool hierarchyRenameHadFocus = false;
 	Point hierarchyScroll = { 0, 0 };
 	HierarchyDragState hierarchyDrag;
 	HImage iconPrefabArrow = 0;
@@ -613,6 +631,22 @@ struct DemoState
 	Point tableScrollA = { 0, 0 };
 	Point tableScrollB = { 0, 0 };
 	Point tableScrollC = { 0, 0 };
+
+	// complex table with spans, nested tables and widgets
+	bool complexEnable = true;
+	bool complexVisible = true;
+	bool complexInnerAuto = true;
+	bool complexInnerLock = false;
+	bool complexCheckA = true;
+	bool complexCheckB = false;
+	bool complexCheckC = true;
+	i32 complexMode = 1;
+	i32 complexInnerMode = 0;
+	i32 complexHealth = 75;
+	f32 complexWeight = 2.5f;
+	f32 complexVec[3] = { 1.0f, 2.0f, 3.0f };
+	Color complexColor = Color::fromU8(80, 140, 220);
+	char complexName[64] = "Player";
 };
 
 static DemoState demo;
@@ -644,6 +678,172 @@ static u32 demoHierarchyItemCount(void* userData)
 	auto state = (DemoState*)userData;
 
 	return (u32)state->hierarchyRows.size();
+}
+
+static bool demoHierarchyIsSelected(const DemoState& demo, i32 nodeIndex)
+{
+	if (nodeIndex < 0)
+		return false;
+
+	if (demo.hierarchySelected == nodeIndex)
+		return true;
+
+	for (i32 selected : demo.hierarchySelection)
+		if (selected == nodeIndex)
+			return true;
+
+	return false;
+}
+
+// returns the whole selection, primary node first, without duplicates
+static std::vector<i32> demoHierarchySelectionList(const DemoState& demo)
+{
+	std::vector<i32> selection;
+
+	auto addNode = [&selection](i32 node)
+	{
+		if (node >= 0 && std::find(selection.begin(), selection.end(), node) == selection.end())
+			selection.push_back(node);
+	};
+
+	addNode(demo.hierarchySelected);
+
+	for (i32 node : demo.hierarchySelection)
+		addNode(node);
+
+	return selection;
+}
+
+// store a selection, keeping the primary node separate from the extra selected ones
+static void demoHierarchySetSelection(DemoState& demo, const std::vector<i32>& selection, i32 primary = -1)
+{
+	std::vector<i32> uniqueSelection;
+
+	for (i32 node : selection)
+	{
+		if (node >= 0 && std::find(uniqueSelection.begin(), uniqueSelection.end(), node) == uniqueSelection.end())
+			uniqueSelection.push_back(node);
+	}
+
+	if (primary < 0 || std::find(uniqueSelection.begin(), uniqueSelection.end(), primary) == uniqueSelection.end())
+		primary = uniqueSelection.empty() ? -1 : uniqueSelection.back();
+
+	demo.hierarchySelected = primary;
+	demo.hierarchySelection.clear();
+
+	for (i32 node : uniqueSelection)
+	{
+		if (node != primary)
+			demo.hierarchySelection.push_back(node);
+	}
+}
+
+static i32 demoHierarchyRowIndex(const DemoState& demo, i32 nodeIndex)
+{
+	for (i32 i = 0; i < (i32)demo.hierarchyRows.size(); i++)
+	{
+		if ((i32)demo.hierarchyRows[i] == nodeIndex)
+			return i;
+	}
+
+	return -1;
+}
+
+// children of a node, sorted by their sibling order
+static std::vector<i32> demoHierarchyChildren(const DemoState& demo, i32 parent)
+{
+	std::vector<i32> children;
+
+	for (i32 i = 0; i < (i32)demo.hierarchyNodes.size(); i++)
+	{
+		if (demo.hierarchyNodes[i].parent == parent)
+			children.push_back(i);
+	}
+
+	std::sort(children.begin(), children.end(), [&demo](i32 a, i32 b)
+	{
+		return demo.hierarchyNodes[a].order < demo.hierarchyNodes[b].order;
+	});
+
+	return children;
+}
+
+static void demoHierarchySelectSingle(DemoState& demo, i32 nodeIndex)
+{
+	demoHierarchySetSelection(demo, { nodeIndex }, nodeIndex);
+	demo.hierarchyAnchor = nodeIndex;
+}
+
+static void demoHierarchyToggleSelection(DemoState& demo, i32 nodeIndex)
+{
+	std::vector<i32> selection = demoHierarchySelectionList(demo);
+	auto iter = std::find(selection.begin(), selection.end(), nodeIndex);
+
+	if (iter != selection.end())
+	{
+		bool wasPrimary = demo.hierarchySelected == nodeIndex;
+
+		selection.erase(iter);
+		demoHierarchySetSelection(demo, selection, wasPrimary ? -1 : demo.hierarchySelected);
+	}
+	else
+	{
+		selection.push_back(nodeIndex);
+		demoHierarchySetSelection(demo, selection, nodeIndex);
+	}
+
+	demo.hierarchyAnchor = nodeIndex;
+}
+
+static void demoHierarchySelectRange(DemoState& demo, i32 nodeIndex, bool additive)
+{
+	i32 targetIndex = demoHierarchyRowIndex(demo, nodeIndex);
+	i32 anchor = demo.hierarchyAnchor >= 0 ? demo.hierarchyAnchor : demo.hierarchySelected;
+	i32 anchorIndex = demoHierarchyRowIndex(demo, anchor);
+
+	if (demo.hierarchyAnchor < 0)
+		demo.hierarchyAnchor = anchor;
+
+	if (targetIndex < 0 || anchorIndex < 0)
+	{
+		// the anchor is not visible anymore, fall back to a normal click
+		demoHierarchySelectSingle(demo, nodeIndex);
+		return;
+	}
+
+	if (anchorIndex > targetIndex)
+		std::swap(anchorIndex, targetIndex);
+
+	std::vector<i32> selection;
+
+	if (additive)
+		selection = demoHierarchySelectionList(demo);
+
+	for (i32 i = anchorIndex; i <= targetIndex; i++)
+	{
+		i32 rowNode = (i32)demo.hierarchyRows[i];
+
+		if (std::find(selection.begin(), selection.end(), rowNode) == selection.end())
+			selection.push_back(rowNode);
+	}
+
+	demoHierarchySetSelection(demo, selection, nodeIndex);
+}
+
+// start an in-place rename of the node, drawn by the hierarchy widget instead of the row label
+static void demoHierarchyBeginRename(DemoState& demo, i32 nodeIndex)
+{
+	if (nodeIndex < 0 || nodeIndex >= (i32)demo.hierarchyNodes.size())
+		return;
+
+	demo.hierarchyRenameNode = nodeIndex;
+	demo.hierarchyRenameOnRelease = -1;
+	demo.hierarchyRenameCancelled = false;
+	demo.hierarchyRenameJustStarted = true;
+	demo.hierarchyRenameHadFocus = false;
+	demo.hierarchyDrag = HierarchyDragState();
+	snprintf(demo.hierarchyRenameText, sizeof(demo.hierarchyRenameText), "%s", demo.hierarchyNodes[nodeIndex].label);
+	forceRepaint();
 }
 
 static bool demoHierarchyItem(void* userData, u32 index, HierarchyItemInfo& outItem)
@@ -683,7 +883,7 @@ static bool demoHierarchyItem(void* userData, u32 index, HierarchyItemInfo& outI
 	if (node.expanded)
 		outItem.flags = outItem.flags | HierarchyItemFlags::Expanded;
 
-	if (state->hierarchySelected == nodeIndex)
+	if (demoHierarchyIsSelected(*state, nodeIndex))
 		outItem.flags = outItem.flags | HierarchyItemFlags::Selected;
 
 	// left gutter flags: visibility and lock, dimmed while off
@@ -1725,31 +1925,46 @@ void showDemo()
 		HUI_PERF_SCOPE("Animation editor");
 
 		check("Disable##Animation Editor", &demo.disableAnimationEditor);
-		check("Show toolbar##Animation Editor", &contextGetSettings().animationEditor.showToolbar);
 		widgetPushDisabled(demo.disableAnimationEditor);
 
-		// a custom toolbar built from the public action functions, shown when the
-		// built in toolbar is hidden
-		if (!contextGetSettings().animationEditor.showToolbar)
-		{
-			if (button("Play##Animation Editor Toolbar"))
-				animationEditorAction(&demo.animationEditorState, AnimationEditorAction::Play);
+		// the animation editor has no built in toolbar, the app builds its own with the action api
+		if (button(demo.animationEditorState.playing ? "Pause##Animation Editor Toolbar" : "Play##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::Play);
 
-			sameLine();
-			if (button("+ Key##Animation Editor Toolbar"))
-				animationEditorAction(&demo.animationEditorState, AnimationEditorAction::AddKey);
+		sameLine();
+		if (button("Keys##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::KeyframesMode);
 
-			sameLine();
-			if (button("Del##Animation Editor Toolbar"))
-				animationEditorAction(&demo.animationEditorState, AnimationEditorAction::DeleteSelected);
+		sameLine();
+		if (button("Curves##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::CurvesMode);
 
-			sameLine();
-			if (button("Fit##Animation Editor Toolbar"))
-				animationEditorAction(&demo.animationEditorState, AnimationEditorAction::FitView, layoutGetSize().x);
-		}
+		sameLine();
+		if (button("+ Key##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::AddKey);
+
+		sameLine();
+		if (button("Del##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::DeleteSelected);
+
+		sameLine();
+		if (button("Snap##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::ToggleSnap);
+
+		sameLine();
+		if (button("-##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::ZoomOut);
+
+		sameLine();
+		if (button("+##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::ZoomIn);
+
+		sameLine();
+		if (button("Fit##Animation Editor Toolbar"))
+			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::FitView, layoutGetSize().x);
 
 		label("Animation editor:");
-		labelMultiline("Drag keys to retime, drag values in Curves mode, wheel to zoom around the mouse, middle-drag to pan, double-click the canvas to add a key and Delete to remove selected keys. With Auto value range off, the wheel zooms both axes freely. In Curves mode the curves are Hermite; select a key to show its tangent handles and drag them to bend the curve. With Push enabled, dragging a key pushes the keys it reaches.", HAlignType::Left);
+		labelMultiline("Drag keys to retime, drag values in Curves mode, wheel to zoom around the mouse, middle-drag to pan, double-click the canvas to add a key and Delete to remove selected keys. With Auto value range off, the wheel zooms both axes freely. In Curves mode the curves are Hermite; select a key to show its tangent handles and drag them to bend the curve, the other handle mirrors unless Control is held. With Push enabled, dragging a key pushes the keys it reaches.", HAlignType::Left);
 		{
 			HUI_PERF_SCOPE("Animation editor timeline");
 			animationEditor("##demoAnimationEditor", &demo.animationEditorState, 220.0f);
@@ -2028,26 +2243,6 @@ void showDemo()
 		widgetSetNextDisabled();
 		bool disabledCheck = true;
 		check("Cannot change", &disabledCheck);
-		widgetPopDisabled();
-		expandableEnd();
-	}
-
-	// ------------------------------------------------------------------
-	// toggle
-	// ------------------------------------------------------------------
-	if (expandableBegin("Toggle Switches", &demo.expandToggle))
-	{
-		check("Disable##Toggle", &demo.disableToggle);
-		widgetPushDisabled(demo.disableToggle);
-
-		toggle("Option A (on)", &demo.toggleA);
-		toggle("Option B (off)", &demo.toggleB);
-
-		space();
-		label("Disabled toggle:");
-		widgetSetNextDisabled();
-		bool disabledToggle = true;
-		toggle("Cannot change", &disabledToggle);
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -2655,7 +2850,7 @@ void showDemo()
 
 		static const char* linkStyles[] = { "Curve", "Right Angle", "Diagonal" };
 
-		label("Drag nodes (clicking raises them), drag empty space to box select, drag slots to connect (connected inputs reconnect, empty inputs can drag to outputs), drop a link on empty space (a node body away from its slots counts too) or RMB click to open the node create popup, click the title bar arrow to collapse a node, group nodes resize from the bottom-right and carry the nodes inside them, RMB a slot disconnects it, RMB drag pans, wheel zooms, double-click a title to rename.");
+		label("Drag nodes (clicking raises them), drag empty space to box select, drag slots to connect (connected inputs reconnect, empty inputs can drag to outputs), drop a link on empty space (a node body away from its slots counts too) or RMB click to open the node create popup, click the title bar arrow to collapse a node, group nodes resize from the bottom-right and carry the nodes inside them, RMB a slot disconnects it, MMB drag pans, wheel zooms, double-click a title to rename.");
 		dropdown("##flowGraphLinkStyle", demo.flowGraphLinkStyle, linkStyles, 3);
 		demo.flowGraphState.linkStyle = (FlowGraphLinkStyle)demo.flowGraphLinkStyle;
 		check("Snap To Grid##FlowGraph", &demo.flowGraphState.snapToGrid);
@@ -2736,6 +2931,342 @@ void showDemo()
 	}
 
 	// ------------------------------------------------------------------
+	// virtualized hierarchy widget
+	// ------------------------------------------------------------------
+	if (expandableBegin("Hierarchy Widget", &demo.expandHierarchy))
+	{
+		check("Disable##Hierarchy", &demo.disableHierarchy);
+		widgetPushDisabled(demo.disableHierarchy);
+
+		label("A virtualized hierarchy driven by a data source, with customizable left gutter flags, object and end icons and trailing row buttons:");
+		label("Click a row to select it, Ctrl+click toggles rows, Shift+click selects a range, F2 or clicking an already selected row starts an in-place rename, arrow keys navigate and left/right collapse or expand, the arrow toggles children, the left gutter icons toggle arbitrary per row flags. Prefabs show a custom text color and a go to prefab end icon:");
+
+		if (demo.hierarchyNodes.empty())
+		{
+			auto addNode = [&](const char* label, i32 parent)
+			{
+				DemoHierarchyNode node;
+				snprintf(node.label, sizeof(node.label), "%s", label);
+				node.parent = parent;
+				node.order = 0;
+
+				// append after the existing children of this parent
+				for (const DemoHierarchyNode& existing : demo.hierarchyNodes)
+				{
+					if (existing.parent == parent)
+						node.order++;
+				}
+
+				demo.hierarchyNodes.push_back(node);
+
+				return (i32)demo.hierarchyNodes.size() - 1;
+			};
+
+			i32 root = addNode("SampleScene", -1);
+			addNode("Main Camera", root);
+			addNode("Directional Light", root);
+			i32 treeNode = addNode("Tree", root);
+			addNode("Branch", treeNode);
+			addNode("Leaf", treeNode);
+			i32 ui = addNode("UI", root);
+			addNode("Canvas", ui);
+			i32 prefab = addNode("Crate (Prefab)", root);
+			demo.hierarchyNodes[prefab].isPrefab = true;
+		}
+
+		// flatten the visible nodes, only expanded subtrees are submitted
+		demo.hierarchyRows.clear();
+
+		auto collectRows = [&](auto&& self, i32 nodeIndex) -> void
+		{
+			demo.hierarchyRows.push_back((u32)nodeIndex);
+
+			if (!demo.hierarchyNodes[nodeIndex].expanded)
+				return;
+
+			for (i32 child : demoHierarchyChildren(demo, nodeIndex))
+				self(self, child);
+		};
+
+		for (i32 i = 0; i < (i32)demo.hierarchyNodes.size(); i++)
+			if (demo.hierarchyNodes[i].parent < 0)
+				collectRows(collectRows, i);
+
+		HierarchyDataSource hierarchySource;
+		hierarchySource.userData = &demo;
+		hierarchySource.getItemCount = demoHierarchyItemCount;
+		hierarchySource.getItem = demoHierarchyItem;
+		hierarchySource.leftIconCount = 2;
+
+		HierarchyRenameState hierarchyRename;
+
+		if (demo.hierarchyRenameNode >= 0 && demoHierarchyRowIndex(demo, demo.hierarchyRenameNode) >= 0)
+		{
+			hierarchyRename.index = demoHierarchyRowIndex(demo, demo.hierarchyRenameNode);
+			hierarchyRename.text = demo.hierarchyRenameText;
+			hierarchyRename.textSize = (u32)sizeof(demo.hierarchyRenameText);
+			hierarchyRename.started = demo.hierarchyRenameJustStarted;
+			hierarchyRename.cancelled = demo.hierarchyRenameCancelled;
+			hierarchyRename.hadFocus = demo.hierarchyRenameHadFocus;
+		}
+
+		HierarchyResult hierarchyResult = hierarchy(
+			"##demoHierarchy", hierarchySource, demo.hierarchyScroll, 260.0f, 0.0f,
+			hierarchyRename.index >= 0 ? &hierarchyRename : nullptr, &demo.hierarchyDrag);
+
+		if (demo.hierarchyRenameJustStarted)
+			demo.hierarchyRenameJustStarted = false;
+
+		// an active drag is a move, not a click, so a pending collapse is dropped
+		if (demo.hierarchyDrag.dragging)
+			demo.hierarchyPendingClickCollapse = -1;
+
+		// keep the cancel and focus flags across frames, the rename state struct is rebuilt every frame
+		demo.hierarchyRenameCancelled = hierarchyRename.cancelled;
+		demo.hierarchyRenameHadFocus = hierarchyRename.hadFocus;
+
+		if (demo.hierarchyRenameNode >= 0 && hierarchyRename.finished)
+		{
+			if (!hierarchyRename.cancelled && demo.hierarchyRenameText[0]
+				&& strcmp(demo.hierarchyNodes[demo.hierarchyRenameNode].label, demo.hierarchyRenameText) != 0)
+			{
+				snprintf(demo.hierarchyNodes[demo.hierarchyRenameNode].label, sizeof(demo.hierarchyNodes[demo.hierarchyRenameNode].label), "%s", demo.hierarchyRenameText);
+				snprintf(demo.hierarchyInfo, sizeof(demo.hierarchyInfo), "Renamed to '%s'", demo.hierarchyNodes[demo.hierarchyRenameNode].label);
+			}
+
+			demo.hierarchyRenameNode = -1;
+			demo.hierarchyRenameCancelled = false;
+			demo.hierarchyRenameHadFocus = false;
+			forceRepaint();
+		}
+
+		if (hierarchyResult.arrowClicked >= 0 && hierarchyResult.arrowClicked < (i32)demo.hierarchyRows.size())
+		{
+			i32 nodeIndex = (i32)demo.hierarchyRows[hierarchyResult.arrowClicked];
+
+			demoHierarchySelectSingle(demo, nodeIndex);
+			demo.hierarchyNodes[nodeIndex].expanded = !demo.hierarchyNodes[nodeIndex].expanded;
+			demo.hierarchyPendingClickCollapse = -1;
+			windowReleaseCapture();
+			forceRepaint();
+		}
+
+		// keyboard navigation: up/down select, left/right collapse or expand
+		if (hierarchyResult.keyFocusRow >= 0 && hierarchyResult.keyFocusRow < (i32)demo.hierarchyRows.size())
+			demoHierarchySelectSingle(demo, (i32)demo.hierarchyRows[hierarchyResult.keyFocusRow]);
+
+		if (hierarchyResult.keyCollapseRow >= 0 && hierarchyResult.keyCollapseRow < (i32)demo.hierarchyRows.size())
+			demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.keyCollapseRow]].expanded = false;
+
+		if (hierarchyResult.keyExpandRow >= 0 && hierarchyResult.keyExpandRow < (i32)demo.hierarchyRows.size())
+			demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.keyExpandRow]].expanded = true;
+
+		// F2 starts an in-place rename on the selected (or hovered) row
+		if (hierarchyResult.keyRenameRow >= 0 && hierarchyResult.keyRenameRow < (i32)demo.hierarchyRows.size()
+			&& demo.hierarchyRenameNode < 0)
+			demoHierarchyBeginRename(demo, (i32)demo.hierarchyRows[hierarchyResult.keyRenameRow]);
+
+		// the end icon of a prefab row opens the prefab
+		if (hierarchyResult.endIconClicked >= 0 && hierarchyResult.endIconClicked < (i32)demo.hierarchyRows.size())
+		{
+			i32 nodeIndex = (i32)demo.hierarchyRows[hierarchyResult.endIconClicked];
+
+			demoHierarchySelectSingle(demo, nodeIndex);
+			snprintf(demo.hierarchyInfo, sizeof(demo.hierarchyInfo), "Opened prefab '%s'", demo.hierarchyNodes[nodeIndex].label);
+		}
+
+		if (demo.hierarchyInfo[0])
+			label(demo.hierarchyInfo);
+
+		if (hierarchyResult.move.moved
+			&& hierarchyResult.move.fromRow >= 0 && hierarchyResult.move.fromRow < (i32)demo.hierarchyRows.size()
+			&& hierarchyResult.move.toRow >= 0 && hierarchyResult.move.toRow < (i32)demo.hierarchyRows.size())
+		{
+			i32 from = (i32)demo.hierarchyRows[hierarchyResult.move.fromRow];
+			i32 to = (i32)demo.hierarchyRows[hierarchyResult.move.toRow];
+
+			// dropping into a node makes it a child, before/after keep the target's parent
+			i32 newParent = hierarchyResult.move.mode == HierarchyDropMode::Into
+				? to
+				: demo.hierarchyNodes[to].parent;
+
+			// dragging a row that is part of a multi-selection moves the whole selection
+			std::vector<i32> dragNodes;
+
+			if (demoHierarchyIsSelected(demo, from))
+				dragNodes = demoHierarchySelectionList(demo);
+			else
+				dragNodes.push_back(from);
+
+			// a node cannot be moved below itself or one of its own descendants,
+			// and the drop target itself cannot be part of the dragged nodes
+			bool invalid = false;
+
+			for (i32 node : dragNodes)
+			{
+				if (node == to)
+				{
+					invalid = true;
+					break;
+				}
+
+				for (i32 parent = newParent; parent >= 0; parent = demo.hierarchyNodes[parent].parent)
+				{
+					if (parent == node)
+					{
+						invalid = true;
+						break;
+					}
+				}
+
+				if (invalid)
+					break;
+			}
+
+			if (!invalid)
+			{
+				// rebuild the ordered child list of the new parent, remove the dragged
+				// nodes from it and insert them at the drop position so siblings reorder
+				std::vector<i32> children = demoHierarchyChildren(demo, newParent);
+
+				for (i32 node : dragNodes)
+					children.erase(std::remove(children.begin(), children.end(), node), children.end());
+
+				if (hierarchyResult.move.mode == HierarchyDropMode::Into)
+				{
+					children.insert(children.end(), dragNodes.begin(), dragNodes.end());
+					demo.hierarchyNodes[to].expanded = true;
+				}
+				else
+				{
+					auto iter = std::find(children.begin(), children.end(), to);
+					i32 insertIndex = iter == children.end() ? (i32)children.size() : (i32)(iter - children.begin());
+
+					if (iter != children.end() && hierarchyResult.move.mode == HierarchyDropMode::After)
+						insertIndex++;
+
+					children.insert(children.begin() + insertIndex, dragNodes.begin(), dragNodes.end());
+				}
+
+				// remember the old parents so their remaining children get renumbered
+				std::vector<i32> oldParents;
+
+				for (i32 node : dragNodes)
+				{
+					i32 oldParent = demo.hierarchyNodes[node].parent;
+
+					if (oldParent != newParent && std::find(oldParents.begin(), oldParents.end(), oldParent) == oldParents.end())
+						oldParents.push_back(oldParent);
+
+					demo.hierarchyNodes[node].parent = newParent;
+				}
+
+				for (i32 i = 0; i < (i32)children.size(); i++)
+					demo.hierarchyNodes[children[i]].order = i;
+
+				for (i32 oldParent : oldParents)
+				{
+					std::vector<i32> oldChildren = demoHierarchyChildren(demo, oldParent);
+
+					for (i32 i = 0; i < (i32)oldChildren.size(); i++)
+						demo.hierarchyNodes[oldChildren[i]].order = i;
+				}
+
+				if (dragNodes.size() > 1)
+					demo.hierarchyAnchor = from;
+				else
+					demoHierarchySelectSingle(demo, from);
+			}
+		}
+
+		if (hierarchyResult.leftIconClicked >= 0 && hierarchyResult.leftIconClicked < (i32)demo.hierarchyRows.size())
+		{
+			DemoHierarchyNode& node = demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.leftIconClicked]];
+
+			if (hierarchyResult.leftIconIndex == 0)
+				node.visible = !node.visible;
+			else if (hierarchyResult.leftIconIndex == 1)
+				node.locked = !node.locked;
+		}
+
+		if (hierarchyResult.pressed >= 0 && hierarchyResult.pressed < (i32)demo.hierarchyRows.size()
+			&& demo.hierarchyRenameNode < 0)
+		{
+			i32 nodeIndex = (i32)demo.hierarchyRows[hierarchyResult.pressed];
+			const InputEvent& pressEv = inputEventGet();
+			bool ctrlDown = has(pressEv.mouse.modifiers, KeyModifiers::Control);
+			bool shiftDown = has(pressEv.mouse.modifiers, KeyModifiers::Shift);
+			i32 selectionCount = (i32)demoHierarchySelectionList(demo).size();
+
+			// a click on an already selected row starts an in-place rename on release
+			demo.hierarchyRenameOnRelease = (hierarchyResult.pressedOnLabel && !ctrlDown && !shiftDown
+				&& demoHierarchyIsSelected(demo, nodeIndex) && selectionCount <= 1) ? nodeIndex : -1;
+
+			// locked nodes cannot be dragged, stop the widget from tracking a drag
+			if (demo.hierarchyNodes[nodeIndex].locked)
+				demo.hierarchyDrag = HierarchyDragState();
+
+			if (shiftDown)
+			{
+				// shift extends from the last clicked row to this one, ctrl+shift adds the range
+				demo.hierarchyPendingClickCollapse = -1;
+				demoHierarchySelectRange(demo, nodeIndex, ctrlDown);
+				forceRepaint();
+			}
+			else if (ctrlDown)
+			{
+				// ctrl toggles a single row in or out of the selection
+				demo.hierarchyPendingClickCollapse = -1;
+				demoHierarchyToggleSelection(demo, nodeIndex);
+				forceRepaint();
+			}
+			else if (hierarchyResult.pressedOnLabel)
+			{
+				if (demoHierarchyIsSelected(demo, nodeIndex) && selectionCount > 1)
+				{
+					// keep the multi-selection for a possible drag, but collapse it to
+					// this row on a click without a drag, like a normal click
+					demoHierarchySetSelection(demo, demoHierarchySelectionList(demo), nodeIndex);
+					demo.hierarchyPendingClickCollapse = nodeIndex;
+				}
+				else
+				{
+					demoHierarchySelectSingle(demo, nodeIndex);
+					demo.hierarchyPendingClickCollapse = -1;
+				}
+			}
+			else
+			{
+				// clicking the arrow or an icon only focuses the row
+				demoHierarchySelectSingle(demo, nodeIndex);
+				demo.hierarchyPendingClickCollapse = -1;
+			}
+		}
+
+		// a click without a drag collapses a kept multi-selection to the clicked row,
+		// and a click on the already selected row starts an in-place rename
+		if (hierarchyResult.clicked >= 0 && hierarchyResult.clicked < (i32)demo.hierarchyRows.size())
+		{
+			if (demo.hierarchyPendingClickCollapse >= 0)
+			{
+				demoHierarchySelectSingle(demo, demo.hierarchyPendingClickCollapse);
+				demo.hierarchyPendingClickCollapse = -1;
+			}
+
+			if (demo.hierarchyRenameOnRelease == (i32)demo.hierarchyRows[hierarchyResult.clicked]
+				&& demo.hierarchyRenameNode < 0)
+			{
+				demoHierarchyBeginRename(demo, demo.hierarchyRenameOnRelease);
+			}
+
+			demo.hierarchyRenameOnRelease = -1;
+		}
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
 	// images & Textures
 	// ------------------------------------------------------------------
 	if (expandableBegin("Images & Textures", &demo.expandImages))
@@ -2780,6 +3311,182 @@ void showDemo()
 		// just using an image as a texture for demo purposes if no real texture available
 		
 		texture(themeGetAtlasTexture(), 64, 64, 64);
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// inspector
+	// ------------------------------------------------------------------
+	if (expandableBegin("Inspector", &demo.expandPropertyGrid))
+	{
+		check("Disable##PropertyGrid", &demo.disablePropertyGrid);
+		widgetPushDisabled(demo.disablePropertyGrid);
+
+		static const char* layers[] = { "Default", "Environment", "Player", "Enemy", "UI" };
+		static const char* lodLevels[] = { "LOD 0", "LOD 1", "LOD 2", "LOD 3" };
+		static const char* shadingModes[] = { "Unlit", "Lambert", "Blinn-Phong", "PBR" };
+		static const char* cullModes[] = { "None", "Back", "Front" };
+		static const f32 scaleDefault[3] = { 1.0f, 1.0f, 1.0f };
+		static const f32 opacityDefault = 1.0f;
+		static const i32 priorityDefault = 100;
+
+		label("A property inspector with groups, ranging, custom value widgets and a label context menu (right click a label for Copy/Paste/Reset):");
+		space();
+
+		InspectorPropertyInfo identityProps[4] = {};
+
+		identityProps[0].name = "Name";
+		identityProps[0].type = InspectorPropertyType::String;
+		identityProps[0].value = demo.pgMeshName;
+		identityProps[0].textSize = sizeof(demo.pgMeshName);
+		identityProps[1].name = "Tag";
+		identityProps[1].type = InspectorPropertyType::String;
+		identityProps[1].value = demo.pgTag;
+		identityProps[1].textSize = sizeof(demo.pgTag);
+		identityProps[2].name = "Layer";
+		identityProps[2].type = InspectorPropertyType::Enum;
+		identityProps[2].value = &demo.pgLayer;
+		identityProps[2].enumItems = layers;
+		identityProps[2].enumItemCount = 5;
+		identityProps[3].name = "Mesh Asset";
+		identityProps[3].type = InspectorPropertyType::Label;
+		identityProps[3].value = (void*)"assets/models/monkey.obj";
+
+		InspectorPropertyInfo geometryProps[3] = {};
+
+		geometryProps[0].name = "Vertices";
+		geometryProps[0].type = InspectorPropertyType::I32;
+		geometryProps[0].value = &demo.pgVertexCount;
+		geometryProps[1].name = "Triangles";
+		geometryProps[1].type = InspectorPropertyType::I32;
+		geometryProps[1].value = &demo.pgTriangleCount;
+		geometryProps[2].name = "LOD Level";
+		geometryProps[2].type = InspectorPropertyType::Enum;
+		geometryProps[2].value = &demo.pgLodLevel;
+		geometryProps[2].enumItems = lodLevels;
+		geometryProps[2].enumItemCount = 4;
+
+		InspectorPropertyInfo transformProps[5] = {};
+
+		transformProps[0].name = "Position";
+		transformProps[0].type = InspectorPropertyType::Vec3;
+		transformProps[0].value = demo.pgPos;
+		transformProps[1].name = "Rotation";
+		transformProps[1].type = InspectorPropertyType::Vec3;
+		transformProps[1].value = demo.pgRot;
+		transformProps[2].name = "Scale";
+		transformProps[2].type = InspectorPropertyType::Vec3;
+		transformProps[2].value = demo.pgScale;
+		transformProps[2].defaultValue = scaleDefault;
+		transformProps[3].name = "Bounds Min";
+		transformProps[3].type = InspectorPropertyType::Vec3;
+		transformProps[3].value = demo.pgBoundsMin;
+		transformProps[4].name = "Bounds Max";
+		transformProps[4].type = InspectorPropertyType::Vec3;
+		transformProps[4].value = demo.pgBoundsMax;
+
+		InspectorPropertyInfo materialProps[7] = {};
+
+		materialProps[0].name = "Albedo";
+		materialProps[0].type = InspectorPropertyType::ColorFloat;
+		materialProps[0].value = &demo.pgAlbedoColor;
+		materialProps[1].name = "Emission";
+		materialProps[1].type = InspectorPropertyType::ColorFloat;
+		materialProps[1].value = &demo.pgEmissionColor;
+		materialProps[2].name = "Roughness";
+		materialProps[2].type = InspectorPropertyType::F32;
+		materialProps[2].value = &demo.pgRoughness;
+		materialProps[2].minValue = 0.0f;
+		materialProps[2].maxValue = 1.0f;
+		materialProps[3].name = "Metalness";
+		materialProps[3].type = InspectorPropertyType::F32;
+		materialProps[3].value = &demo.pgMetalness;
+		materialProps[3].minValue = 0.0f;
+		materialProps[3].maxValue = 1.0f;
+		materialProps[4].name = "Opacity";
+		materialProps[4].type = InspectorPropertyType::F32;
+		materialProps[4].value = &demo.pgOpacity;
+		materialProps[4].minValue = 0.0f;
+		materialProps[4].maxValue = 1.0f;
+		materialProps[4].defaultValue = &opacityDefault;
+		materialProps[5].name = "Shading Mode";
+		materialProps[5].type = InspectorPropertyType::Enum;
+		materialProps[5].value = &demo.pgShadingMode;
+		materialProps[5].enumItems = shadingModes;
+		materialProps[5].enumItemCount = 4;
+		materialProps[6].name = "Texture Map";
+		materialProps[6].type = InspectorPropertyType::Custom;
+		materialProps[6].customValueWidget = demoPropertyGridTexture;
+		materialProps[6].userData = &demo;
+
+		InspectorPropertyInfo renderProps[8] = {};
+
+		renderProps[0].name = "Cast Shadows";
+		renderProps[0].type = InspectorPropertyType::Bool;
+		renderProps[0].value = &demo.pgCastShadows;
+		renderProps[1].name = "Receive Shadows";
+		renderProps[1].type = InspectorPropertyType::Bool;
+		renderProps[1].value = &demo.pgReceiveShadows;
+		renderProps[2].name = "Double-Sided";
+		renderProps[2].type = InspectorPropertyType::Bool;
+		renderProps[2].value = &demo.pgDoubleSided;
+		renderProps[3].name = "Smooth Normals";
+		renderProps[3].type = InspectorPropertyType::Bool;
+		renderProps[3].value = &demo.pgSmoothNormals;
+		renderProps[4].name = "Wireframe Overlay";
+		renderProps[4].type = InspectorPropertyType::Bool;
+		renderProps[4].value = &demo.pgWireframe;
+		renderProps[5].name = "Frustum Culling";
+		renderProps[5].type = InspectorPropertyType::Bool;
+		renderProps[5].value = &demo.pgFrustumCulling;
+		renderProps[6].name = "Cull Mode";
+		renderProps[6].type = InspectorPropertyType::Enum;
+		renderProps[6].value = &demo.pgCullMode;
+		renderProps[6].enumItems = cullModes;
+		renderProps[6].enumItemCount = 3;
+		renderProps[7].name = "Draw Priority";
+		renderProps[7].type = InspectorPropertyType::I32;
+		renderProps[7].value = &demo.pgDrawPriority;
+		renderProps[7].minValue = 0.0f;
+		renderProps[7].maxValue = 1000.0f;
+		renderProps[7].scrollStep = 10.0f;
+		renderProps[7].formatStr = "Priority %.0f";
+		renderProps[7].defaultValue = &priorityDefault;
+
+		InspectorGroup groups[6] = {};
+
+		groups[0].name = "Identity";
+		groups[0].expanded = &demo.pgGroupIdentity;
+		groups[0].properties = identityProps;
+		groups[0].propertyCount = 4;
+		groups[1].name = "Geometry";
+		groups[1].expanded = &demo.pgGroupGeometry;
+		groups[1].properties = geometryProps;
+		groups[1].propertyCount = 3;
+		groups[2].name = "Transform";
+		groups[2].expanded = &demo.pgGroupTransform;
+		groups[2].properties = transformProps;
+		groups[2].propertyCount = 5;
+		groups[3].name = "Material";
+		groups[3].expanded = &demo.pgGroupMaterial;
+		groups[3].properties = materialProps;
+		groups[3].propertyCount = 7;
+		groups[4].name = "Render";
+		groups[4].expanded = &demo.pgGroupRender;
+		groups[4].properties = renderProps;
+		groups[4].propertyCount = 8;
+
+		InspectorParams params;
+
+		params.id = "demoPropertyGrid";
+		params.groups = groups;
+		params.groupCount = 5;
+		params.labelColumnWidth = 150.0f;
+		params.height = 400.0f;
+
+		inspector(params);
+
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -3136,6 +3843,42 @@ void showDemo()
 	}
 
 	// ------------------------------------------------------------------
+	// spinners
+	// ------------------------------------------------------------------
+	if (expandableBegin("Loading Spinners", &demo.expandSpinner))
+	{
+		label("Rendered at line height:");
+		sameLine();
+		spinner(SpinnerStyle::Arc);
+		sameLine();
+		spinner(SpinnerStyle::Dots);
+		sameLine();
+		spinner(SpinnerStyle::Bars);
+		sameLine();
+		spinner(SpinnerStyle::Pulse);
+
+		space();
+		label("Custom size and speed:");
+		sameLine();
+		spinner(SpinnerStyle::Arc, 32.0f, 1.5f);
+		sameLine();
+		spinner(SpinnerStyle::Dots, 32.0f, 1.5f);
+		sameLine();
+		spinner(SpinnerStyle::Bars, 32.0f, 1.5f);
+		sameLine();
+		spinner(SpinnerStyle::Pulse, 32.0f, 1.5f);
+
+		space();
+		label("Reverse speed:");
+		sameLine();
+		spinner(SpinnerStyle::Arc, 0.0f, -1.0f);
+		sameLine();
+		spinner(SpinnerStyle::Dots, 0.0f, -1.0f);
+
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
 	// markdown
 	// ------------------------------------------------------------------
 	if (expandableBegin("Markdown", &demo.expandMarkdown))
@@ -3314,6 +4057,78 @@ Long paragraphs wrap on the available width, and every wrapped line stays part o
 			}
 			contextMenuEnd();
 		}
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// message box
+	// ------------------------------------------------------------------
+	if (expandableBegin("Message Box", &demo.expandMessageBox))
+	{
+		check("Disable##MessageBox", &demo.disableMessageBox);
+		widgetPushDisabled(demo.disableMessageBox);
+
+		static const char* messageBoxButtonsItems[] = { "Ok", "Ok / Cancel", "Yes / No", "Yes / No / Cancel", "Retry / Abort" };
+		static const MessageBoxButtons messageBoxButtonsValues[] = {
+			MessageBoxButtons::Ok,
+			MessageBoxButtons::OkCancel,
+			MessageBoxButtons::YesNo,
+			MessageBoxButtons::YesNoCancel,
+			(MessageBoxButtons)((u32)MessageBoxButtons::Retry | (u32)MessageBoxButtons::Abort)
+		};
+		static const char* messageBoxImageItems[] = { "Info", "Warning", "Error", "Question" };
+		static const MessageBoxImage messageBoxImages[] = { MessageBoxImage::Info, MessageBoxImage::Warning, MessageBoxImage::Error, MessageBoxImage::Question };
+
+		label("A message box with configurable buttons and image:");
+		dropdown("##messageBoxButtons", demo.messageBoxButtonsIndex, messageBoxButtonsItems, 5);
+		sameLine();
+		dropdown("##messageBoxImage", demo.messageBoxImageIndex, messageBoxImageItems, 4);
+
+		if (button("Show Message Box"))
+		{
+			demo.messageBoxOpen = true;
+			demo.messageBoxResult = MessageBoxButtons::None;
+			forceRepaint();
+		}
+
+		// the message box is immediate mode, it must be called every frame while open
+		if (demo.messageBoxOpen)
+		{
+			MessageBoxButtons result = messageBox(
+				"Message Box Demo",
+				"**Message box** body is a `markdown` widget.\n\nIt supports **bold**, _italic_, `code`, lists and more.",
+				messageBoxButtonsValues[demo.messageBoxButtonsIndex],
+				messageBoxImages[demo.messageBoxImageIndex]);
+
+			if (result != MessageBoxButtons::None)
+			{
+				demo.messageBoxResult = result;
+				demo.messageBoxOpen = false;
+				forceRepaint();
+			}
+		}
+
+		const char* resultName = "None";
+
+		switch (demo.messageBoxResult)
+		{
+		case MessageBoxButtons::Ok: resultName = "Ok"; break;
+		case MessageBoxButtons::Cancel: resultName = "Cancel"; break;
+		case MessageBoxButtons::Yes: resultName = "Yes"; break;
+		case MessageBoxButtons::No: resultName = "No"; break;
+		case MessageBoxButtons::Retry: resultName = "Retry"; break;
+		case MessageBoxButtons::Abort: resultName = "Abort"; break;
+		default: break;
+		}
+
+		if (has(demo.messageBoxResult, MessageBoxButtons::ClosedByEscape))
+			resultName = "Closed by Escape";
+
+		char resultText[128];
+		snprintf(resultText, sizeof(resultText), "Last result: %s", resultName);
+		label(resultText);
+
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -4356,6 +5171,106 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	}
 
 	// ------------------------------------------------------------------
+	// Performance profiler
+	// ------------------------------------------------------------------
+	if (expandableBegin("Performance Profiler", &demo.expandPerfProfiler))
+	{
+		HUI_PERF_SCOPE("Performance profiler");
+
+		{
+			HUI_PERF_SCOPE("Profiler controls");
+
+			check("Disable##PerfProfiler", &demo.disablePerfProfiler);
+			sameLine();
+			check("Add manual blocks##PerfProfiler", &demo.perfProfilerCaptureDemo);
+			sameLine();
+			check("Pause##PerfProfiler", &demo.perfProfilerState.paused);
+			sameLine();
+			check("Show toolbar##PerfProfiler", &contextGetSettings().perfProfiler.showToolbar);
+			sameLine();
+			if (button("Clear##PerfProfiler"))
+			{
+				demo.perfProfilerState.frames.clear();
+				demo.perfProfilerState.selectedFrame = 0;
+				demo.perfProfilerState.selectedBlock = -1;
+				demo.perfProfilerState.followLatest = true;
+				demo.perfProfilerState.fitView = true;
+				demo.perfProfilerState.viewFrameNumber = 0;
+				demo.perfProfilerState.lastFrameNumber = 0;
+				perfProfilerClear();
+			}
+		}
+
+		widgetPushDisabled(demo.disablePerfProfiler);
+
+		// standard button toolbar shown when the built in one is hidden
+		if (!contextGetSettings().perfProfiler.showToolbar)
+		{
+			if (button(demo.perfProfilerState.paused ? "Resume##PerfProfiler Toolbar" : "Pause##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::TogglePause);
+
+			sameLine();
+			if (button("Prev##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::PreviousFrame);
+
+			sameLine();
+			if (button("Next##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::NextFrame);
+
+			sameLine();
+			if (button("Latest##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::LatestFrame);
+
+			sameLine();
+			if (button("Fit##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::FitView);
+
+			sameLine();
+			if (button("Clear##PerfProfiler Toolbar"))
+				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::Clear);
+		}
+
+		labelMultiline("A single frame performance profiler. The demo records a frame and animated scoped markers every UI frame, next to manual blocks added through perfProfilerAddBlock for extra worker and audio lanes. Drag with the middle mouse button to pan, wheel to zoom around the cursor, click a block for details, and use the arrow keys or the toolbar to browse the captured frames. Thread names are read from the OS or set with perfProfilerSetThreadName.", HAlignType::Left);
+
+		{
+			HUI_PERF_SCOPE("Profiler manual blocks");
+
+			if (demo.perfProfilerCaptureDemo)
+			{
+				perfProfilerAddBlock("Manual block", 0.0006f, 0.0038f + demo.progressValue * 0.0015f, "Worker Thread", 0);
+				perfProfilerAddBlock("Prepare buffers", 0.0007f, 0.0012f, "Worker Thread", 1);
+				perfProfilerAddBlock("Decode", 0.0009f, 0.0007f, "Worker Thread", 2);
+				perfProfilerAddBlock("Copy", 0.0010f, 0.0004f, "Worker Thread", 3);
+				perfProfilerAddBlock("Finish", 0.0022f, 0.0010f, "Worker Thread", 1);
+				perfProfilerAddBlock("Audio mix", 0.0004f, 0.0028f + (1.0f - demo.progressValue) * 0.0010f, "Audio Thread", 0);
+				perfProfilerAddBlock("Mix voice", 0.0006f, 0.0014f, "Audio Thread", 1);
+				perfProfilerAddBlock("Reverb", 0.0010f, 0.0008f, "Audio Thread", 2);
+
+				// a long chain of sequential blocks so zooming has plenty to explore
+				for (u32 i = 0; i < 24; i++)
+				{
+					char jobName[32];
+					f32 jobStart = 0.0002f + (f32)i * 0.00055f;
+
+					snprintf(jobName, sizeof(jobName), "Job %02u", i + 1);
+					perfProfilerAddBlock(jobName, jobStart, 0.00038f + (f32)(i % 3) * 0.00004f, "Jobs Thread", 0);
+
+					if (i % 4 == 0)
+						perfProfilerAddBlock("Job step", jobStart + 0.00005f, 0.00018f, "Jobs Thread", 1);
+				}
+			}
+		}
+
+		{
+			HUI_PERF_SCOPE("Profiler widget");
+			perfProfiler("##demoPerfProfiler", &demo.perfProfilerState, 360.0f);
+		}
+
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
 	// plot
 	// ------------------------------------------------------------------
 	if (expandableBegin("Plot", &demo.expandPlot))
@@ -4400,7 +5315,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		if (button("Reset View##Plot"))
 			demo.plotResetView = true;
 
-		label("Pan with the left mouse button, zoom with the wheel around the cursor, double click or press A to fit the data. Click a legend entry to show or hide the series. Shift zooms only the X axis, Control only the Y axis.");
+		label("Pan with the left or middle mouse button, zoom with the wheel around the cursor, double click or press A to fit the data. Click a legend entry to show or hide the series. Shift zooms only the X axis, Control only the Y axis.");
 
 		if (plotBegin("##demoPlot", 420.0f, PlotFlags::Crosshairs))
 		{
@@ -4647,218 +5562,6 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	}
 
 	// ------------------------------------------------------------------
-	// spinners
-	// ------------------------------------------------------------------
-	if (expandableBegin("Loading Spinners", &demo.expandSpinner))
-	{
-		label("Rendered at line height:");
-		sameLine();
-		spinner(SpinnerStyle::Arc);
-		sameLine();
-		spinner(SpinnerStyle::Dots);
-		sameLine();
-		spinner(SpinnerStyle::Bars);
-		sameLine();
-		spinner(SpinnerStyle::Pulse);
-
-		space();
-		label("Custom size and speed:");
-		sameLine();
-		spinner(SpinnerStyle::Arc, 32.0f, 1.5f);
-		sameLine();
-		spinner(SpinnerStyle::Dots, 32.0f, 1.5f);
-		sameLine();
-		spinner(SpinnerStyle::Bars, 32.0f, 1.5f);
-		sameLine();
-		spinner(SpinnerStyle::Pulse, 32.0f, 1.5f);
-
-		space();
-		label("Reverse speed:");
-		sameLine();
-		spinner(SpinnerStyle::Arc, 0.0f, -1.0f);
-		sameLine();
-		spinner(SpinnerStyle::Dots, 0.0f, -1.0f);
-
-		expandableEnd();
-	}
-
-	// ------------------------------------------------------------------
-	// property grid (mesh inspector)
-	// ------------------------------------------------------------------
-	if (expandableBegin("Property Grid (Mesh Inspector)", &demo.expandPropertyGrid))
-	{
-		check("Disable##PropertyGrid", &demo.disablePropertyGrid);
-		widgetPushDisabled(demo.disablePropertyGrid);
-
-		static const char* layers[] = { "Default", "Environment", "Player", "Enemy", "UI" };
-		static const char* lodLevels[] = { "LOD 0", "LOD 1", "LOD 2", "LOD 3" };
-		static const char* shadingModes[] = { "Unlit", "Lambert", "Blinn-Phong", "PBR" };
-		static const char* cullModes[] = { "None", "Back", "Front" };
-		static const f32 scaleDefault[3] = { 1.0f, 1.0f, 1.0f };
-		static const f32 opacityDefault = 1.0f;
-		static const i32 priorityDefault = 100;
-
-		label("A property inspector with groups, ranging, custom value widgets and a label context menu (right click a label for Copy/Paste/Reset):");
-		space();
-
-		InspectorPropertyInfo identityProps[4] = {};
-
-		identityProps[0].name = "Name";
-		identityProps[0].type = InspectorPropertyType::String;
-		identityProps[0].value = demo.pgMeshName;
-		identityProps[0].textSize = sizeof(demo.pgMeshName);
-		identityProps[1].name = "Tag";
-		identityProps[1].type = InspectorPropertyType::String;
-		identityProps[1].value = demo.pgTag;
-		identityProps[1].textSize = sizeof(demo.pgTag);
-		identityProps[2].name = "Layer";
-		identityProps[2].type = InspectorPropertyType::Enum;
-		identityProps[2].value = &demo.pgLayer;
-		identityProps[2].enumItems = layers;
-		identityProps[2].enumItemCount = 5;
-		identityProps[3].name = "Mesh Asset";
-		identityProps[3].type = InspectorPropertyType::Label;
-		identityProps[3].value = (void*)"assets/models/monkey.obj";
-
-		InspectorPropertyInfo geometryProps[3] = {};
-
-		geometryProps[0].name = "Vertices";
-		geometryProps[0].type = InspectorPropertyType::I32;
-		geometryProps[0].value = &demo.pgVertexCount;
-		geometryProps[1].name = "Triangles";
-		geometryProps[1].type = InspectorPropertyType::I32;
-		geometryProps[1].value = &demo.pgTriangleCount;
-		geometryProps[2].name = "LOD Level";
-		geometryProps[2].type = InspectorPropertyType::Enum;
-		geometryProps[2].value = &demo.pgLodLevel;
-		geometryProps[2].enumItems = lodLevels;
-		geometryProps[2].enumItemCount = 4;
-
-		InspectorPropertyInfo transformProps[5] = {};
-
-		transformProps[0].name = "Position";
-		transformProps[0].type = InspectorPropertyType::Vec3;
-		transformProps[0].value = demo.pgPos;
-		transformProps[1].name = "Rotation";
-		transformProps[1].type = InspectorPropertyType::Vec3;
-		transformProps[1].value = demo.pgRot;
-		transformProps[2].name = "Scale";
-		transformProps[2].type = InspectorPropertyType::Vec3;
-		transformProps[2].value = demo.pgScale;
-		transformProps[2].defaultValue = scaleDefault;
-		transformProps[3].name = "Bounds Min";
-		transformProps[3].type = InspectorPropertyType::Vec3;
-		transformProps[3].value = demo.pgBoundsMin;
-		transformProps[4].name = "Bounds Max";
-		transformProps[4].type = InspectorPropertyType::Vec3;
-		transformProps[4].value = demo.pgBoundsMax;
-
-		InspectorPropertyInfo materialProps[7] = {};
-
-		materialProps[0].name = "Albedo";
-		materialProps[0].type = InspectorPropertyType::ColorFloat;
-		materialProps[0].value = &demo.pgAlbedoColor;
-		materialProps[1].name = "Emission";
-		materialProps[1].type = InspectorPropertyType::ColorFloat;
-		materialProps[1].value = &demo.pgEmissionColor;
-		materialProps[2].name = "Roughness";
-		materialProps[2].type = InspectorPropertyType::F32;
-		materialProps[2].value = &demo.pgRoughness;
-		materialProps[2].minValue = 0.0f;
-		materialProps[2].maxValue = 1.0f;
-		materialProps[3].name = "Metalness";
-		materialProps[3].type = InspectorPropertyType::F32;
-		materialProps[3].value = &demo.pgMetalness;
-		materialProps[3].minValue = 0.0f;
-		materialProps[3].maxValue = 1.0f;
-		materialProps[4].name = "Opacity";
-		materialProps[4].type = InspectorPropertyType::F32;
-		materialProps[4].value = &demo.pgOpacity;
-		materialProps[4].minValue = 0.0f;
-		materialProps[4].maxValue = 1.0f;
-		materialProps[4].defaultValue = &opacityDefault;
-		materialProps[5].name = "Shading Mode";
-		materialProps[5].type = InspectorPropertyType::Enum;
-		materialProps[5].value = &demo.pgShadingMode;
-		materialProps[5].enumItems = shadingModes;
-		materialProps[5].enumItemCount = 4;
-		materialProps[6].name = "Texture Map";
-		materialProps[6].type = InspectorPropertyType::Custom;
-		materialProps[6].customValueWidget = demoPropertyGridTexture;
-		materialProps[6].userData = &demo;
-
-		InspectorPropertyInfo renderProps[8] = {};
-
-		renderProps[0].name = "Cast Shadows";
-		renderProps[0].type = InspectorPropertyType::Bool;
-		renderProps[0].value = &demo.pgCastShadows;
-		renderProps[1].name = "Receive Shadows";
-		renderProps[1].type = InspectorPropertyType::Bool;
-		renderProps[1].value = &demo.pgReceiveShadows;
-		renderProps[2].name = "Double-Sided";
-		renderProps[2].type = InspectorPropertyType::Bool;
-		renderProps[2].value = &demo.pgDoubleSided;
-		renderProps[3].name = "Smooth Normals";
-		renderProps[3].type = InspectorPropertyType::Bool;
-		renderProps[3].value = &demo.pgSmoothNormals;
-		renderProps[4].name = "Wireframe Overlay";
-		renderProps[4].type = InspectorPropertyType::Bool;
-		renderProps[4].value = &demo.pgWireframe;
-		renderProps[5].name = "Frustum Culling";
-		renderProps[5].type = InspectorPropertyType::Bool;
-		renderProps[5].value = &demo.pgFrustumCulling;
-		renderProps[6].name = "Cull Mode";
-		renderProps[6].type = InspectorPropertyType::Enum;
-		renderProps[6].value = &demo.pgCullMode;
-		renderProps[6].enumItems = cullModes;
-		renderProps[6].enumItemCount = 3;
-		renderProps[7].name = "Draw Priority";
-		renderProps[7].type = InspectorPropertyType::I32;
-		renderProps[7].value = &demo.pgDrawPriority;
-		renderProps[7].minValue = 0.0f;
-		renderProps[7].maxValue = 1000.0f;
-		renderProps[7].scrollStep = 10.0f;
-		renderProps[7].formatStr = "Priority %.0f";
-		renderProps[7].defaultValue = &priorityDefault;
-
-		InspectorGroup groups[6] = {};
-
-		groups[0].name = "Identity";
-		groups[0].expanded = &demo.pgGroupIdentity;
-		groups[0].properties = identityProps;
-		groups[0].propertyCount = 4;
-		groups[1].name = "Geometry";
-		groups[1].expanded = &demo.pgGroupGeometry;
-		groups[1].properties = geometryProps;
-		groups[1].propertyCount = 3;
-		groups[2].name = "Transform";
-		groups[2].expanded = &demo.pgGroupTransform;
-		groups[2].properties = transformProps;
-		groups[2].propertyCount = 5;
-		groups[3].name = "Material";
-		groups[3].expanded = &demo.pgGroupMaterial;
-		groups[3].properties = materialProps;
-		groups[3].propertyCount = 7;
-		groups[4].name = "Render";
-		groups[4].expanded = &demo.pgGroupRender;
-		groups[4].properties = renderProps;
-		groups[4].propertyCount = 8;
-
-		InspectorParams params;
-
-		params.id = "demoPropertyGrid";
-		params.groups = groups;
-		params.groupCount = 5;
-		params.labelColumnWidth = 150.0f;
-		params.height = 400.0f;
-
-		inspector(params);
-
-		widgetPopDisabled();
-		expandableEnd();
-	}
-
-	// ------------------------------------------------------------------
 	// radio
 	// ------------------------------------------------------------------
 	if (expandableBegin("Radio Buttons", &demo.expandRadio))
@@ -5032,106 +5735,6 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 	}
 
 	// ------------------------------------------------------------------
-	// Performance profiler
-	// ------------------------------------------------------------------
-	if (expandableBegin("Performance Profiler", &demo.expandPerfProfiler))
-	{
-		HUI_PERF_SCOPE("Performance profiler");
-
-		{
-			HUI_PERF_SCOPE("Profiler controls");
-
-			check("Disable##PerfProfiler", &demo.disablePerfProfiler);
-			sameLine();
-			check("Add manual blocks##PerfProfiler", &demo.perfProfilerCaptureDemo);
-			sameLine();
-			check("Pause##PerfProfiler", &demo.perfProfilerState.paused);
-			sameLine();
-			check("Show toolbar##PerfProfiler", &contextGetSettings().perfProfiler.showToolbar);
-			sameLine();
-			if (button("Clear##PerfProfiler"))
-			{
-				demo.perfProfilerState.frames.clear();
-				demo.perfProfilerState.selectedFrame = 0;
-				demo.perfProfilerState.selectedBlock = -1;
-				demo.perfProfilerState.followLatest = true;
-				demo.perfProfilerState.fitView = true;
-				demo.perfProfilerState.viewFrameNumber = 0;
-				demo.perfProfilerState.lastFrameNumber = 0;
-				perfProfilerClear();
-			}
-		}
-
-		widgetPushDisabled(demo.disablePerfProfiler);
-
-		// standard button toolbar shown when the built in one is hidden
-		if (!contextGetSettings().perfProfiler.showToolbar)
-		{
-			if (button(demo.perfProfilerState.paused ? "Resume##PerfProfiler Toolbar" : "Pause##PerfProfiler Toolbar"))
-				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::TogglePause);
-
-			sameLine();
-			if (button("Prev##PerfProfiler Toolbar"))
-				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::PreviousFrame);
-
-			sameLine();
-			if (button("Next##PerfProfiler Toolbar"))
-				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::NextFrame);
-
-			sameLine();
-			if (button("Latest##PerfProfiler Toolbar"))
-				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::LatestFrame);
-
-			sameLine();
-			if (button("Fit##PerfProfiler Toolbar"))
-				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::FitView);
-
-			sameLine();
-			if (button("Clear##PerfProfiler Toolbar"))
-				perfProfilerAction(&demo.perfProfilerState, PerfProfilerAction::Clear);
-		}
-
-		labelMultiline("A single frame performance profiler. The demo records a frame and animated scoped markers every UI frame, next to manual blocks added through perfProfilerAddBlock for extra worker and audio lanes. Drag with the middle mouse button to pan, wheel to zoom around the cursor, click a block for details, and use the arrow keys or the toolbar to browse the captured frames. Thread names are read from the OS or set with perfProfilerSetThreadName.", HAlignType::Left);
-
-		{
-			HUI_PERF_SCOPE("Profiler manual blocks");
-
-			if (demo.perfProfilerCaptureDemo)
-			{
-				perfProfilerAddBlock("Manual block", 0.0006f, 0.0038f + demo.progressValue * 0.0015f, "Worker Thread", 0);
-				perfProfilerAddBlock("Prepare buffers", 0.0007f, 0.0012f, "Worker Thread", 1);
-				perfProfilerAddBlock("Decode", 0.0009f, 0.0007f, "Worker Thread", 2);
-				perfProfilerAddBlock("Copy", 0.0010f, 0.0004f, "Worker Thread", 3);
-				perfProfilerAddBlock("Finish", 0.0022f, 0.0010f, "Worker Thread", 1);
-				perfProfilerAddBlock("Audio mix", 0.0004f, 0.0028f + (1.0f - demo.progressValue) * 0.0010f, "Audio Thread", 0);
-				perfProfilerAddBlock("Mix voice", 0.0006f, 0.0014f, "Audio Thread", 1);
-				perfProfilerAddBlock("Reverb", 0.0010f, 0.0008f, "Audio Thread", 2);
-
-				// a long chain of sequential blocks so zooming has plenty to explore
-				for (u32 i = 0; i < 24; i++)
-				{
-					char jobName[32];
-					f32 jobStart = 0.0002f + (f32)i * 0.00055f;
-
-					snprintf(jobName, sizeof(jobName), "Job %02u", i + 1);
-					perfProfilerAddBlock(jobName, jobStart, 0.00038f + (f32)(i % 3) * 0.00004f, "Jobs Thread", 0);
-
-					if (i % 4 == 0)
-						perfProfilerAddBlock("Job step", jobStart + 0.00005f, 0.00018f, "Jobs Thread", 1);
-				}
-			}
-		}
-
-		{
-			HUI_PERF_SCOPE("Profiler widget");
-			perfProfiler("##demoPerfProfiler", &demo.perfProfilerState, 360.0f);
-		}
-
-		widgetPopDisabled();
-		expandableEnd();
-	}
-
-	// ------------------------------------------------------------------
 	// slider
 	// ------------------------------------------------------------------
 	if (expandableBegin("Sliders", &demo.expandSlider))
@@ -5176,7 +5779,7 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		widgetPushDisabled(demo.disableTable);
 
 		label("Basic table (3 columns):");
-		if (tableBegin("##demoTable", 3, 200, TableFlags::Borders | TableFlags::Resizable | TableFlags::Reorderable | TableFlags::AltRowBg | TableFlags::FixedSize))
+		if (tableBegin("##demoTable", 3, 200, TableFlags::Borders | TableFlags::Resizable | TableFlags::AltRowBg | TableFlags::FixedSize))
 		{
 			tableColumnSetup(0, 50, TableColumnFlags::FixedResize);
 			tableColumnSetup(1, 150, TableColumnFlags::Stretch);
@@ -5225,6 +5828,12 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 			tableRowNext();
 			tableCellNext(3);
 			label("Row spanning all three columns", HAlignType::Center);
+
+			tableRowNext();
+			tableCellNext(2);
+			label("A+B merged", HAlignType::Center);
+			tableCellNext();
+			label("C");
 
 			tableEnd();
 		}
@@ -5283,6 +5892,111 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 				}
 				spacingPop();
 			}
+
+			tableEnd();
+		}
+
+		label("Complex table (spans, nested tables and widgets):");
+		static const char* complexModes[] = { "Replace", "Add", "Multiply" };
+
+		if (tableBegin("##complexTable", 4, 0, TableFlags::Borders | TableFlags::Resizable | TableFlags::AltRowBg | TableFlags::Stretch))
+		{
+			tableColumnSetup(0, 130, TableColumnFlags::FixedResize);
+			tableColumnSetup(1, 0, TableColumnFlags::Stretch);
+			tableColumnSetup(2, 0, TableColumnFlags::Stretch);
+			tableColumnSetup(3, 90, TableColumnFlags::FixedResize);
+
+			tableStartHeader();
+			label("Name"); tableCellNext();
+			label("Value"); tableCellNext();
+			label("Controls"); tableCellNext();
+			label("State");
+
+			// toolbar spanning all the columns
+			tableRowNext();
+			tableCellNext(4);
+			check("Enabled##Complex", &demo.complexEnable);
+			sameLine();
+			button("Apply##Complex");
+			sameLine();
+			button("Reset##Complex");
+			sameLine();
+			dropdown("##complexMode", demo.complexMode, complexModes, 3);
+
+			// one widget of each kind in the four cells
+			tableRowNext();
+			textInput("##complexName", demo.complexName, sizeof(demo.complexName));
+			tableCellNext();
+			sliderInt("##complexHealth", 0, 100, demo.complexHealth);
+			tableCellNext();
+			check("Visible##Complex", &demo.complexVisible);
+			sameLine();
+			button("Ping##Complex");
+			tableCellNext();
+			label(demo.complexEnable ? "Ready" : "Disabled", HAlignType::Center);
+
+			// vector editor in a merged cell and a nested table in the next merged cell
+			tableRowNext();
+			tableCellNext(2);
+			vec3Editor("##complexVec", demo.complexVec[0], demo.complexVec[1], demo.complexVec[2], 0.01f);
+			// advance past the merged cell, then merge the next two columns
+			tableCellNext();
+			tableCellNext(2);
+
+			if (tableBegin("##complexInnerTable", 2, 0, TableFlags::Borders | TableFlags::AltRowBg))
+			{
+				tableColumnSetup(0, 60, TableColumnFlags::FixedResize);
+				tableColumnSetup(1, 0, TableColumnFlags::Stretch);
+
+				tableStartHeader();
+				label("Flag"); tableCellNext();
+				label("Value");
+
+				tableRowNext();
+				check("Auto##ComplexInner", &demo.complexInnerAuto); tableCellNext();
+				label("Automatic");
+
+				tableRowNext();
+				check("Lock##ComplexInner", &demo.complexInnerLock); tableCellNext();
+				label(demo.complexInnerLock ? "Locked" : "Unlocked");
+
+				tableRowNext();
+				label("Mode"); tableCellNext();
+				dropdown("##complexInnerMode", demo.complexInnerMode, complexModes, 3);
+				tableEnd();
+			}
+
+			// every cell has its own widget
+			tableRowNext();
+			comboSliderFloat(&demo.complexWeight, 0.01f, 0.1f, "%.2f");
+			tableCellNext();
+			progress((f32)demo.complexHealth / 100.0f, 1.0f, true, true);
+			tableCellNext();
+			colorPickerPopup("##complexColor", &demo.complexColor, ColorPickerFlags::NoAlpha);
+			sameLine();
+			label("Color");
+			tableCellNext();
+			toggle("Live##Complex", &demo.complexVisible);
+
+			// borderless inner table spanning three columns and a trailing single cell
+			tableRowNext();
+			tableCellNext(3);
+
+			if (tableBegin("##complexInnerList", 3, 0, TableFlags::Stretch))
+			{
+				tableColumnSetup(0, 0, TableColumnFlags::Stretch);
+				tableColumnSetup(1, 0, TableColumnFlags::Stretch);
+				tableColumnSetup(2, 0, TableColumnFlags::Stretch);
+
+				tableRowNext();
+				check("Alpha##Complex", &demo.complexCheckA); tableCellNext();
+				check("Beta##Complex", &demo.complexCheckB); tableCellNext();
+				check("Gamma##Complex", &demo.complexCheckC);
+				tableEnd();
+			}
+
+			tableCellNext();
+			label("OK", HAlignType::Center);
 
 			tableEnd();
 		}
@@ -5373,6 +6087,26 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 			label("no active composition");
 		}
 
+		widgetPopDisabled();
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// toggle
+	// ------------------------------------------------------------------
+	if (expandableBegin("Toggle Switches", &demo.expandToggle))
+	{
+		check("Disable##Toggle", &demo.disableToggle);
+		widgetPushDisabled(demo.disableToggle);
+
+		toggle("Option A (on)", &demo.toggleA);
+		toggle("Option B (off)", &demo.toggleB);
+
+		space();
+		label("Disabled toggle:");
+		widgetSetNextDisabled();
+		bool disabledToggle = true;
+		toggle("Cannot change", &disabledToggle);
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -5539,144 +6273,6 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 			treeNodeEnd();
 		}
-
-		widgetPopDisabled();
-		expandableEnd();
-	}
-
-	// ------------------------------------------------------------------
-	// virtualized hierarchy widget
-	// ------------------------------------------------------------------
-	if (expandableBegin("Hierarchy Widget", &demo.expandHierarchy))
-	{
-		check("Disable##Hierarchy", &demo.disableHierarchy);
-		widgetPushDisabled(demo.disableHierarchy);
-
-		label("A virtualized hierarchy driven by a data source, with customizable left gutter flags, object and end icons and trailing row buttons:");
-		label("Click a row to select it, the arrow toggles children, the left gutter icons toggle arbitrary per row flags. Prefabs show a custom text color and a go to prefab end icon:");
-
-		if (demo.hierarchyNodes.empty())
-		{
-			auto addNode = [&](const char* label, i32 parent)
-			{
-				DemoHierarchyNode node;
-				node.label = label;
-				node.parent = parent;
-				demo.hierarchyNodes.push_back(node);
-
-				return (i32)demo.hierarchyNodes.size() - 1;
-			};
-
-			i32 root = addNode("SampleScene", -1);
-			addNode("Main Camera", root);
-			addNode("Directional Light", root);
-			i32 treeNode = addNode("Tree", root);
-			addNode("Branch", treeNode);
-			addNode("Leaf", treeNode);
-			i32 ui = addNode("UI", root);
-			addNode("Canvas", ui);
-			i32 prefab = addNode("Crate (Prefab)", root);
-			demo.hierarchyNodes[prefab].isPrefab = true;
-		}
-
-		// flatten the visible nodes, only expanded subtrees are submitted
-		demo.hierarchyRows.clear();
-
-		auto collectRows = [&](auto&& self, i32 nodeIndex) -> void
-		{
-			demo.hierarchyRows.push_back((u32)nodeIndex);
-
-			if (!demo.hierarchyNodes[nodeIndex].expanded)
-				return;
-
-			for (i32 i = 0; i < (i32)demo.hierarchyNodes.size(); i++)
-				if (demo.hierarchyNodes[i].parent == nodeIndex)
-					self(self, i);
-		};
-
-		for (i32 i = 0; i < (i32)demo.hierarchyNodes.size(); i++)
-			if (demo.hierarchyNodes[i].parent < 0)
-				collectRows(collectRows, i);
-
-		HierarchyDataSource hierarchySource;
-		hierarchySource.userData = &demo;
-		hierarchySource.getItemCount = demoHierarchyItemCount;
-		hierarchySource.getItem = demoHierarchyItem;
-		hierarchySource.leftIconCount = 2;
-
-		HierarchyResult hierarchyResult = hierarchy("##demoHierarchy", hierarchySource, demo.hierarchyScroll, 260.0f, 0.0f, nullptr, &demo.hierarchyDrag);
-
-		if (hierarchyResult.arrowClicked >= 0)
-		{
-			i32 nodeIndex = (i32)demo.hierarchyRows[hierarchyResult.arrowClicked];
-
-			demo.hierarchyNodes[nodeIndex].expanded = !demo.hierarchyNodes[nodeIndex].expanded;
-			demo.hierarchySelected = nodeIndex;
-		}
-
-		// keyboard navigation: up/down select, left/right collapse or expand
-		if (hierarchyResult.keyFocusRow >= 0)
-			demo.hierarchySelected = (i32)demo.hierarchyRows[hierarchyResult.keyFocusRow];
-
-		if (hierarchyResult.keyCollapseRow >= 0)
-			demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.keyCollapseRow]].expanded = false;
-
-		if (hierarchyResult.keyExpandRow >= 0)
-			demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.keyExpandRow]].expanded = true;
-
-		// the end icon of a prefab row opens the prefab
-		if (hierarchyResult.endIconClicked >= 0)
-		{
-			const DemoHierarchyNode& node = demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.endIconClicked]];
-
-			snprintf(demo.hierarchyInfo, sizeof(demo.hierarchyInfo), "Opened prefab '%s'", node.label);
-		}
-
-		if (demo.hierarchyInfo[0])
-			label(demo.hierarchyInfo);
-
-		if (hierarchyResult.move.moved)
-		{
-			i32 from = (i32)demo.hierarchyRows[hierarchyResult.move.fromRow];
-			i32 to = (i32)demo.hierarchyRows[hierarchyResult.move.toRow];
-
-			// dropping into a node makes it a child, before/after keep the target's parent
-			i32 newParent = hierarchyResult.move.mode == HierarchyDropMode::Into
-				? to
-				: demo.hierarchyNodes[to].parent;
-
-			// a node cannot be moved below itself or one of its own descendants
-			bool invalid = false;
-
-			for (i32 parent = newParent; parent >= 0; parent = demo.hierarchyNodes[parent].parent)
-			{
-				if (parent == from)
-				{
-					invalid = true;
-					break;
-				}
-			}
-
-			if (!invalid)
-			{
-				demo.hierarchyNodes[from].parent = newParent;
-				demo.hierarchyNodes[to].expanded = true;
-				demo.hierarchySelected = from;
-			}
-		}
-
-		if (hierarchyResult.leftIconClicked >= 0)
-		{
-			DemoHierarchyNode& node = demo.hierarchyNodes[demo.hierarchyRows[hierarchyResult.leftIconClicked]];
-
-			if (hierarchyResult.leftIconIndex == 0)
-				node.visible = !node.visible;
-			else if (hierarchyResult.leftIconIndex == 1)
-				node.locked = !node.locked;
-		}
-
-		if (hierarchyResult.pressed >= 0)
-			demo.hierarchySelected = (i32)demo.hierarchyRows[hierarchyResult.pressed];
 
 		widgetPopDisabled();
 		expandableEnd();

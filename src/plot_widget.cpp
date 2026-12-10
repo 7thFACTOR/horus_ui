@@ -1389,7 +1389,7 @@ void plotEnd()
 
 	if (state.dragging)
 	{
-		if (event.type == InputEvent::Type::MouseUp && event.mouse.button == MouseButton::Left)
+		if (event.type == InputEvent::Type::MouseUp && event.mouse.button == state.dragButton)
 		{
 			state.dragging = false;
 			endCapture();
@@ -1473,35 +1473,40 @@ void plotEnd()
 			consumed = true;
 			forceRepaint();
 		}
-		else if (event.type == InputEvent::Type::MouseDown && event.mouse.button == MouseButton::Left)
+		else if (event.type == InputEvent::Type::MouseDown
+			&& (event.mouse.button == MouseButton::Left || event.mouse.button == MouseButton::Middle))
 		{
 			bool legendHit = false;
 
-			for (size_t i = 0; i < legendLayout.rows.size() && i < legendEntries.size(); i++)
+			// the legend is toggled with the left mouse button only
+			if (event.mouse.button == MouseButton::Left)
 			{
-				if (!legendLayout.rows[i].contains(mouse))
-					continue;
-
-				state.legendHidden[legendEntries[i].label] = !legendEntries[i].hidden;
-
-				for (auto& series : build.series)
+				for (size_t i = 0; i < legendLayout.rows.size() && i < legendEntries.size(); i++)
 				{
-					if (series.type == PlotSeries::Type::BarGroups || series.label != legendEntries[i].label)
+					if (!legendLayout.rows[i].contains(mouse))
 						continue;
 
-					series.hidden = state.legendHidden[legendEntries[i].label];
-				}
+					state.legendHidden[legendEntries[i].label] = !legendEntries[i].hidden;
 
-				legendEntries[i].hidden = state.legendHidden[legendEntries[i].label];
-				legendHit = true;
-				consumed = true;
-				forceRepaint();
-				break;
+					for (auto& series : build.series)
+					{
+						if (series.type == PlotSeries::Type::BarGroups || series.label != legendEntries[i].label)
+							continue;
+
+						series.hidden = state.legendHidden[legendEntries[i].label];
+					}
+
+					legendEntries[i].hidden = state.legendHidden[legendEntries[i].label];
+					legendHit = true;
+					consumed = true;
+					forceRepaint();
+					break;
+				}
 			}
 
 			if (!legendHit && mouseInPlot)
 			{
-				if (event.mouse.clickCount == 2)
+				if (event.mouse.button == MouseButton::Left && event.mouse.clickCount == 2)
 				{
 					state.autoFitX = true;
 					state.autoFitY = true;
@@ -1512,6 +1517,7 @@ void plotEnd()
 					&& (!has(build.xFlags, PlotAxisFlags::Lock) || !has(build.yFlags, PlotAxisFlags::Lock)))
 				{
 					state.dragging = true;
+					state.dragButton = event.mouse.button;
 					state.dragStartMouse = mouse;
 					state.dragStartXMin = state.xMin;
 					state.dragStartXMax = state.xMax;

@@ -507,15 +507,11 @@ struct MenuWidgetState
 struct TableColumnState
 {
 	f32 width = 100.0f;
-	f32 specifiedSize = 0.0f; // User-specified size (percentage or pixels)
+	f32 specifiedSize = 0.0f; // user-specified size in ui units, values between 0 and 1 are fill weights
 	f32 minWidth = 10.0f;
-	f32 maxWidth = 10000.0f;
-	bool isResizable = false; // Derived from flags usually, but can be explicit
-	bool isPercentage = false; // If true, specifiedSize is 0..1 percentage
-	bool isFillRemaining = false; // If true, this column fills remaining space
-	bool isHidden = false;
-	bool isStretchable = true; // Track if this column should participate in auto-stretch
-	bool userResized = false; // Track if this column was manually resized by user
+	bool isFillRemaining = false; // if true, this column fills the remaining space
+	bool isStretchable = true; // if true, this column participates in auto-stretch
+	bool userResized = false; // true after the user manually resized the column
 	TableColumnFlags flags = TableColumnFlags::None;
 };
 
@@ -532,13 +528,20 @@ struct TablePersistentState
 	u32 resizingColumnIndex = ~0;
 	f32 resizeStartX = 0;
 	f32 resizeStartWidth = 0;
-	// width of the column right of the handle at drag start, so it can
-	// absorb the delta and keep later column boundaries fixed
-	f32 resizeNextStartWidth = 0;
-	Point lastMousePos;
+	// the neighbouring column that absorbs the resize delta, so the dragged
+	// boundary follows the mouse while the rest of the columns stay put
+	u32 resizeAbsorbIndex = ~0;
+	f32 resizeAbsorbStartWidth = 0;
 	struct DrawCmdLayerSplitter* splitter = nullptr;
 	Point scrollViewScrollPos;
 	f32 lastHeight = 0; // final table height from the previous frame, used for resize hit testing
+	f32 lastHeaderHeight = 0; // header height from the previous frame, used for resize hit testing
+	f32 lastBodyStartY = 0; // body start from the previous frame, used for resize hit testing
+	// row bands and colspan boundaries from the previous frame, used to skip resize
+	// handles covered by merged cells before the cell widgets get the mouse event
+	std::vector<f32> lastRowSeparators;
+	std::vector<std::vector<u32>> lastRowColspanBoundaries;
+	std::vector<u32> lastHeaderColspanBoundaries;
 };
 
 struct BoxState
@@ -555,30 +558,29 @@ struct TableState
 	TablePersistentState* persistent = nullptr;
 	u32 currentColumn = 0;
 	WidgetId id = 0;
+	std::string idString; // the caller id, used to scope the internal scroll view id
 	Rect headerRect;
 	Rect tableRect;
 	f32 innerWidth = 0;
 	f32 innerHeight = 0;
-	// Resizing state is now in persistent state only
-	// bool resizingColumn = false; // REMOVED
-	// u32 resizingColumnIndex = ~0; // REMOVED
-	// Point lastMousePos; // REMOVED (using persistent.lastMousePos)
+	f32 borderInset = 0; // 1px inset for the outer border when borders are drawn
 	bool hasTableClip = false;
 
-	// New fields for dynamic layout
+	// dynamic layout state
 	bool isInHeader = false;
 	u32 currentRow = 0;
 	f32 currentRowY = 0;
 	Color currentRowColor;
 	bool currentRowColorSet = false;
-	Color currentCellColor;
-	bool currentCellColorSet = false;
 	TableFlags flags = TableFlags::None;
 	f32 currentMaxRowHeight = 0;
 	f32 rowStartY = 0;
 	f32 cellStartY = 0;
 	f32 rowHeight = 0;
-	u32 rowDrawCmdIndex = 0;
+	// the current cell rectangle in screen pixels and its column span
+	f32 currentCellX = 0;
+	f32 currentCellWidth = 0;
+	u32 currentCellSpan = 1;
 	std::vector<f32> rowSeparators;
 	// column boundaries covered by a colspan cell, one entry per body row band
 	// (indexed like rowSeparators); each entry holds the column indices whose
@@ -588,7 +590,8 @@ struct TableState
 	std::vector<u32> headerColspanBoundaries;
 	struct CellColorRequest
 	{
-		u32 columnIndex;
+		f32 x;
+		f32 width;
 		Color color;
 	};
 	std::vector<CellColorRequest> cellColorRequests;
@@ -948,7 +951,6 @@ struct AnimationEditorWidgetState
 	bool valueRangeModeInitialized = false;
 	Point boxStart;
 	Point boxEnd;
-	i32 pressedToolbarButton = -1;
 	f32 pushAppliedDelta = 0;
 	std::vector<AnimationEditorKeyDragItem> dragItems;
 	std::vector<AnimationEditorKeyDragItem> rippleItems;
@@ -1024,6 +1026,7 @@ struct FlowGraphWidgetState
 		Link,
 		BoxSelect,
 		GroupResize,
+		RightClick,
 	};
 
 	DragType dragType = DragType::None;
@@ -1118,6 +1121,7 @@ struct PlotWidgetState
 	PlotLocation mouseTextLocation = PlotLocation::SouthEast;
 	std::unordered_map<std::string, bool> legendHidden;
 	bool dragging = false;
+	MouseButton dragButton = MouseButton::Left;
 	Point dragStartMouse;
 	f32 dragStartXMin = 0, dragStartXMax = 0, dragStartYMin = 0, dragStartYMax = 0;
 	bool hovered = false;

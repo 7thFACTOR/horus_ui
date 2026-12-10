@@ -32,8 +32,19 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		clearImg = info.image;
 	}
 
-	f32 btnSize = targetElemInfo.height;
-	f32 spacingPx = ctx->sameLine.spacing * ctx->scale;
+	// match the height of buttons and text inputs, which use the global line height
+	f32 rowHeight = targetElemInfo.height;
+
+	if (ctx->settings.lineHeight > 0)
+	{
+		rowHeight = ctx->settings.lineHeight - widgetGetPadding().y * 2.0f;
+
+		// avoid a degenerate height when the padding is larger than the line
+		if (rowHeight < 1.0f)
+			rowHeight = ctx->settings.lineHeight;
+	}
+
+	f32 btnSize = rowHeight;
 	f32 btnSizePx = btnSize * ctx->scale;
 
 	f32 contentHeightPx = btnSizePx;
@@ -57,7 +68,6 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	ctx->setLabelAndId(id);
 	addWidget(contentHeightPx / ctx->scale, false);
 	buttonBehavior();
-	ctx->sameLine.maxHeight = std::max(ctx->sameLine.maxHeight, contentHeightPx);
 
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::TextInputBody);
 	auto bodyState = &bodyElem.normalState();

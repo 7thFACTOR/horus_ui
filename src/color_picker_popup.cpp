@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "util.h"
 #include "font.h"
+#include <algorithm>
 #include <cstring>
 
 namespace hui
@@ -86,6 +87,19 @@ static void drawEdgeTrianglesAt(
 	}
 }
 
+static Rect colorPreviewSampleRect(const Rect& rc, const char* text)
+{
+	auto& colorPickerState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
+	auto tsize = colorPickerState.font->computeTextSize(text);
+
+	return {
+		rc.x,
+		rc.y + tsize.height * ctx->scale + 5.0f * ctx->scale,
+		64 * ctx->scale,
+		32.0f * ctx->scale
+	};
+}
+
 static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const char* text)
 {
 	auto& colorPickerState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
@@ -105,12 +119,7 @@ static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const cha
 		HAlignType::Left,
 		VAlignType::Center);
 
-	Rect rcSample = {
-		rc.x,
-		rc.y + tsize.height * ctx->scale + 5.0f * ctx->scale,
-		64 * ctx->scale,
-		32.0f * ctx->scale
-	};
+	Rect rcSample = colorPreviewSampleRect(rc, text);
 
 	auto rcSampleNoAlpha = rcSample;
 	auto rcSampleWithAlpha = rcSample;
@@ -129,7 +138,7 @@ static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const cha
 	ctx->renderer.cmdDrawFilledRectangle(rcSampleWithAlpha);
 }
 
-bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors)
+static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors, Rect* outButtonsArea)
 {
 	//TODO: move constants to settings or theme
 	const f32 indicatorSize = 20.0f * ctx->scale;
@@ -190,6 +199,62 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 	auto clippedRcHue = rcH.clipInside(ctx->renderer.getClipRect());
 	auto clippedRcAlpha = rcAlpha.clipInside(ctx->renderer.getClipRect());
 
+	if (outButtonsArea)
+	{
+		// the empty region below the preview/old swatches, above the sliders
+		auto& pickerBodyState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
+		f32 textHeight = pickerBodyState.font->computeTextSize("Old").height * ctx->scale;
+		f32 swatchHeight = 32.0f * ctx->scale;
+		f32 previewY = rcAlpha.y;
+		f32 oldY = previewY + 64.0f * ctx->scale;
+		f32 swatchBottom = (oldColor ? oldY : previewY) + textHeight + 5.0f * ctx->scale + swatchHeight;
+		f32 areaX = rcAlpha.right() + 10.0f * ctx->scale;
+		f32 areaY = swatchBottom + 8.0f * ctx->scale;
+		f32 areaRight = ctx->widget.rect.right() - 4.0f * ctx->scale;
+		f32 areaBottom = rcSV.bottom();
+
+		*outButtonsArea = Rect(
+			areaX,
+			areaY,
+			(std::max)(areaRight - areaX, 0.0f),
+			(std::max)(areaBottom - areaY, 0.0f));
+	}
+
+	// the old color swatch is clickable, it restores the old color into the picker
+	Rect oldSampleRect;
+	Rect clippedOldSample;
+
+	if (oldColor)
+	{
+		oldSampleRect = colorPreviewSampleRect(
+			{ rcAlpha.right() + 10.0f * ctx->scale, rcAlpha.y + 64.0f * ctx->scale, 64, 64 },
+			"Old");
+		clippedOldSample = oldSampleRect.clipInside(ctx->renderer.getClipRect());
+	}
+
+	auto setPickedColor = [&](const Color& color)
+	{
+		crtColor = color;
+		hsv = colorRgbToHsv(crtColor);
+
+		if (!has(flags, ColorPickerFlags::Float))
+		{
+			crtIntR = crtColor.r * 255;
+			crtIntG = crtColor.g * 255;
+			crtIntB = crtColor.b * 255;
+			crtIntA = crtColor.a * 255;
+		}
+
+		std::string hexColorStr = colorToHex(crtColor);
+		std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
+		ctx->colorPickerState.currentHsv = hsv;
+		ctx->colorPickerState.currentRgb = crtColor;
+		ctx->colorPickerState.currentEditingId = pickerId;
+	};
+
+	if (ctx->isActiveLayer() && oldColor && clippedOldSample.contains(ctx->mousePosition))
+		ctx->mouseCursor = MouseCursorType::HandPointing;
+
 	if (ctx->isActiveLayer()
 		&& ctx->event.type == InputEvent::Type::MouseDown
 		&& !ctx->widget.disabled
@@ -212,6 +277,14 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 			ctx->colorPickerState.currentEditingId = ctx->id;
 			ctx->colorPickerState.draggingElementId = 2;
 			ctx->widget.captureId = ctx->id;
+		}
+		else if (oldColor
+			&& ctx->event.mouse.button == MouseButton::Left
+			&& clippedOldSample.contains(ctx->mousePosition))
+		{
+			setPickedColor(*oldColor);
+			ctx->colorPickerState.draggingElementId = ~0;
+			ctx->widget.captureId = 0;
 		}
 		else if(clippedRc.contains(ctx->mousePosition))
 		{
@@ -652,22 +725,7 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 
 		auto selectColor = [&](const Color& color)
 		{
-			crtColor = color;
-			hsv = colorRgbToHsv(crtColor);
-
-			if (!has(flags, ColorPickerFlags::Float))
-			{
-				ctx->colorPickerState.intR = crtIntR = crtColor.r * 255;
-				ctx->colorPickerState.intG = crtIntG = crtColor.g * 255;
-				ctx->colorPickerState.intB = crtIntB = crtColor.b * 255;
-				ctx->colorPickerState.intA = crtIntA = crtColor.a * 255;
-			}
-
-			std::string hexStr = colorToHex(crtColor);
-			std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexStr.c_str());
-			ctx->colorPickerState.currentHsv = hsv;
-			ctx->colorPickerState.currentRgb = crtColor;
-			ctx->colorPickerState.currentEditingId = pickerId;
+			setPickedColor(color);
 		};
 
 		for (u32 i = 0; i < defaultPaletteCount; i++)
@@ -736,6 +794,11 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 					selectColor(customColors[i]);
 				}
 
+				// the menu draws its own widgets and leaves the current widget rect
+				// pointing at a menu item; restore it so sameLine() keeps using this
+				// swatch height for the rest of the row
+				Rect swatchRect = ctx->widget.rect;
+
 				if (!justRemoved && contextMenuBegin())
 				{
 					if (menuItem("Remove"))
@@ -744,6 +807,7 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 							customColors[j] = customColors[j + 1];
 						(*customColorCount)--;
 						contextMenuEnd();
+						ctx->widget.rect = swatchRect;
 						ctx->event.type = InputEvent::Type::None;
 						ctx->contextMenuActive = false;
 						ctx->contextMenuClicked = false;
@@ -754,6 +818,8 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 					}
 					contextMenuEnd();
 				}
+
+				ctx->widget.rect = swatchRect;
 				i++;
 			}
 
@@ -761,6 +827,10 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 			{
 				if (*customColorCount % 7 != 0)
 					sameLine();
+
+				// the plus button is wider than its text, so it reads as a swatch slot
+				widgetSetNextWidth(swatchSize * 1.5f);
+
 				if (button(" + ##addCustom"))
 				{
 					customColors[*customColorCount] = crtColor;
@@ -785,6 +855,11 @@ bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, cons
 	idPop();
 
 	return true;
+}
+
+bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors)
+{
+	return colorPickerInternal(id, inOutColor, flags, oldColor, customColors, customColorCount, maxCustomColors, nullptr);
 }
 
 bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors)
@@ -871,28 +946,84 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 			{
 				Color originalColor = *inOutColor;
 				Color& tempColor = ctx->colorPickerState.popupColor;
-				colorPicker("##cpInner", &tempColor, flags, &originalColor, customColors, customColorCount, maxCustomColors);
+				Rect applyArea;
+				colorPickerInternal("##cpInner", &tempColor, flags, &originalColor, customColors, customColorCount, maxCustomColors, &applyArea);
 
-				space(10);
-				line();
-				space(10);
+				// place the optional OK/Cancel buttons in the empty region below the
+				// preview swatches, when there is enough room, otherwise below the picker
+				f32 buttonGap = 8.0f * ctx->scale;
+				f32 buttonWidth = (applyArea.width - buttonGap) * 0.5f;
+				f32 buttonHeight = colorPickerButtonHeight() * ctx->scale;
 
-				if (button("OK"))
+				if (buttonWidth >= 56.0f * ctx->scale && applyArea.height >= buttonHeight + 4.0f * ctx->scale)
 				{
-					*inOutColor = tempColor;
-					popupClose();
-					popupOpen = false;
+					Point savedPosition = ctx->position;
+					f32 savedLayoutWidth = ctx->layout.width;
+
+					ctx->layout.width = applyArea.width;
+
+					f32 buttonY = applyArea.bottom() - buttonHeight - 4.0f * ctx->scale;
+
+					// start a fresh line so the buttons land in the apply area
+					ctx->sameLine.enabled = false;
+					ctx->sameLine.wasEnabled = false;
+					ctx->sameLine.maxHeight = 0;
+					ctx->sameLine.lastLineWidth = 0;
+
+					ctx->position = { applyArea.x, buttonY };
+					widgetSetNextWidth(buttonWidth / ctx->scale);
+
+					if (button("OK"))
+					{
+						*inOutColor = tempColor;
+						popupClose();
+						popupOpen = false;
+					}
+
+					ctx->sameLine.enabled = false;
+					ctx->sameLine.wasEnabled = false;
+					ctx->sameLine.maxHeight = 0;
+					ctx->sameLine.lastLineWidth = 0;
+
+					ctx->position = { applyArea.x + buttonWidth + buttonGap, buttonY };
+					widgetSetNextWidth(buttonWidth / ctx->scale);
+
+					if (button("Cancel"))
+					{
+						popupClose();
+						popupOpen = false;
+					}
+
+					ctx->position = savedPosition;
+					ctx->layout.width = savedLayoutWidth;
+					ctx->sameLine.enabled = false;
+					ctx->sameLine.wasEnabled = false;
+					ctx->sameLine.maxHeight = 0;
+					ctx->sameLine.lastLineWidth = 0;
 				}
-
-				sameLine();
-
-				if (button("Cancel"))
+				else
 				{
-					popupClose();
-					popupOpen = false;
-				}
+					space(10);
+					line();
+					space(10);
 
-				space(10);
+					if (button("OK"))
+					{
+						*inOutColor = tempColor;
+						popupClose();
+						popupOpen = false;
+					}
+
+					sameLine();
+
+					if (button("Cancel"))
+					{
+						popupClose();
+						popupOpen = false;
+					}
+
+					space(10);
+				}
 			}
 		}
 		else

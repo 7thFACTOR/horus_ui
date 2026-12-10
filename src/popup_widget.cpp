@@ -402,91 +402,52 @@ MessageBoxButtons messageBox(
 	hui::tintPop();
 	hui::line();
 
-	// body and image
-	f32 titleColWidths[2] = { 0.8f, 0.2f };
-	//beginColumns(2, titleColWidths);
-	hui::labelMultiline(message, HAlignType::Left);
-	//nextColumn();
-	hui::image((HImage)imageElem->normalState().image, 0, hui::HAlignType::Right);
-	//endColumns();
+	// body and image, a borderless table with two columns keeps the image at the top of the body
+	if (tableBegin("##messageBoxBody", 2, 0, TableFlags::Stretch))
+	{
+		tableColumnSetup(0, 0.8f);
+		tableColumnSetup(1, 0.2f);
+		tableRowNext();
+		markdown("##messageBoxBodyMarkdown", message, MarkdownFlags::Selectable);
+		tableCellNext();
+		image((HImage)imageElem->normalState().image, 0, HAlignType::Right, VAlignType::Top);
+		tableEnd();
+	}
 
 	hui::space(10);
 
 	MessageBoxButtons returnBtns = MessageBoxButtons::None;
 
-	u32 colCount = 0;
-	f32 colWidths[6] = { -1,-1,-1,-1,-1,-1 };
+	bool firstButton = true;
 
-	if (!!(buttons & MessageBoxButtons::Ok)) colCount++;
-	if (!!(buttons & MessageBoxButtons::Cancel)) colCount++;
-	if (!!(buttons & MessageBoxButtons::Yes)) colCount++;
-	if (!!(buttons & MessageBoxButtons::No)) colCount++;
-	if (!!(buttons & MessageBoxButtons::Retry)) colCount++;
-	if (!!(buttons & MessageBoxButtons::Abort)) colCount++;
+	auto messageBoxButton = [&](const char* label, MessageBoxButtons result)
+	{
+		if (!firstButton)
+			hui::sameLine();
 
-	//hui::beginColumns(colCount, colWidths);
+		firstButton = false;
+
+		if (hui::button(label))
+			returnBtns |= result;
+	};
 
 	if (!!(buttons & MessageBoxButtons::Ok))
-	{
-		if (hui::button("OK"))
-		{
-			returnBtns |= MessageBoxButtons::Ok;
-		}
-
-		//hui::nextColumn();
-	}
-
-	if (!!(buttons & MessageBoxButtons::Cancel))
-	{
-		if (hui::button("Cancel"))
-		{
-			returnBtns |= MessageBoxButtons::Cancel;
-		}
-
-		//hui::nextColumn();
-	}
+		messageBoxButton("OK", MessageBoxButtons::Ok);
 
 	if (!!(buttons & MessageBoxButtons::Yes))
-	{
-		if (hui::button("Yes"))
-		{
-			returnBtns |= buttons & MessageBoxButtons::Yes;
-		}
-
-		//hui::nextColumn();
-	}
+		messageBoxButton("Yes", MessageBoxButtons::Yes);
 
 	if (!!(buttons & MessageBoxButtons::No))
-	{
-		if (hui::button("No"))
-		{
-			returnBtns |= MessageBoxButtons::No;
-		}
+		messageBoxButton("No", MessageBoxButtons::No);
 
-		//hui::nextColumn();
-	}
+	if (!!(buttons & MessageBoxButtons::Cancel))
+		messageBoxButton("Cancel", MessageBoxButtons::Cancel);
 
 	if (!!(buttons & MessageBoxButtons::Retry))
-	{
-		if (hui::button("Retry"))
-		{
-			returnBtns |= MessageBoxButtons::Retry;
-		}
-
-		//hui::nextColumn();
-	}
+		messageBoxButton("Retry", MessageBoxButtons::Retry);
 
 	if (!!(buttons & MessageBoxButtons::Abort))
-	{
-		if (hui::button("Abort"))
-		{
-			returnBtns |= MessageBoxButtons::Abort;
-		}
-
-		//hui::nextColumn();
-	}
-
-	//hui::endColumns();
+		messageBoxButton("Abort", MessageBoxButtons::Abort);
 
 	if (popupMustClose())
 	{

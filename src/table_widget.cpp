@@ -4,19 +4,193 @@
 #include "theme.h"
 #include "util.h"
 #include <algorithm>
-#include <map>
 
 namespace hui
 {
-static TableState& currentTable()
+static constexpr f32 tableClipHeight = 10000.0f;
+static constexpr f32 tableCellClipHeight = 99999.0f;
+static constexpr f32 tableFallbackRowHeight = 25.0f;
+static constexpr f32 tableResizeLineWidth = 2.0f;
+
+static TableState* currentTable()
 {
-	if (ctx->tableStack.empty())
+	return ctx->tableStack.empty() ? nullptr : &ctx->tableStack.back();
+}
+
+static bool isColumnFixed(const TableColumnState& column)
+{
+	return static_cast<bool>(column.flags & TableColumnFlags::Fixed)
+		|| static_cast<bool>(column.flags & TableColumnFlags::FixedResize);
+}
+
+static bool canResizeColumn(const TableColumnState& column)
+{
+	return !static_cast<bool>(column.flags & TableColumnFlags::Fixed);
+}
+
+// returns the first column that can change width after columnIndex, used as a resize absorber
+static u32 nextResizableColumn(const TablePersistentState& persistent, u32 columnIndex)
+{
+	u32 next = columnIndex + 1;
+
+	while (next < persistent.columns.size() && !canResizeColumn(persistent.columns[next]))
+		next++;
+
+	return next;
+}
+
+// returns the last column that can change width before columnIndex, used as a resize absorber
+static u32 prevResizableColumn(const TablePersistentState& persistent, u32 columnIndex)
+{
+	if (columnIndex == 0)
+		return ~0;
+
+	u32 prev = columnIndex - 1;
+
+	while (prev != ~0 && !canResizeColumn(persistent.columns[prev]))
 	{
-		static TableState dummy;
-		return dummy;
+		if (prev == 0)
+			return ~0;
+
+		prev--;
 	}
 
-	return ctx->tableStack.back();
+	return prev;
+}
+
+// returns the neighbour that absorbs the delta when dragging the separator after
+// columnIndex, or false if that column cannot be resized
+static bool pickResizeAbsorber(const TablePersistentState& persistent, u32 columnIndex, u32& outAbsorb)
+{
+	if (!canResizeColumn(persistent.columns[columnIndex]))
+		return false;
+
+	outAbsorb = columnIndex + 1 < persistent.columns.size()
+		? nextResizableColumn(persistent, columnIndex)
+		: prevResizableColumn(persistent, columnIndex);
+
+	return true;
+}
+
+// returns true if the given column boundary is covered by a merged header cell
+static bool isHeaderBoundaryCovered(
+	const std::vector<u32>& headerColspanBoundaries,
+	f32 bodyStartY,
+	f32 mouseY,
+	u32 boundary)
+{
+	if (mouseY >= bodyStartY)
+		return false;
+
+	return std::find(headerColspanBoundaries.begin(), headerColspanBoundaries.end(), boundary)
+		!= headerColspanBoundaries.end();
+}
+
+// returns true if the given column boundary is covered by a merged cell in the row under mouseY
+static bool isRowBoundaryCovered(
+	const std::vector<f32>& rowSeparators,
+	const std::vector<std::vector<u32>>& rowColspanBoundaries,
+	f32 bodyStartY,
+	f32 mouseY,
+	u32 boundary)
+{
+	i32 row = -1;
+
+	for (size_t r = 0; r < rowSeparators.size(); r++)
+	{
+		f32 rowTop = r == 0 ? bodyStartY : rowSeparators[r - 1];
+
+		if (mouseY >= rowTop && mouseY <= rowSeparators[r])
+		{
+			row = (i32)r;
+			break;
+		}
+	}
+
+	if (row < 0 || (size_t)row >= rowColspanBoundaries.size())
+		return false;
+
+	const auto& boundaries = rowColspanBoundaries[row];
+
+	return std::find(boundaries.begin(), boundaries.end(), boundary) != boundaries.end();
+}
+
+static void setupCell(TableState& state, u32 startColumn, u32 span)
+{
+	auto& columns = state.persistent->columns;
+
+	state.currentColumn = startColumn;
+	state.currentCellSpan = span;
+	state.currentCellX = 0;
+	state.currentCellWidth = 0;
+
+	if (startColumn >= columns.size())
+		return;
+
+	u32 endColumn = std::min(startColumn + span, (u32)columns.size());
+	f32 baseX = state.needsScrollViewStart ? state.scrollViewBaseX : state.tableRect.x;
+	f32 cellX = baseX;
+	f32 cellWidth = 0;
+
+	for (u32 i = 0; i < endColumn; i++)
+	{
+		if (i < startColumn)
+			cellX += columns[i].width;
+		else
+			cellWidth += columns[i].width;
+	}
+
+	state.currentCellX = cellX;
+	state.currentCellWidth = cellWidth;
+
+	if (cellWidth <= 0)
+		return;
+
+	f32 paddingX = ctx->cellPadding.x * ctx->scale;
+	f32 paddingY = ctx->cellPadding.y * ctx->scale;
+
+	ctx->layout.width = (std::max)(cellWidth - paddingX * 2.0f, 0.0f);
+	ctx->position.x = cellX + paddingX;
+	ctx->position.y = state.rowStartY + paddingY;
+	state.cellStartY = state.rowStartY;
+
+	// the scroll view already clips its content, per cell clips would cut the left edge
+	if (!state.needsScrollViewStart)
+	{
+		Rect clipRect(cellX, state.rowStartY, cellWidth + 1.0f, tableCellClipHeight);
+		ctx->renderer.pushClipRect(clipRect);
+		state.isClipping = true;
+	}
+}
+
+static void startColumnResize(TableState& state, u32 columnIndex, u32 absorbIndex)
+{
+	auto& persistent = *state.persistent;
+
+	windowSetCapture();
+	ctx->widget.captureId = state.id;
+	persistent.resizingColumn = true;
+	persistent.resizingColumnIndex = columnIndex;
+	persistent.resizeStartX = ctx->mousePosition.x;
+	persistent.resizeStartWidth = persistent.columns[columnIndex].width;
+	persistent.resizeAbsorbIndex = absorbIndex;
+	persistent.resizeAbsorbStartWidth = absorbIndex < persistent.columns.size()
+		? persistent.columns[absorbIndex].width
+		: 0.0f;
+
+	f32 scale = ctx->scale;
+
+	// freeze all the columns to their current visual width so only the dragged
+	// column and its absorber neighbour change during the drag
+	for (auto& column : persistent.columns)
+	{
+		column.specifiedSize = column.width / scale;
+		column.isFillRemaining = false;
+		column.isStretchable = false;
+		column.userResized = true;
+	}
+
+	inputEventCancel();
 }
 
 TablePersistentState::TablePersistentState()
@@ -37,14 +211,14 @@ static void finishRow(TableState& state)
 	{
 		ctx->position.x = ctx->sameLine.currentPosition.x;
 		ctx->sameLine.wasEnabled = false;
-		ctx->position.y += ctx->sameLine.maxHeight;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.currentPosition.y = ctx->position.y;
 	}
 
 	// calculate height of the last cell in the row
 	// note: ctx->position.y points to where the next widget would go, so it represents the bottom of content
-	f32 lastCellHeight = ctx->position.y - state.cellStartY + ctx->cellPadding.y;
+	f32 lastCellHeight = ctx->position.y - state.cellStartY + ctx->cellPadding.y * ctx->scale;
 	state.currentMaxRowHeight = std::max(state.currentMaxRowHeight, lastCellHeight);
 
 	// ensure row has at least the minimum height (e.g. from theme)
@@ -117,39 +291,19 @@ static void finishRow(TableState& state)
 		// draw pending cell backgrounds (on top of row background)
 		if (!state.cellColorRequests.empty())
 		{
-			state.persistent->splitter->setLayer(0);
-			
+			if (!state.needsScrollViewStart)
+				state.persistent->splitter->setLayer(0);
+
 			for (const auto& req : state.cellColorRequests)
 			{
-				f32 cx = baseX;
-				f32 cw = 0;
-				
-				// find column x and width
-				for (u32 i = 0; i < state.persistent->columns.size(); i++)
-				{
-					if (state.persistent->columns[i].isHidden)
-						continue;
-				
-					if (i == req.columnIndex)
-					{
-						cw = state.persistent->columns[i].width;
-						break;
-					}
-
-					cx += state.persistent->columns[i].width;
-				}
-
-				if (cw > 0)
-				{
-					Rect cellRect(cx, state.rowStartY, cw, state.currentMaxRowHeight);
-					
-					cellRect = cellRect.contract(1.0f);
-					ctx->renderer.cmdSetColor(req.color);
-					ctx->renderer.cmdDrawFilledRectangle(cellRect);
-				}
+				Rect cellRect(req.x, state.rowStartY, req.width, state.currentMaxRowHeight);
+				cellRect = cellRect.contract(1.0f);
+				ctx->renderer.cmdSetColor(req.color);
+				ctx->renderer.cmdDrawFilledRectangle(cellRect);
 			}
 
-			state.persistent->splitter->setLayer(1);
+			if (!state.needsScrollViewStart)
+				state.persistent->splitter->setLayer(1);
 		}
 
 		// clear requests for next row
@@ -192,21 +346,13 @@ static void finishRow(TableState& state)
 		// draw header background per column: first, middle and last columns use left, middle and right elements
 		state.persistent->splitter->setLayer(0);
 		{
-			u32 visibleCount = 0;
-
-			for (const auto& col : state.persistent->columns)
-				if (!col.isHidden) visibleCount++;
-
+			u32 columnCount = (u32)state.persistent->columns.size();
 			f32 x = state.tableRect.x;
-			u32 visibleIndex = 0;
 
-			for (u32 i = 0; i < state.persistent->columns.size(); i++)
+			for (u32 i = 0; i < columnCount; i++)
 			{
-				if (state.persistent->columns[i].isHidden)
-					continue;
-
-				const auto& elemState = visibleIndex == 0 ? headerLeftState
-					: visibleIndex == visibleCount - 1 ? headerRightState
+				const auto& elemState = i == 0 ? headerLeftState
+					: i == columnCount - 1 ? headerRightState
 					: bodyElemState;
 				f32 columnWidth = state.persistent->columns[i].width;
 				Rect cellRect(x, state.tableRect.y, columnWidth, headerHeight);
@@ -215,7 +361,6 @@ static void finishRow(TableState& state)
 				ctx->renderer.cmdDrawImageBordered(elemState.image, elemState.border, cellRect, ctx->scale);
 
 				x += columnWidth;
-				visibleIndex++;
 			}
 
 			// fill remaining width after the last column with the right element
@@ -233,31 +378,10 @@ static void finishRow(TableState& state)
 		{
 			for (const auto& req : state.cellColorRequests)
 			{
-				f32 cx = state.tableRect.x;
-				f32 cw = 0;
-			
-				for (u32 i = 0; i < state.persistent->columns.size(); i++)
-				{
-					if (state.persistent->columns[i].isHidden)
-						continue;
-					
-					if (i == req.columnIndex)
-					{
-						cw = state.persistent->columns[i].width;
-						break;
-					}
-					
-					cx += state.persistent->columns[i].width;
-				}
-
-				if (cw > 0)
-				{
-					Rect cellRect(cx, state.tableRect.y, cw, headerHeight);
-					
-					cellRect = cellRect.contract(1.0f);
-					ctx->renderer.cmdSetColor(req.color);
-					ctx->renderer.cmdDrawFilledRectangle(cellRect);
-				}
+				Rect cellRect(req.x, state.tableRect.y, req.width, headerHeight);
+				cellRect = cellRect.contract(1.0f);
+				ctx->renderer.cmdSetColor(req.color);
+				ctx->renderer.cmdDrawFilledRectangle(cellRect);
 			}
 
 			state.cellColorRequests.clear();
@@ -278,33 +402,30 @@ static void finishRow(TableState& state)
 
 			for (u32 i = 0; i < state.persistent->columns.size(); i++)
 			{
-				if (!state.persistent->columns[i].isHidden)
+				// draw left line for this column
+				// skip the first column's left line only if:
+				// - we already drew it as the leftmost outer border (hasOuter and i==0)
+				// - or we're in inner-only mode and it's the first column
+				bool drawLeftLine = true;
+
+				if (i == 0 && (hasOuter || innerOnly))
+					drawLeftLine = false;
+
+				// skip boundaries covered by a colspan cell in the header
+				if (drawLeftLine
+					&& std::find(state.headerColspanBoundaries.begin(), state.headerColspanBoundaries.end(), i)
+						!= state.headerColspanBoundaries.end())
+					drawLeftLine = false;
+
+				if (drawLeftLine)
 				{
-					// draw left line for this column
-					// skip the first column's left line only if:
-					// - we already drew it as the leftmost outer border (hasOuter and i==0)
-					// - or we're in inner-only mode and it's the first column
-					bool drawLeftLine = true;
-					
-					if (i == 0 && (hasOuter || innerOnly))
-						drawLeftLine = false;
-
-					// skip boundaries covered by a colspan cell in the header
-					if (drawLeftLine
-						&& std::find(state.headerColspanBoundaries.begin(), state.headerColspanBoundaries.end(), i)
-							!= state.headerColspanBoundaries.end())
-						drawLeftLine = false;
-
-					if (drawLeftLine)
-					{
-						ctx->renderer.cmdDrawLine(
-							Point(currentX, state.headerRect.y),
-							Point(currentX, state.headerRect.y + state.headerRect.height)
-						);
-					}
-
-					currentX += state.persistent->columns[i].width;
+					ctx->renderer.cmdDrawLine(
+						Point(currentX, state.headerRect.y),
+						Point(currentX, state.headerRect.y + state.headerRect.height)
+					);
 				}
+
+				currentX += state.persistent->columns[i].width;
 			}
 
 			// draw Rightmost line after all columns (skip if only inner borders)
@@ -340,24 +461,27 @@ static void finishRow(TableState& state)
 		else
 			state.currentRowY = ctx->position.y;
 
-		// start scroll view for the body content
-		// enable scroll view if height > 0 or ScrollY flag is set
-		// height == 0 means auto-grow without scroll view
-		f32 scrollViewHeight = state.innerHeight > 0 ? state.innerHeight : 200.0f;
-
-		// scroll view doesn't scale height by default, so keep it single scaled
-		if (ctx->settings.scaleScrollViewHeight)
-			scrollViewHeight /= ctx->scale;
-
+		// start a scroll view for the body content when the table has an explicit height,
+		// otherwise the table grows to fit all its rows
 		if (state.innerHeight > 0)
 		{
+			f32 scrollViewHeight = state.innerHeight;
+
+			// scroll view doesn't scale height by default, so keep it single scaled
+			if (ctx->settings.scaleScrollViewHeight)
+				scrollViewHeight /= ctx->scale;
+
 			// use NoPadding so the body content starts exactly at the table edge
 			// and spans the full table width (clipped only by the vertical scrollbar)
 			ctx->position.x = state.tableRect.x;
 			ctx->layout.width = state.innerWidth;
-			
+
+			// scope the scroll view id to this table, so tables with the same id string
+			// in the same parent id scope do not share their scroll position
+			idPush(state.idString.c_str());
 			scrollViewBegin("##tableScrollView", scrollViewHeight, state.persistent->scrollViewScrollPos.y, 0.0f,
 				ScrollViewFlags::NoBorder | ScrollViewFlags::NoHorizontalScroll | ScrollViewFlags::NoPadding);
+			idPop();
 			state.needsScrollViewStart = true;
 			
 			// after scroll view starts, ctx->position.x should now align with table edge
@@ -380,6 +504,8 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	WidgetId tableId = genId(id);
 	auto& persistent = ctx->tablePersistentStates[tableId];
 
+	f32 scale = ctx->scale;
+
 	// initialize persistent state if needed
 	if (!persistent.initialized || persistent.columns.size() != columnCount)
 	{
@@ -387,71 +513,76 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		
 		for (u32 i = 0; i < columnCount; i++)
 		{
-			persistent.columns[i].width = 100.0f;
-			persistent.columns[i].isHidden = false;
+			persistent.columns[i].width = ctx->settings.table.defaultColumnWidth * scale;
 			persistent.columns[i].isStretchable = has(flags, TableFlags::Stretch);
 		}
 		
 		persistent.initialized = true;
 	}
 
+	f32 minColumnWidth = ctx->settings.table.minColumnWidth * scale;
+
+	for (auto& column : persistent.columns)
+		column.minWidth = minColumnWidth;
+
+	// a resize in progress on a column that no longer exists would keep the capture stuck
+	if (persistent.resizingColumn && persistent.resizingColumnIndex >= columnCount)
+	{
+		persistent.resizingColumn = false;
+		persistent.resizingColumnIndex = ~0;
+		persistent.resizeAbsorbIndex = ~0;
+
+		if (ctx->widget.captureId == tableId)
+		{
+			windowReleaseCapture();
+			ctx->widget.captureId = 0;
+		}
+	}
+
 	// apply active resize BEFORE calculating widths so the columns are current
 	// this frame (no one-frame lag, which caused jitter while dragging)
-	if (persistent.resizingColumn && persistent.resizingColumnIndex < columnCount)
+	if (persistent.resizingColumn)
 	{
 		u32 i = persistent.resizingColumnIndex;
 		f32 idealDelta = ctx->mousePosition.x - persistent.resizeStartX;
 		f32 leftStart = persistent.resizeStartWidth;
 
-		// clamp delta against min width (10px); growing is unconstrained,
-		f32 maxNegativeDelta = -(leftStart - 10.0f);
+		// clamp the dragged column against its minimum width
+		f32 maxNegativeDelta = -(leftStart - persistent.columns[i].minWidth);
 
 		if (idealDelta < maxNegativeDelta) idealDelta = maxNegativeDelta;
 
-		// the next visible (non-fixed) column absorbs the delta so the
-		// boundaries further right stay put
-		u32 nextIdx = i + 1;
-		while (nextIdx < columnCount && persistent.columns[nextIdx].isHidden)
-			nextIdx++;
+		// the absorber neighbour takes the opposite delta so the dragged boundary follows
+		// the mouse while the other column boundaries stay put
+		u32 absorbIdx = persistent.resizeAbsorbIndex;
 
-		bool nextIsResizable = nextIdx < columnCount
-			&& !(static_cast<bool>(persistent.columns[nextIdx].flags & TableColumnFlags::Fixed));
-
-		if (nextIsResizable)
+		if (absorbIdx < columnCount && absorbIdx != i)
 		{
-			f32 nextMin = persistent.columns[nextIdx].minWidth;
-			f32 maxPositiveDelta = persistent.resizeNextStartWidth - nextMin;
+			f32 absorbMin = persistent.columns[absorbIdx].minWidth;
+			f32 maxPositiveDelta = persistent.resizeAbsorbStartWidth - absorbMin;
 			if (idealDelta > maxPositiveDelta) idealDelta = maxPositiveDelta;
 
-			persistent.columns[nextIdx].specifiedSize = persistent.resizeNextStartWidth - idealDelta;
+			persistent.columns[absorbIdx].specifiedSize = (persistent.resizeAbsorbStartWidth - idealDelta) / scale;
 		}
 
-		persistent.columns[i].specifiedSize = leftStart + idealDelta;
+		persistent.columns[i].specifiedSize = (leftStart + idealDelta) / scale;
 	}
 
 	// create new transient table state
 	TableState state;
 	
 	state.id = tableId;
+	state.idString = id ? id : "";
 	state.persistent = &persistent;
-	state.currentColumn = 0;
-	// state.columns removed
-	state.isInHeader = false;
-	state.currentRow = 0;
 	state.flags = flags;
-	state.headerRect = Rect(0,0,0,0);
-	state.rowSeparators.clear(); // clear separate list
-	state.savedLayoutWidth = ctx->layout.width; // save layout width to restore later
+	state.savedLayoutWidth = ctx->layout.width; // save the layout width to restore it in tableEnd
 
 
 	// calculate total used width from columns
 	f32 totalColumnsWidth = 0;
 
 	for (const auto& col : persistent.columns)
-	{
-		if (!col.isHidden)
-			totalColumnsWidth += col.width;
-	}
+		totalColumnsWidth += col.width;
 
 	// get widget width (use available width if not set)
 	f32 widgetWidth = ctx->layout.width;
@@ -473,18 +604,14 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		columnWidth -= scrollBarElemV.width * ctx->scale;
 	}
 
-	// apply column size specifications (percentage, pixels, or fill)
+	// apply column size specifications (fixed ui units or fill)
 	f32 specifiedWidth = 0; // total width of columns with specific sizes
-	u32 fillCount = 0; // number of columns that fill remaining space
+	u32 fillCount = 0; // number of columns that fill the remaining space
 
 	for (u32 i = 0; i < columnCount; i++)
 	{
-		// use persistent column for everything
 		auto& col = persistent.columns[i];
-
-		if (col.isHidden) continue;
-
-		bool isFixed = static_cast<bool>(col.flags & TableColumnFlags::Fixed) || static_cast<bool>(col.flags & TableColumnFlags::FixedResize);
+		bool isFixed = isColumnFixed(col);
 
 		if (col.isFillRemaining && !isFixed)
 		{
@@ -492,22 +619,12 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		}
 		else if (col.specifiedSize > 0)
 		{
-			if (col.isPercentage && !isFixed)
-			{
-				// percentage of table width (0..1)
-				col.width = columnWidth * col.specifiedSize;
-			}
-			else
-			{
-				// fixed pixel size
-				col.width = col.specifiedSize;
-			}
-
+			col.width = (std::max)(col.specifiedSize * scale, col.minWidth);
 			specifiedWidth += col.width;
 		}
 		else
 		{
-			// use default width from persistent state
+			// use the width from the persistent state
 			specifiedWidth += col.width;
 		}
 	}
@@ -520,24 +637,16 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	{
 		auto& col = persistent.columns[i];
 
-		if (col.isHidden) continue;
+		if (!col.isFillRemaining || isColumnFixed(col))
+			continue;
 
-		bool isFixed = static_cast<bool>(col.flags & TableColumnFlags::Fixed) || static_cast<bool>(col.flags & TableColumnFlags::FixedResize);
-
-		if (col.isFillRemaining && !isFixed)
-		{
-			if (col.specifiedSize > 0 && col.specifiedSize <= 1.0f)
-			{
-				totalExplicitWeight += col.specifiedSize;
-			}
-			else
-			{
-				pureFillCount++;
-			}
-		}
+		if (col.specifiedSize > 0 && col.specifiedSize <= 1.0f)
+			totalExplicitWeight += col.specifiedSize;
+		else
+			pureFillCount++;
 	}
 
-	// distribute remaining space to fill columns
+	// distribute the remaining space to fill columns
 	if (fillCount > 0)
 	{
 		f32 remainingWidth = columnWidth - specifiedWidth;
@@ -550,39 +659,40 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 
 			if (pureFillCount == 0)
 			{
-				// only explicit weights: Normalize them to fill the space
+				// only explicit weights, normalize them to fill the space
 				if (totalExplicitWeight > 0)
 					weightNormalizer = 1.0f / totalExplicitWeight;
 			}
-			else
+			else if (totalExplicitWeight < 1.0f)
 			{
-				// mixed explicit and pure: Pure fills divide the remaining weight
-				// (e.g. 1.0 - 0.7 = 0.3 for pure fills)
-				if (totalExplicitWeight < 1.0f)
-					weightForPureFills = (1.0f - totalExplicitWeight);
+				// mixed explicit and pure, pure fills divide the remaining weight
+				weightForPureFills = 1.0f - totalExplicitWeight;
 			}
 
-			f32 widthPerPureFill = 0;
+			f32 widthPerPureFill = pureFillCount > 0
+				? (remainingWidth * weightForPureFills) / pureFillCount
+				: 0.0f;
 
-			if (pureFillCount > 0)
-				widthPerPureFill = (remainingWidth * weightForPureFills) / pureFillCount;
-
-			for (u32 i = 0; i < columnCount; i++)
+			for (auto& col : persistent.columns)
 			{
-				if (!persistent.columns[i].isHidden && persistent.columns[i].isFillRemaining)
-				{
-					if (persistent.columns[i].specifiedSize > 0 && persistent.columns[i].specifiedSize <= 1.0f)
-					{
-						// weighted fill
-						persistent.columns[i].width = remainingWidth * (persistent.columns[i].specifiedSize * weightNormalizer);
-					}
-					else
-					{
-						// pure fill
-						persistent.columns[i].width = widthPerPureFill;
-					}
-				}
+				if (!col.isFillRemaining || isColumnFixed(col))
+					continue;
+
+				if (col.specifiedSize > 0 && col.specifiedSize <= 1.0f)
+					col.width = remainingWidth * (col.specifiedSize * weightNormalizer);
+				else
+					col.width = widthPerPureFill;
+
+				if (col.width < col.minWidth)
+					col.width = col.minWidth;
 			}
+		}
+		else
+		{
+			// not enough space, collapse the fill columns to their minimum width
+			for (auto& col : persistent.columns)
+				if (col.isFillRemaining && !isColumnFixed(col))
+					col.width = col.minWidth;
 		}
 	}
 
@@ -590,10 +700,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	totalColumnsWidth = 0;
 
 	for (const auto& col : persistent.columns)
-	{
-		if (!col.isHidden)
-			totalColumnsWidth += col.width;
-	}
+		totalColumnsWidth += col.width;
 
 	// collapse logic: if content exceeds widget width, scale down proportionally (respecting min width)
 	if (!has(flags, TableFlags::FixedSize) && totalColumnsWidth > columnWidth && columnWidth > 0)
@@ -601,122 +708,96 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		f32 totalFixed = 0;
 		f32 totalFlexible = 0;
 
-		for (u32 i = 0; i < columnCount; i++)
+		for (const auto& col : persistent.columns)
 		{
-			if (persistent.columns[i].isHidden) continue;
-
-			bool isFixed = static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::Fixed) ||
-						   static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::FixedResize);
-
-			if (isFixed)
-				totalFixed += persistent.columns[i].width;
+			if (isColumnFixed(col))
+				totalFixed += col.width;
 			else
-				totalFlexible += persistent.columns[i].width;
+				totalFlexible += col.width;
 		}
 
 		if (totalFixed < columnWidth)
 		{
-			// we have room for fixed columns, shrink flexible ones
-			f32 scale = 0.0f;
+			// we have room for fixed columns, shrink the flexible ones
+			f32 shrinkScale = totalFlexible > 0
+				? (columnWidth - totalFixed) / totalFlexible
+				: 0.0f;
 
-			if (totalFlexible > 0)
-				scale = (columnWidth - totalFixed) / totalFlexible;
-
-			for (u32 i = 0; i < columnCount; i++)
+			for (auto& col : persistent.columns)
 			{
-				if (persistent.columns[i].isHidden) continue;
+				if (isColumnFixed(col))
+					continue;
 
-				bool isFixed = static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::Fixed) ||
-							   static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::FixedResize);
+				col.width *= shrinkScale;
 
-				if (!isFixed)
-				{
-					persistent.columns[i].width *= scale;
-					
-					// apply min width floor
-					if (persistent.columns[i].width < 1.0f) persistent.columns[i].width = 1.0f;
-				}
+				// apply the min width floor
+				if (col.width < col.minWidth)
+					col.width = col.minWidth;
 			}
 		}
 		else
 		{
-			// fixed columns alone take up too much space.
-			for (u32 i = 0; i < columnCount; i++)
-			{
-				if (persistent.columns[i].isHidden) continue;
-
-				bool isFixed = static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::Fixed) ||
-							   static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::FixedResize);
-
-				if (!isFixed)
-				{
-					persistent.columns[i].width = 1.0f; // collapse flexible to minimum
-				}
-			}
+			// fixed columns alone take up too much space, collapse the flexible ones
+			for (auto& col : persistent.columns)
+				if (!isColumnFixed(col))
+					col.width = col.minWidth;
 		}
 
-		// re-sum for final total
+		// re-sum for the final total
 		totalColumnsWidth = 0;
-		
-		for (auto& col : persistent.columns)
-		{
-			if (!col.isHidden)
-				totalColumnsWidth += col.width;
-		}
+
+		for (const auto& col : persistent.columns)
+			totalColumnsWidth += col.width;
 	}
 
 	// stretch logic: distribute space proportionally based on column widths
 	if (has(flags, TableFlags::Stretch) && columnWidth != totalColumnsWidth)
 	{
-		// calculate total width of stretchable columns
+		// calculate the total width of stretchable columns
 		f32 stretchableWidth = 0;
-		
+
 		for (const auto& col : persistent.columns)
-			if (col.isStretchable && !col.isHidden)
+			if (col.isStretchable)
 				stretchableWidth += col.width;
 
 		if (stretchableWidth > 0)
 		{
 			// calculate the target width for stretchable columns
 			f32 nonStretchableWidth = 0;
-			
+
 			for (const auto& col : persistent.columns)
-				if (!col.isStretchable && !col.isHidden)
+				if (!col.isStretchable)
 					nonStretchableWidth += col.width;
 
-			f32 availableWidth = columnWidth - nonStretchableWidth;
+			f32 availableWidth = (std::max)(columnWidth - nonStretchableWidth, 0.0f);
 
 			// scale each stretchable column proportionally
 			for (auto& col : persistent.columns)
 			{
-				if (col.isStretchable && !col.isHidden)
+				if (col.isStretchable)
 				{
 					f32 proportion = col.width / stretchableWidth;
 					col.width = availableWidth * proportion;
 				}
 			}
+
+			totalColumnsWidth = columnWidth;
 		}
-
-		totalColumnsWidth = columnWidth;
 	}
 
-	// final Table Width Logic
-	// if FixedSize is NOT set, the table conforms to layout width (fills space).
-	// if FixedSize IS set, it uses the sum of column widths.
-	if (!has(flags, TableFlags::FixedSize))
-	{
-		if (widgetWidth > totalColumnsWidth)
-			totalColumnsWidth = widgetWidth;
-	}
+	// final table width logic:
+	// if FixedSize is not set the table conforms to the layout width (fills the space),
+	// if FixedSize is set it uses the sum of the column widths
+	if (!has(flags, TableFlags::FixedSize) && widgetWidth > totalColumnsWidth)
+		totalColumnsWidth = widgetWidth;
 
 	state.innerWidth = totalColumnsWidth;
-	// scale height so the scroll body, borders and resize guides match scaled rows
-	state.innerHeight = height * ctx->scale; // if 0, auto height
+	state.innerHeight = height > 0 ? height * scale : 0.0f;
 
-	// store table rectangle start
-	// start 1px to the right to leave room for the left border
+	// store the table rectangle start, inset by 1px to leave room for the left border
+	state.borderInset = hasBorders ? 1.0f : 0.0f;
 	state.tableRect = Rect(
-		ctx->position.x + 1.0f,
+		ctx->position.x + state.borderInset,
 		ctx->position.y,
 		totalColumnsWidth,
 		state.innerHeight
@@ -740,85 +821,77 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		&& ctx->event.type == InputEvent::Type::MouseDown
 		&& ctx->event.mouse.button == MouseButton::Left)
 	{
-		f32 hitBottom = state.tableRect.y + (state.innerHeight > 0 ? state.innerHeight : persistent.lastHeight);
+		f32 hitBottom = state.tableRect.y + (state.innerHeight > 0
+			? persistent.lastHeaderHeight + state.innerHeight
+			: persistent.lastHeight);
 
 		if (hitBottom > state.tableRect.y
 			&& ctx->mousePosition.y >= state.tableRect.y
 			&& ctx->mousePosition.y <= hitBottom)
 		{
 			f32 currentX = state.tableRect.x;
-			const f32 separatorWidth = 4.0f;
+			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * scale;
 
 			for (u32 i = 0; i < persistent.columns.size(); i++)
 			{
-				if (persistent.columns[i].isHidden)
-					continue;
-
 				currentX += persistent.columns[i].width;
-
-				if (static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::Fixed))
-					continue;
 
 				Rect separatorRect(currentX - separatorWidth, state.tableRect.y, separatorWidth * 2.0f, hitBottom - state.tableRect.y);
 
 				if (!separatorRect.contains(ctx->mousePosition))
 					continue;
 
-				windowSetCapture();
-				ctx->widget.captureId = state.id;
-				persistent.resizingColumn = true;
-				persistent.resizingColumnIndex = i;
-				persistent.resizeStartX = ctx->mousePosition.x;
-				persistent.resizeStartWidth = persistent.columns[i].width;
-				persistent.resizeNextStartWidth = 0;
+				// skip boundaries covered by a merged cell in the previous frame,
+				// the same way the hover hit test does
+				if (isHeaderBoundaryCovered(
+					persistent.lastHeaderColspanBoundaries,
+					persistent.lastBodyStartY,
+					ctx->mousePosition.y,
+					i + 1)
+					|| isRowBoundaryCovered(
+						persistent.lastRowSeparators,
+						persistent.lastRowColspanBoundaries,
+						persistent.lastBodyStartY,
+						ctx->mousePosition.y,
+						i + 1))
+					continue;
 
-				u32 nextResizeIdx = i + 1;
-				while (nextResizeIdx < persistent.columns.size() && persistent.columns[nextResizeIdx].isHidden)
-					nextResizeIdx++;
+				u32 absorb = ~0;
 
-				if (nextResizeIdx < persistent.columns.size())
-					persistent.resizeNextStartWidth = persistent.columns[nextResizeIdx].width;
+				if (!pickResizeAbsorber(persistent, i, absorb))
+					continue;
 
-				for (u32 k = 0; k < persistent.columns.size(); k++)
-				{
-					if (!persistent.columns[k].isHidden)
-					{
-						persistent.columns[k].specifiedSize = persistent.columns[k].width;
-						persistent.columns[k].isPercentage = false;
-						persistent.columns[k].isFillRemaining = false;
-						persistent.columns[k].userResized = true;
-					}
-				}
-
-				inputEventCancel();
+				startColumnResize(state, i, absorb);
 				break;
 			}
 		}
 	}
 
-	// get row height from theme, falling back to the global line height
+	// get the row height from the theme, falling back to the global line height
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
-	auto& bodyElemState = bodyElem.normalState();
-	f32 defaultRowHeight = ctx->settings.lineHeight > 0 ? ctx->settings.lineHeight * ctx->scale : 25.0f;
+	f32 defaultRowHeight = ctx->settings.lineHeight > 0
+		? ctx->settings.lineHeight * scale
+		: tableFallbackRowHeight * scale;
+	f32 themeRowHeight = bodyElem.currentStyle->getParameter("rowHeight", 0.0f);
 
-	ctx->tableStack.back().rowHeight = bodyElem.currentStyle->getParameter("rowHeight", defaultRowHeight);
+	ctx->tableStack.back().rowHeight = themeRowHeight > 0 ? themeRowHeight * scale : defaultRowHeight;
 
-	// push a clip rect for the entire table to prevent backgrounds from extending too far
-	// start 1px to the left to include the left border, and add 2px to width for both borders
+	// push a clip rect for the entire table to prevent backgrounds from extending too far,
+	// leave a 1px margin on both sides so the outer and inner border lines are not clipped
 	auto& currentState = ctx->tableStack.back();
-	Rect tableClipRect(currentState.tableRect.x - 1.0f, currentState.tableRect.y, currentState.innerWidth + 2.0f, 10000.0f);
+	Rect tableClipRect(
+		currentState.tableRect.x - 1.0f,
+		currentState.tableRect.y,
+		currentState.innerWidth + 2.0f,
+		tableClipHeight);
 	
 	ctx->renderer.pushClipRect(tableClipRect);
 	currentState.hasTableClip = true;
-	ctx->tableStack.back().hasTableClip = true;
 
 	// init splitter: Layer 0 = Background, Layer 1 = Content
 	currentState.persistent->splitter->clear();
 	currentState.persistent->splitter->split(2);
 	currentState.persistent->splitter->setLayer(1);
-
-	// store that we need to begin scroll view after header
-	currentState.needsScrollViewStart = false;
 
 	return true;
 }
@@ -828,23 +901,30 @@ void tableEnd()
 	if (ctx->tableStack.empty()) return;
 	auto& state = ctx->tableStack.back();
 
-	// finish the last row
-	finishRow(state);
-
-	f32 finalHeight = state.currentRowY - state.tableRect.y;
-	state.persistent->lastHeight = finalHeight;
-
-	// pop any remaining clip rect BEFORE drawing borders so they don't get clipped
+	// pop the last cell clip before finishing the row, otherwise the deferred full
+	// row and cell backgrounds would be clipped to the last cell
 	if (state.isClipping)
 	{
 		ctx->renderer.popClipRect();
 		state.isClipping = false;
 	}
+
+	// finish the last row, unless no row or header was started
+	if (state.isInHeader || state.currentRow > 0)
+		finishRow(state);
+
+	f32 finalHeight = state.currentRowY - state.tableRect.y;
+	state.persistent->lastHeight = finalHeight;
+	state.persistent->lastHeaderHeight = state.headerRect.height;
+	state.persistent->lastBodyStartY = state.bodyStartY;
+	state.persistent->lastRowSeparators = state.rowSeparators;
+	state.persistent->lastRowColspanBoundaries = state.rowColspanBoundaries;
+	state.persistent->lastHeaderColspanBoundaries = state.headerColspanBoundaries;
 	
 	// draw borders for body rows AFTER clip rect is popped but BEFORE ending scroll view
+	auto& tableBodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
+
 	{
-		auto& tableBodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
-		
 		// determine which color to use based on border type (inner vs outer)
 		Color innerHColor = tableBodyElem.currentStyle->getColorParameter("innerBorderColorH", Color::white);
 		Color innerVColor = tableBodyElem.currentStyle->getColorParameter("innerBorderColorV", Color::white);
@@ -904,27 +984,24 @@ void tableEnd()
 					// draw vertical lines between columns
 					for (u32 i = 0; i < state.persistent->columns.size(); i++)
 					{
-						if (!state.persistent->columns[i].isHidden)
+						// draw left line for this column
+						bool drawLeftLine = true;
+
+						if (i == 0 && (hasOuter || innerOnly))
+							drawLeftLine = false;
+
+						// skip boundaries covered by a colspan cell in this row
+						if (drawLeftLine && rowIdx < state.rowColspanBoundaries.size()
+							&& std::find(state.rowColspanBoundaries[rowIdx].begin(), state.rowColspanBoundaries[rowIdx].end(), i)
+								!= state.rowColspanBoundaries[rowIdx].end())
+							drawLeftLine = false;
+
+						if (drawLeftLine)
 						{
-							// draw left line for this column
-							bool drawLeftLine = true;
-
-							if (i == 0 && (hasOuter || innerOnly))
-								drawLeftLine = false;
-
-							// skip boundaries covered by a colspan cell in this row
-							if (drawLeftLine && rowIdx < state.rowColspanBoundaries.size()
-								&& std::find(state.rowColspanBoundaries[rowIdx].begin(), state.rowColspanBoundaries[rowIdx].end(), i)
-									!= state.rowColspanBoundaries[rowIdx].end())
-								drawLeftLine = false;
-
-							if (drawLeftLine)
-							{
-								ctx->renderer.cmdDrawLine(Point(currentX, lineStartY), Point(currentX, lineEndY));
-							}
-
-							currentX += state.persistent->columns[i].width;
+							ctx->renderer.cmdDrawLine(Point(currentX, lineStartY), Point(currentX, lineEndY));
 						}
+
+						currentX += state.persistent->columns[i].width;
 					}
 
 					// draw Rightmost line after all columns (skip if only inner borders or if handled by outer box)
@@ -947,11 +1024,25 @@ void tableEnd()
 	// handle column resizing
 	if (has(state.flags, TableFlags::Resizable) && !ctx->widget.disabled)
 	{
-		// only process resize logic if mouse is within the table's visible bounds
+		auto& persistent = *state.persistent;
+
+		// finish an active resize on release anywhere, not just over the table
+		if (persistent.resizingColumn
+			&& (ctx->event.type == InputEvent::Type::MouseUp
+				|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+		{
+			windowReleaseCapture();
+			ctx->widget.captureId = 0;
+			persistent.resizingColumn = false;
+			persistent.resizingColumnIndex = ~0;
+			persistent.resizeAbsorbIndex = ~0;
+		}
+
+		// only process resize logic if the mouse is within the table's visible bounds,
 		// this prevents triggering when hovering over other widgets below the table
-		f32 visibleHeight = state.needsScrollViewStart ? 
-			(state.headerRect.height + (state.innerHeight > 0 ? state.innerHeight : 200.0f)) : 
-			finalHeight;
+		f32 visibleHeight = state.needsScrollViewStart
+			? (state.headerRect.height + state.innerHeight)
+			: finalHeight;
 
 		if (ctx->currentWindow
 			&& state.tableRect.y + finalHeight > ctx->currentWindow->clientRect.bottom())
@@ -961,157 +1052,87 @@ void tableEnd()
 		}
 		
 		// check if mouse is within table bounds AND hovering this window
-		if (!ctx->hoveringThisWindow || 
-			ctx->mousePosition.y < state.tableRect.y || 
-			ctx->mousePosition.y > state.tableRect.y + visibleHeight)
+		if (ctx->hoveringThisWindow
+			&& ctx->mousePosition.y >= state.tableRect.y
+			&& ctx->mousePosition.y <= state.tableRect.y + visibleHeight)
 		{
-			// mouse is outside table bounds or not hovering this window, skip resize handling
-		}
-		else
-		{
-			auto& persistent = *state.persistent;
 			f32 currentX = state.tableRect.x;
-			f32 separatorWidth = 4.0f;
+			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * ctx->scale;
 
 			for (u32 i = 0; i < persistent.columns.size(); i++)
 			{
-				if (persistent.columns[i].isHidden) continue;
-
 				currentX += persistent.columns[i].width;
 
-				if (persistent.resizingColumn && persistent.resizingColumnIndex == i)
+				if (persistent.resizingColumn)
 				{
+					if (persistent.resizingColumnIndex != i)
+						continue;
+
 					ctx->mouseCursor = MouseCursorType::SizeWE;
 
-					if (ctx->event.type == InputEvent::Type::MouseUp || ctx->event.type == InputEvent::Type::WindowLostFocus)
-					{
-						windowReleaseCapture();
-						ctx->widget.captureId = 0;
-						persistent.resizingColumn = false;
-						persistent.resizingColumnIndex = ~0;
-					}
-					else
-					{
-						// draw Resize Guide Line - width already applied in beginTable
-						f32 guideLineX = currentX;
-						// clip line to scroll view bounds if inside scroll view
-						// use headerRect.height to be safe (or calculate it)
-						f32 svHeight = (state.innerHeight > 0 ? state.innerHeight : 200.0f);
-						f32 lineBottomY = state.needsScrollViewStart ? 
-							(state.tableRect.y + state.headerRect.height + svHeight) :
-							(state.tableRect.y + finalHeight);
-						auto& tableBodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
+					// draw the resize guide line, the width was already applied in tableBegin
+					f32 lineBottomY = state.needsScrollViewStart
+						? (state.tableRect.y + state.headerRect.height + state.innerHeight)
+						: (state.tableRect.y + finalHeight);
 
-						ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", Color(0.0f, 1.0f, 1.0f, 1.0f)), 2.0f));
-						ctx->renderer.cmdDrawLine(Point(guideLineX, state.tableRect.y),
-												   Point(guideLineX, lineBottomY));
-					}
+					ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", Color::cyan), tableResizeLineWidth));
+					ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),
+											   Point(currentX, lineBottomY));
+
+					continue;
 				}
-				else if (!persistent.resizingColumn)
+
+				if (ctx->widget.captureId != 0)
+					continue;
+
+				// limit the separator height to the visible table area
+				f32 separatorHeight = state.needsScrollViewStart
+					? (state.headerRect.height + state.innerHeight)
+					: finalHeight;
+
+				Rect separatorRect(currentX - separatorWidth, state.tableRect.y, separatorWidth * 2.0f, separatorHeight);
+
+				if (!separatorRect.contains(ctx->mousePosition))
+					continue;
+
+				// skip separators covered by a merged cell in the row under the mouse
+				if (isHeaderBoundaryCovered(
+					state.headerColspanBoundaries,
+					state.bodyStartY,
+					ctx->mousePosition.y,
+					i + 1)
+					|| isRowBoundaryCovered(
+						state.rowSeparators,
+						state.rowColspanBoundaries,
+						state.bodyStartY,
+						ctx->mousePosition.y,
+						i + 1))
 				{
-					// only allow NEW interaction if guards pass
-					if (!(static_cast<bool>(persistent.columns[i].flags & TableColumnFlags::Fixed)) &&
-						ctx->widget.captureId == 0)
-					{
-						// limit separator height to visible table area
-						f32 separatorHeight = finalHeight;
-
-						if (state.needsScrollViewStart)
-						{
-							f32 svHeight = (state.innerHeight > 0 ? state.innerHeight : 200.0f);
-							separatorHeight = state.headerRect.height + svHeight;
-						}
-
-						Rect separatorRect(currentX - separatorWidth, state.tableRect.y, separatorWidth * 2.0f, separatorHeight);
-
-						// determine if this separator is covered by a column span in the row under the mouse
-						bool isSeparatorCovered = false;
-
-						// find which row the mouse is in
-						i32 hoveredRowIndex = -1;
-						f32 mouseY = ctx->mousePosition.y;
-
-						if (state.rowSeparators.empty())
-						{
-							// fallback for single row table if logic failed elsewhere
-							if (mouseY >= state.bodyStartY && mouseY < state.currentRowY)
-								hoveredRowIndex = 0;
-						}
-						else
-						{
-							for (size_t r = 0; r < state.rowSeparators.size(); r++)
-							{
-								f32 rowTop = (r == 0) ? state.bodyStartY : state.rowSeparators[r - 1];
-								f32 rowBottom = state.rowSeparators[r];
-
-								if (mouseY >= rowTop && mouseY <= rowBottom)
-								{
-									hoveredRowIndex = (i32)r;
-									break;
-								}
-							}
-						}
-
-						if (isSeparatorCovered && separatorRect.contains(ctx->mousePosition))
-						{
-							ctx->mouseCursor = MouseCursorType::Arrow;
-						}
-						else if (separatorRect.contains(ctx->mousePosition))
-						{
-							ctx->mouseCursor = MouseCursorType::SizeWE;
-
-							// draw Hover Guide Line
-							// clip line to scroll view bounds if inside scroll view
-							f32 svHeight = (state.innerHeight > 0 ? state.innerHeight : 200.0f);
-							f32 lineBottomY = state.needsScrollViewStart ? 
-								(state.tableRect.y + state.headerRect.height + svHeight) :
-								(state.tableRect.y + finalHeight);						
-							auto& tableBodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
-
-							ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", Color::cyan), 2.0f));
-							ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),
-													   Point(currentX, lineBottomY));
-
-							if (ctx->event.type == InputEvent::Type::MouseDown && ctx->event.mouse.button == MouseButton::Left)
-							{
-								windowSetCapture();
-								ctx->widget.captureId = state.id;
-								persistent.resizingColumn = true;
-								persistent.resizingColumnIndex = i; // store SEPARATOR index
-								persistent.resizeStartX = ctx->mousePosition.x; // store Absolute Start X
-								persistent.resizeStartWidth = persistent.columns[i].width;
-
-								// capture the width of the column right of the handle, so it
-								// can absorb the delta and keep later boundaries fixed
-								persistent.resizeNextStartWidth = 0;
-								u32 nextResizeIdx = i + 1;
-								while (nextResizeIdx < persistent.columns.size() && persistent.columns[nextResizeIdx].isHidden)
-									nextResizeIdx++;
-
-								if (nextResizeIdx < persistent.columns.size())
-									persistent.resizeNextStartWidth = persistent.columns[nextResizeIdx].width;
-
-								// synchronize ALL columns to their current visual width to prevent jumps,
-								// and lock them to fixed pixel sizes so only the dragged column changes
-								for (u32 k = 0; k < persistent.columns.size(); k++)
-								{
-									if (!persistent.columns[k].isHidden)
-									{
-										persistent.columns[k].specifiedSize = persistent.columns[k].width;
-										persistent.columns[k].isPercentage = false;
-										persistent.columns[k].isFillRemaining = false;
-										persistent.columns[k].userResized = true;
-									}
-								}
-							}
-						}
-					}
+					ctx->mouseCursor = MouseCursorType::Arrow;
+					continue;
 				}
-			}
-		} // end of mouse-in-bounds check
-	}
 
-	auto& tableBodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
+				u32 absorb = ~0;
+
+				if (!pickResizeAbsorber(persistent, i, absorb))
+					continue;
+
+				ctx->mouseCursor = MouseCursorType::SizeWE;
+
+				// draw the hover guide line
+				f32 lineBottomY = state.needsScrollViewStart
+					? (state.tableRect.y + state.headerRect.height + state.innerHeight)
+					: (state.tableRect.y + finalHeight);
+
+				ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", Color::cyan), tableResizeLineWidth));
+				ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),
+										   Point(currentX, lineBottomY));
+
+				if (ctx->event.type == InputEvent::Type::MouseDown && ctx->event.mouse.button == MouseButton::Left)
+					startColumnResize(state, i, absorb);
+			}
+		}
+	}
 
 	// pop table clip rect if it was pushed
 	if (state.hasTableClip)
@@ -1129,9 +1150,9 @@ void tableEnd()
 		Color outerHColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorH", Color::white);
 		Color outerVColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorV", Color::white);
 		
-		f32 borderHeight = state.needsScrollViewStart ? 
-			(state.headerRect.height + (state.innerHeight > 0 ? state.innerHeight : 200.0f)) :
-			finalHeight;
+		f32 borderHeight = state.needsScrollViewStart
+			? (state.headerRect.height + state.innerHeight)
+			: finalHeight;
 		
 		ctx->renderer.cmdSetLineStyle(LineStyle(outerHColor, 1.0f));
 		ctx->renderer.cmdDrawLine(Point(state.tableRect.x, state.tableRect.y),
@@ -1146,12 +1167,9 @@ void tableEnd()
 								   Point(state.tableRect.x + state.innerWidth, state.tableRect.y + borderHeight));
 	}
 
-	// restore layout width and cursor X position
-	// we want the cursor to be at the start of the layout (left indentation) for the next widget
-	// the table started at state.tableRect.x - 1.0f (since we added 1px shift left).
-	// so we restore it to that.
+	// restore the layout width and the cursor X position, at the start of the layout for the next widget
 	ctx->layout.width = state.savedLayoutWidth;
-	ctx->position.x = state.tableRect.x - 1.0f;
+	ctx->position.x = state.tableRect.x - state.borderInset;
 	ctx->tableStack.pop_back();
 
 	widgetPopDisabled();
@@ -1159,249 +1177,180 @@ void tableEnd()
 
 void tableStartHeader()
 {
-	auto& state = currentTable();
-	state.isInHeader = true;
-	state.currentColumn = 0;
-	state.headerColspanBoundaries.clear();
-	// reset row parameters
-	state.rowStartY = state.currentRowY;
-	state.currentMaxRowHeight = state.rowHeight; // use theme default height as min
-	// setup for first cell
-	state.cellStartY = state.rowStartY;
+	auto state = currentTable();
 
-	if (state.currentColumn < state.persistent->columns.size())
+	if (!state)
+		return;
+
+	// pop a clip left open by a previous row
+	if (state->isClipping)
 	{
-		ctx->layout.width = state.persistent->columns[state.currentColumn].width - (ctx->cellPadding.x * 2.0f);
-		ctx->position.x = state.tableRect.x + ctx->cellPadding.x;
-		ctx->position.y = state.rowStartY + ctx->cellPadding.y;
-
-		// start clipping for first cell
-		if (state.isClipping) ctx->renderer.popClipRect(); // should not happen here usually, but safe
-		
-		Rect clipRect(state.tableRect.x, state.rowStartY, state.persistent->columns[state.currentColumn].width, 99999.0f);
-		
-		ctx->renderer.pushClipRect(clipRect);
-		state.isClipping = true;
+		ctx->renderer.popClipRect();
+		state->isClipping = false;
 	}
+
+	state->isInHeader = true;
+	state->headerColspanBoundaries.clear();
+	// reset row parameters
+	state->rowStartY = state->currentRowY;
+	state->currentMaxRowHeight = state->rowHeight; // use theme default height as min
+	// setup for first cell
+	state->cellStartY = state->rowStartY;
+	setupCell(*state, 0, 1);
 }
 
 void tableRowNext()
 {
-	auto& state = currentTable();
+	auto state = currentTable();
+
+	if (!state)
+		return;
 
 	// pop clip rect from previous cell in previous row
-	if (state.isClipping)
+	if (state->isClipping)
 	{
 		ctx->renderer.popClipRect();
-		state.isClipping = false;
+		state->isClipping = false;
 	}
 
 	// finish the header when leaving it, and finish the previous body row
 	// (skip only when there is no previous row nor an open header to finish)
-	if (state.isInHeader || state.currentRow > 0)
-		finishRow(state);
+	if (state->isInHeader || state->currentRow > 0)
+		finishRow(*state);
 
 	// if an external system (e.g. VirtualScrollInfo) moved ctx->position.y forward to skip items,
 	// synchronize the table's internal currentRowY so subsequent rows start at the correct Y.
 	// also record a separator for the skipped region so borders/vertical lines and clipping are correct.
-	if (ctx->position.y > state.currentRowY)
+	if (ctx->position.y > state->currentRowY)
 	{
 		// only push a separator if it increases the list (avoid duplicates)
-		if (state.rowSeparators.empty() || ctx->position.y > state.rowSeparators.back())
+		if (state->rowSeparators.empty() || ctx->position.y > state->rowSeparators.back())
 		{
 			// record the virtual-skip boundary so drawing code knows there was a gap
-			state.rowSeparators.push_back(ctx->position.y);
+			state->rowSeparators.push_back(ctx->position.y);
 			// the skipped region has no rows, so no colspan covers it
-			state.rowColspanBoundaries.emplace_back();
+			state->rowColspanBoundaries.emplace_back();
 		}
 
-		state.currentRowY = ctx->position.y;
+		state->currentRowY = ctx->position.y;
 	}
 
 	// start new row
-	state.currentRow++;
-	state.currentColumn = 0;
-	state.isInHeader = false;
-	state.rowStartY = state.currentRowY;
-	state.currentMaxRowHeight = state.rowHeight; // use theme default height as min
-	state.cellStartY = state.rowStartY;
+	state->currentRow++;
+	state->isInHeader = false;
+	state->rowStartY = state->currentRowY;
+	state->currentMaxRowHeight = state->rowHeight; // use theme default height as min
+	state->cellStartY = state->rowStartY;
 	// one colspan boundary set per row band, aligned with rowSeparators
-	state.rowColspanBoundaries.emplace_back();
-
-	// row background drawing REMOVED, deferred to finishRow
-	// custom row color and alt row color are handled in finishRow
-
-	// setup for first cell
-	if (state.currentColumn < state.persistent->columns.size())
-	{
-		ctx->layout.width = state.persistent->columns[state.currentColumn].width - (ctx->cellPadding.x * 2.0f);
-		
-		// use scrollViewBaseX if scroll view is active, otherwise use tableRect.x
-		f32 baseX = state.needsScrollViewStart ? state.scrollViewBaseX : state.tableRect.x;
-		ctx->position.x = baseX + ctx->cellPadding.x;
-		ctx->position.y = state.rowStartY + ctx->cellPadding.y;
-
-		// start clipping
-		// note: When inside scroll view, we don't need per-cell clipping as scroll view already clips
-		// per-cell clipping can cause issues with left edge being clipped
-		if (!state.needsScrollViewStart)
-		{
-			Rect clipRect(baseX, state.rowStartY, state.persistent->columns[state.currentColumn].width, 99999.0f);
-			ctx->renderer.pushClipRect(clipRect);
-			state.isClipping = true;
-		}
-	}
+	state->rowColspanBoundaries.emplace_back();
+	setupCell(*state, 0, 1);
 }
 
 void tableCellNext(u32 columnSpan)
 {
-	auto& state = currentTable();
+	auto state = currentTable();
+
+	if (!state)
+		return;
 
 	// handle end of same-line if it was active (similar to addWidget)
 	if (ctx->sameLine.wasEnabled)
 	{
 		ctx->position.x = ctx->sameLine.currentPosition.x;
 		ctx->sameLine.wasEnabled = false;
-		// add the previous line max height
-		ctx->position.y += ctx->sameLine.maxHeight;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.currentPosition.y = ctx->position.y;
 	}
 
 	// pop previous clip
-	if (state.isClipping)
+	if (state->isClipping)
 	{
 		ctx->renderer.popClipRect();
-		state.isClipping = false;
+		state->isClipping = false;
 	}
 
-	if (state.currentColumn >= state.persistent->columns.size())
+	if (state->currentColumn >= state->persistent->columns.size())
 		return;
 
-	// calculate height of the cell we just finished
+	// calculate the height of the cell we just finished
 	// note: ctx->position.y points to where the next widget would go, so it represents the bottom of content
 	// position.y already includes the top padding we added at start of cell, so we only need to add bottom padding
-	f32 finishedCellHeight = ctx->position.y - state.cellStartY + ctx->cellPadding.y;
+	f32 finishedCellHeight = ctx->position.y - state->cellStartY + ctx->cellPadding.y * ctx->scale;
 
-	state.currentMaxRowHeight = std::max(state.currentMaxRowHeight, finishedCellHeight);
-
-	// reset cell color flag for previous cell
-	state.currentCellColorSet = false;
-
-	f32 baseX = state.needsScrollViewStart ? state.scrollViewBaseX : state.tableRect.x;
+	state->currentMaxRowHeight = std::max(state->currentMaxRowHeight, finishedCellHeight);
 
 	// advance to the cell that gets set up for the next widget.
-	// a normal cell (span 1) starts right after the cell we just finished,
-	// a spanning cell (columnSpan > 1) starts at the finished column and covers the next columns.
-	u32 spanStart = state.currentColumn;
-	u32 cellStart = columnSpan > 1 ? spanStart : spanStart + 1;
-	u32 cellEnd = std::min(cellStart + (columnSpan > 1 ? columnSpan : 1), (u32)state.persistent->columns.size());
-	state.currentColumn = cellStart;
+	// a normal cell starts right after the current cell (including its span),
+	// a spanning cell (columnSpan > 1) reconfigures the current cell to cover the next columns.
+	u32 spanStart = state->currentColumn;
+	u32 span = columnSpan > 1 ? columnSpan : 1;
+	u32 cellStart = spanStart + (columnSpan > 1 ? 0 : state->currentCellSpan);
+	u32 cellEnd = std::min(cellStart + span, (u32)state->persistent->columns.size());
 
 	// remember the column boundaries a spanning cell covers, so vertical separator
 	// lines do not cut through the merged cell when borders are drawn
 	if (columnSpan > 1)
 	{
-		if (state.isInHeader)
+		if (state->isInHeader)
 		{
 			for (u32 b = spanStart + 1; b < cellEnd; b++)
-				state.headerColspanBoundaries.push_back(b);
+				state->headerColspanBoundaries.push_back(b);
 		}
 		else
 		{
 			// ensure the row has a boundary list even if it was started with a
 			// merged cell before the first tableRowNext (e.g. headerless table)
-			if (state.rowColspanBoundaries.empty())
-				state.rowColspanBoundaries.emplace_back();
+			if (state->rowColspanBoundaries.empty())
+				state->rowColspanBoundaries.emplace_back();
 
 			for (u32 b = spanStart + 1; b < cellEnd; b++)
-				state.rowColspanBoundaries.back().push_back(b);
+				state->rowColspanBoundaries.back().push_back(b);
 		}
 	}
 
-	// compute the X and width of the cell being set up
-	f32 cellX = baseX;
-	f32 cellWidth = 0;
-
-	for (u32 i = 0; i < cellEnd; i++)
-	{
-		if (state.persistent->columns[i].isHidden)
-			continue;
-
-		if (i < cellStart)
-			cellX += state.persistent->columns[i].width;
-		else
-			cellWidth += state.persistent->columns[i].width;
-	}
-
-	if (cellWidth <= 0)
-		return;
-
-	ctx->layout.width = cellWidth - (ctx->cellPadding.x * 2.0f);
-	ctx->position.x = cellX + ctx->cellPadding.x;
-	ctx->position.y = state.rowStartY + ctx->cellPadding.y; // reset Y to top of row
-	state.cellStartY = state.rowStartY; // new cell starts at row top
-
-	// push Clip rect to prevent cell content from overflowing
-	// add 1px to width to include the border line on the right
-	f32 clipHeight = 99999.0f;
-	Rect clipRect(cellX, state.rowStartY, cellWidth + 1.0f, clipHeight);
-
-	ctx->renderer.pushClipRect(clipRect);
-	state.isClipping = true;
+	setupCell(*state, cellStart, span);
 }
 
 
 Rect tableCellGetRect()
 {
-	auto& state = currentTable();
+	auto state = currentTable();
 
-	if (state.currentColumn >= state.persistent->columns.size()) return Rect();
-
-	// calculate cell X position
-	f32 baseX = state.needsScrollViewStart ? state.scrollViewBaseX : state.tableRect.x;
-	f32 cellX = baseX;
-
-	for (u32 i = 0; i < state.currentColumn; i++)
-	{
-		if (!state.persistent->columns[i].isHidden)
-			cellX += state.persistent->columns[i].width;
-	}
-
-	// get current column width (no spanning)
-	f32 cellWidth = 0;
-
-	if (!state.persistent->columns[state.currentColumn].isHidden)
-	{
-		cellWidth = state.persistent->columns[state.currentColumn].width;
-	}
+	if (!state || state->currentCellWidth <= 0)
+		return Rect();
 
 	// current row height so far
-	f32 currentRowHeight = state.currentMaxRowHeight > 0 ? state.currentMaxRowHeight : state.rowHeight;
+	f32 currentRowHeight = state->currentMaxRowHeight > 0 ? state->currentMaxRowHeight : state->rowHeight;
 
 	return Rect(
-		cellX,
-		state.rowStartY,
-		cellWidth,
+		state->currentCellX,
+		state->rowStartY,
+		state->currentCellWidth,
 		currentRowHeight
 	);
 }
 
 void tableRowSetColor(const Color& color)
 {
-	auto& state = currentTable();
-	state.currentRowColor = color;
-	state.currentRowColorSet = true;
+	auto state = currentTable();
+
+	if (!state)
+		return;
+
+	state->currentRowColor = color;
+	state->currentRowColorSet = true;
 }
 
 void tableCellSetColor(const Color& color)
 {
-	auto& state = currentTable();
+	auto state = currentTable();
 
-	state.currentCellColor = color;
-	state.currentCellColorSet = true;
-	// defer cell background drawing
-	state.cellColorRequests.push_back({ state.currentColumn, state.currentCellColor });
+	if (!state || state->currentCellWidth <= 0)
+		return;
+
+	// defer the cell background drawing to the end of the row
+	state->cellColorRequests.push_back({ state->currentCellX, state->currentCellWidth, color });
 }
 
 void tableCellPaddingPush(f32 paddingX, f32 paddingY)
@@ -1437,56 +1386,33 @@ void tableColumnSetup(u32 columnIndex, f32 size, TableColumnFlags flags)
 	if (columnIndex >= persistent.columns.size())
 		return;
 
-	// always contextUpdate flags
-	persistent.columns[columnIndex].flags = flags;
+	auto& column = persistent.columns[columnIndex];
 
-	// if user resized, we generally respect that, BUT we might want to re-apply flags logic?
-	// let's apply properties based on size first, then override with flags.
-	// auto-detect: values <= 1 are percentages/weighted fill, values > 1 are pixels. 0 is pure fill.
-	if (!persistent.columns[columnIndex].userResized)
+	column.flags = flags;
+	size = (std::max)(size, 0.0f);
+
+	// a user resized column keeps its width, but the flags still apply
+	if (!column.userResized)
 	{
-		persistent.columns[columnIndex].specifiedSize = size;
+		column.specifiedSize = size;
 
-		// auto-detect: values <= 1 are percentages/weighted fill, values > 1 are pixels. 0 is pure fill.
-		if (size > 0.0f && size <= 1.0f)
-		{
-			persistent.columns[columnIndex].isPercentage = false; // user requested percentage not be forced
-			persistent.columns[columnIndex].isFillRemaining = true;
-			persistent.columns[columnIndex].isStretchable = true;
-		}
-		else if (size == 0.0f)
-		{
-			persistent.columns[columnIndex].isPercentage = false;
-			persistent.columns[columnIndex].isFillRemaining = true;
-			persistent.columns[columnIndex].isStretchable = true;
-		}
-		else
-		{
-			persistent.columns[columnIndex].isPercentage = false;
-			persistent.columns[columnIndex].isFillRemaining = false;
-			persistent.columns[columnIndex].isStretchable = false;
-		}
-	}
+		// auto-detect: 0 is pure fill, values up to 1 are fill weights, values above 1 are fixed sizes
+		bool isFill = size <= 1.0f;
 
-	// apply overrides from flags (precedence over auto-detect)
-	// note: skip while the column is user-resized so a resize freeze (locking
-	// stretch columns to pixel sizes) is not undone every frame during a drag
-	if (!persistent.columns[columnIndex].userResized)
-	{
-		if (static_cast<bool>(flags & TableColumnFlags::Fixed))
+		column.isFillRemaining = isFill;
+		column.isStretchable = isFill;
+
+		// the flags take precedence over auto-detection
+		if (static_cast<bool>(flags & TableColumnFlags::Fixed)
+			|| static_cast<bool>(flags & TableColumnFlags::FixedResize))
 		{
-			persistent.columns[columnIndex].isStretchable = false;
-			persistent.columns[columnIndex].isFillRemaining = false;
-		}
-		else if (static_cast<bool>(flags & TableColumnFlags::FixedResize))
-		{
-			persistent.columns[columnIndex].isStretchable = false;
-			persistent.columns[columnIndex].isFillRemaining = false;
+			column.isStretchable = false;
+			column.isFillRemaining = false;
 		}
 		else if (static_cast<bool>(flags & TableColumnFlags::Stretch))
 		{
-			persistent.columns[columnIndex].isStretchable = true;
-			persistent.columns[columnIndex].isFillRemaining = true;
+			column.isStretchable = true;
+			column.isFillRemaining = true;
 		}
 	}
 }

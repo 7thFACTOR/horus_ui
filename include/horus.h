@@ -529,18 +529,18 @@ enum class TableFlags : u32
 {
 	None = 0,
 	// Layout / sizing
-	FixedFit = HUI_BIT(0),
-	Stretch = HUI_BIT(1),
-	FixedSize = HUI_BIT(2), // New flag: Table stays at column width sum, doesn't expand to layout
-	Borders = HUI_BIT(3),
-	BordersOuter = HUI_BIT(4),
-	BordersInner = HUI_BIT(5),
-	AltRowBg = HUI_BIT(6),
-	ScrollX = HUI_BIT(7),
-	Resizable = HUI_BIT(8),
-	Reorderable = HUI_BIT(9),
-	BordersV = HUI_BIT(10),
-	BordersH = HUI_BIT(11),
+	FixedFit = HUI_BIT(0), /// reserved, not implemented
+	Stretch = HUI_BIT(1), /// stretch the columns to fill the table width
+	FixedSize = HUI_BIT(2), /// keep the table at the sum of the column widths instead of filling the layout width
+	Borders = HUI_BIT(3), /// draw both the inner and outer borders
+	BordersOuter = HUI_BIT(4), /// draw only the outer border
+	BordersInner = HUI_BIT(5), /// draw only the inner borders
+	AltRowBg = HUI_BIT(6), /// alternate the body row background colors
+	ScrollX = HUI_BIT(7), /// reserved, not implemented
+	Resizable = HUI_BIT(8), /// allow the user to resize the columns
+	Reorderable = HUI_BIT(9), /// reserved, not implemented
+	BordersV = HUI_BIT(10), /// draw only the vertical inner borders
+	BordersH = HUI_BIT(11), /// draw only the horizontal inner borders
 };
 HUI_ENUM_AS_FLAGS(TableFlags);
 
@@ -567,9 +567,9 @@ enum class ScrollToItemSnapMode
 enum class TableColumnFlags : u32
 {
 	None = 0,
-	Fixed = HUI_BIT(0), // Cannot be resized
-	FixedResize = HUI_BIT(1), // Can be resized, but maintains fixed pixel width when other columns resize
-	Stretch = HUI_BIT(2), // Resizes proportionally to fill available space
+	Fixed = HUI_BIT(0), /// cannot be resized by the user, keeps its specified size
+	FixedResize = HUI_BIT(1), /// can be resized by the user, but keeps its pixel width when other columns resize
+	Stretch = HUI_BIT(2), /// resizes proportionally to fill the available space
 };
 HUI_ENUM_AS_FLAGS(TableColumnFlags);
 
@@ -2447,10 +2447,8 @@ struct AnimationEditorState
 struct AnimationEditorSettings
 {
 	bool useThemeColors = true; /// if true, the Animation editor colors are derived from the current theme
-	bool showToolbar = true; /// if false the built in toolbar is hidden, use animationEditorAction for a custom toolbar
 	f32 defaultHeight = 320; /// the default widget height when no height is provided
 	f32 channelListWidth = 240; /// the width of the channels list panel
-	f32 toolbarHeight = 30; /// the height of the toolbar
 	f32 rulerHeight = 24; /// the height of the time ruler
 	f32 rowHeight = 22; /// the height of a channel row
 	f32 channelScrollbarWidth = 8; /// the width of the channel list scrollbar
@@ -2464,9 +2462,6 @@ struct AnimationEditorSettings
 	f32 keyframeLineWidth = 2.0f; /// the width of the line connecting the keys in the keyframes view
 	f32 tangentHandleLength = 40; /// the horizontal length of a tangent handle in pixels
 	f32 tangentHandleRadius = 4; /// the radius of a tangent handle marker in pixels
-	f32 toolbarValueFieldWidth = 120; /// the width of a selected key combo slider in the toolbar
-	f32 toolbarTimeFieldWidth = 140; /// the width of the selected key time combo slider in the toolbar
-	f32 toolbarTagFieldWidth = 140; /// the width of the selected key tag input in the toolbar
 	f32 valueAxisWidth = 54; /// the width of the value axis shown in curves mode
 	f32 minPixelsPerSecond = 10; /// the minimum horizontal zoom
 	f32 maxPixelsPerSecond = 4000; /// the maximum horizontal zoom
@@ -2482,7 +2477,6 @@ struct AnimationEditorSettings
 	Color textColor = Color::fromU8(220, 224, 230); /// the primary text color
 	Color dimTextColor = Color::fromU8(140, 146, 156); /// the secondary text color
 	Color keySelectedColor = Color::fromU8(55, 185, 255); /// the selected key color
-	Color toolbarToggleColor = Color::fromU8(150, 75, 20); /// the background of a toggled-on Animation editor toolbar button
 	Color playheadColor = Color::white; /// the time cursor color
 	Color selectionFillColor = Color::fromU8(55, 185, 255, 35); /// the box selection fill color
 	Color selectionBorderColor = Color::fromU8(55, 185, 255, 180); /// the box selection border color
@@ -3007,6 +3001,14 @@ struct MarkdownSettings
 	f32 codeButtonMargin = 8; /// the code block copy button margin from the panel corner at 100% ui scale
 };
 
+/// Settings for the table widget
+struct TableSettings
+{
+	f32 defaultColumnWidth = 100; /// the initial column width at 100% ui scale
+	f32 minColumnWidth = 10; /// the minimum column width at 100% ui scale
+	f32 resizeHandleWidth = 4; /// the column resize hit area width at 100% ui scale
+};
+
 /// Various HorusUI per-context global settings
 struct Settings
 {
@@ -3023,6 +3025,7 @@ struct Settings
 	PlotSettings plot; /// settings for the plot widget
 	Plot3DSettings plot3d; /// settings for the 3D plot widget
 	MarkdownSettings markdown; /// settings for the markdown widget
+	TableSettings table; /// settings for the table widget
 	Point defaultLayoutPadding = {10, 10};
 	Point defaultScrollViewPadding = { 10, 10 };
 	Point defaultWidgetPadding = { 0, 0 };
@@ -3302,8 +3305,7 @@ struct InspectorParams
 	f32 labelColumnWidth = 110.0f;
 	Point* scrollOffset = nullptr; /// persistent scroll position, nullptr uses internal state
 };
-/// The animation editor toolbar actions, can be used to build a custom toolbar
-/// when the built in one is hidden with AnimationEditorSettings::showToolbar
+/// The animation editor toolbar actions, used by the application to build its own toolbar
 enum class AnimationEditorAction
 {
 	Play, /// toggles playback, restarts from the beginning when the cursor is at the end
@@ -4036,7 +4038,7 @@ HUI_API void idPop();
 /// Begin a table widget
 /// \param id the unique widget id
 /// \param columnCount the number of columns
-/// \param height the table height, if zero or negative it uses the remaining layout height
+/// \param height the table body height, if greater than zero the body scrolls vertically at this height, otherwise the table grows to fit its rows
 /// \param flags the table flags
 /// \return true if there is space to draw the table and its layout was begun
 HUI_API bool tableBegin(const char* id, u32 columnCount, f32 height = -1, TableFlags flags = TableFlags::None);
@@ -4044,17 +4046,21 @@ HUI_API bool tableBegin(const char* id, u32 columnCount, f32 height = -1, TableF
 HUI_API void tableEnd();
 /// Start the table header row, all cells drawn after this until the first tableRowNext make the header row
 HUI_API void tableStartHeader();
-/// Configure a table column
+/// Configure a table column. The size is in ui units and is auto-detected:
+/// 0 fills the remaining space, values up to 1 are fill weights and values above 1 are fixed sizes.
 /// \param columnIndex the column index to configure
-/// \param size the column size in pixels
+/// \param size the column size or fill weight
 /// \param flags the column flags (default TableColumnFlags::None)
 HUI_API void tableColumnSetup(u32 columnIndex, f32 size, TableColumnFlags flags = TableColumnFlags::None);
-/// End the current table row and move to the next one
+/// End the current table row and move to the next one. When the table has no header, call this once after
+/// tableBegin to start the first row.
 HUI_API void tableRowNext();
 /// Set the background color of the current table row
 /// \param color the row color
 HUI_API void tableRowSetColor(const Color& color);
-/// Move to the next cell in the current table row
+/// Move to the next cell in the current table row. When columnSpan is greater than 1 the current
+/// cell is expanded to span that many columns instead of advancing to a new cell; call it before
+/// drawing the content of the expanded cell.
 /// \param columnSpan the number of columns this cell spans (default 1)
 HUI_API void tableCellNext(u32 columnSpan = 1);
 /// \return the rect of the current table cell, in window coordinates
@@ -4063,8 +4069,8 @@ HUI_API Rect tableCellGetRect();
 /// \param color the cell color
 HUI_API void tableCellSetColor(const Color& color);
 /// Push the current cell padding and set a new one
-/// \param paddingX the new horizontal cell padding
-/// \param paddingY the new vertical cell padding
+/// \param paddingX the new horizontal cell padding at 100% ui scale
+/// \param paddingY the new vertical cell padding at 100% ui scale
 HUI_API void tableCellPaddingPush(f32 paddingX, f32 paddingY);
 /// Pop the previous cell padding
 HUI_API void tableCellPaddingPop();
@@ -4641,8 +4647,8 @@ HUI_API bool dropdown(const char* id, i32& selectedIndex, const char** items, u3
 HUI_API bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, const char** items, u32 itemCount, f32 height = 200.0f, u32 dragDropUserType = 0);
 
 /// Draw an animation editor widget with a channels list, time ruler, keyframe and curve editing.
-/// Vector channels can be expanded into component lanes, shown in both view modes. The + Key
-/// toolbar button and the double click add a key at the playhead or the clicked position; when
+/// Vector channels can be expanded into component lanes, shown in both view modes. The AddKey
+/// action and the double click add a key at the playhead or the clicked position; when
 /// specific sub-channels are selected, the new key belongs only to them (the key's components
 /// mask), otherwise it covers all the channel components.
 /// \param id unique widget id
@@ -4760,7 +4766,7 @@ HUI_API bool perfProfiler(const char* id, PerfProfilerState* state, f32 height =
 /// Draw a flowgraph node editor widget. Nodes are moved with the left mouse button and
 /// clicking one brings it to the front. Output slots can be dragged to compatible input
 /// slots to create connections; dragging a connected input slot detaches that link so it
-/// can be dropped on another input. The right mouse button pans the view, the mouse wheel
+/// can be dropped on another input. The middle mouse button pans the view, the mouse wheel
 /// zooms around the cursor, and double clicking a node title renames it in place. Grid, node, slot and title bar
 /// visuals come from the flowgraph theme elements; slot labels are hidden when the
 /// text becomes too small. Connections are validated with the state connection rules.
@@ -4782,7 +4788,7 @@ HUI_API bool flowgraphFitAll(FlowGraphState* state);
 /// Begin a 2D plot widget, inspired by implot. Call the plotXxx functions between
 /// plotBegin and plotEnd to add the series for the current frame. The widget keeps its
 /// own persistent view state (axes limits, pan and zoom, hidden legend entries) keyed by id.
-/// Pan with the left mouse button, zoom with the mouse wheel around the cursor, double click
+/// Pan with the left or middle mouse button, zoom with the mouse wheel around the cursor, double click
 /// to fit the axes to the data again. Holding Shift zooms/pans only the X axis, holding
 /// Control only the Y axis.
 /// \param id unique widget id

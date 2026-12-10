@@ -408,7 +408,11 @@
 	<h2>Settings</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Settings</span></code></div>
-		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling, the undo history limit and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code>, <code>perfProfiler</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code> and <code>markdown</code>.</p>
+		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling, the undo history limit and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code>, <code>perfProfiler</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code>, <code>markdown</code> and <code>table</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">TableSettings</span></code></div>
+		<p class="brief">Table widget geometry, available as <code>Settings::table</code>: the initial <code>defaultColumnWidth</code>, the <code>minColumnWidth</code> the columns can be resized to and the <code>resizeHandleWidth</code> of the column resize hit area, all at 100% ui scale.</p>
 	</div>
 
 	<h2>Services</h2>
@@ -457,10 +461,10 @@
 				<tr><td><code>ListSelectionMode</code></td><td><code>Single, Multiple</code></td><td>List selection mode.</td></tr>
 				<tr><td><code>SelectableFlags</code></td><td><code>Normal, Checkable, Checked, Selected</code></td><td>Selectable/menu-item state flags.</td></tr>
 				<tr><td><code>TreeNodeFlags</code></td><td><code>Normal, ToggleOnSelect, NoArrow</code></td><td>Tree node flags. <code>NoArrow</code> reserves the arrow space but does not draw or react to it, for leaf nodes.</td></tr>
-				<tr><td><code>TableFlags</code></td><td><code>None, FixedFit, Stretch, FixedSize, Borders, BordersOuter, BordersInner, AltRowBg, ScrollX, Resizable, Reorderable, BordersV, BordersH</code></td><td>Table flags.</td></tr>
+				<tr><td><code>TableFlags</code></td><td><code>None, FixedFit, Stretch, FixedSize, Borders, BordersOuter, BordersInner, AltRowBg, ScrollX, Resizable, Reorderable, BordersV, BordersH</code></td><td>Table flags. <code>Stretch</code> fills the table width, <code>FixedSize</code> keeps the table at the column width sum, <code>Borders*</code> choose the visible borders, <code>AltRowBg</code> alternates the row colors and <code>Resizable</code> lets the user resize the columns by dragging a column separator toward a column, which widens it while the neighbouring column absorbs the delta. <code>FixedFit</code>, <code>ScrollX</code> and <code>Reorderable</code> are reserved and not implemented.</td></tr>
 				<tr><td><code>ScrollViewFlags</code></td><td><code>None, NoBorder, NoHorizontalScroll, NoPadding</code></td><td>Scroll view flags.</td></tr>
 				<tr><td><code>ScrollToItemSnapMode</code></td><td><code>Minimal, AlignStart, AlignCenter, AlignEnd</code></td><td>How the scroll view aligns when scrolling to a widget.</td></tr>
-				<tr><td><code>TableColumnFlags</code></td><td><code>None, Fixed, FixedResize, Stretch</code></td><td>Table column sizing behavior.</td></tr>
+				<tr><td><code>TableColumnFlags</code></td><td><code>None, Fixed, FixedResize, Stretch</code></td><td>Table column sizing behavior. <code>Fixed</code> cannot be resized and keeps its size, <code>FixedResize</code> can be resized but keeps its width when other columns resize, <code>Stretch</code> fills the available space.</td></tr>
 				<tr><td><code>KeyCode</code></td><td><code>None, F1..F12, Num1..Num0, A..Z, NumLock, Scroll, numpad&hellip;, Control/Shift/Alt, Tab, Space, Enter, Esc, Backspace, &hellip;</code></td><td>Key codes.</td></tr>
 				<tr><td><code>KeyModifiers</code></td><td><code>None, Shift, Control, Alt, CapsLock</code></td><td>Key modifier flags.</td></tr>
 				<tr><td><code>MouseCursorType</code></td><td><code>Arrow, IBeam, Wait, CrossHair, ArrowWait, SizeNWSE, SizeNESW, SizeWE, SizeNS, SizeAll, No, HandPointing, Custom</code></td><td>Named mouse cursors.</td></tr>

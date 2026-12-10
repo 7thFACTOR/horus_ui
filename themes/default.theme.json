@@ -424,30 +424,30 @@
 			{
 				"width": 22,
 				"height": 26,
-				"normal": { "image": "default/dropdown", "border": 2, "color": "lightGray", "font": "normal" },
-				"disabled": { "color": "255 255 255 128" },
-				"hovered": { "image": "default/dropdown", "border": 2, "color": "white", "font": "normal" },
-				"pressed": { "image": "default/dropdown", "border": 2, "color": "darkCyan", "font": "normal" },
-				"focused": { "image": "default/dropdown", "border": 2, "color": "white", "font": "normal" }
+				"normal": { "image": "default/comboslider_left", "border": 3, "color": "120 120 120 255", "font": "normal" },
+				"disabled": { "color": "120 120 120 155" },
+				"hovered": { "image": "default/comboslider_left", "border": 3, "color": "155 200 200 255", "font": "normal" },
+				"pressed": { "image": "default/comboslider_left", "border": 3, "color": "white", "font": "normal" },
+				"focused": { "image": "default/comboslider_left", "border": 3, "color": "115 115 115 255", "font": "normal" }
 			},
 			"comboSliderMiddleButton":
 			{
 				"height": 26,
-				"normal": { "image": "default/dropdown", "border": 2, "color": "lightGray", "textColor": "white", "font": "normal" },
-				"disabled": { "color": "255 255 255 128", "textColor": "lightGray" },
-				"hovered": { "image": "default/dropdown", "border": 2, "color": "white", "textColor": "white", "font": "normal" },
-				"pressed": { "image": "default/dropdown", "border": 2, "color": "darkCyan", "textColor": "white", "font": "normal" },
-				"focused": { "image": "default/dropdown", "border": 2, "color": "white", "textColor": "white", "font": "normal" }
+				"normal": { "image": "default/comboslider_middle", "border": 3, "color": "120 120 120 255", "textColor": "white", "font": "normal" },
+				"disabled": { "color": "120 120 120 155", "textColor": "lightGray" },
+				"hovered": { "image": "default/comboslider_middle", "border": 3, "color": "155 200 200 255", "textColor": "white", "font": "normal" },
+				"pressed": { "image": "default/comboslider_middle", "border": 3, "color": "white", "textColor": "white", "font": "normal" },
+				"focused": { "image": "default/comboslider_middle", "border": 3, "color": "115 115 115 255", "textColor": "white", "font": "normal" }
 			},
 			"comboSliderRightButton":
 			{
 				"width": 22,
 				"height": 26,
-				"normal": { "image": "default/dropdown", "border": 2, "color": "lightGray", "font": "normal" },
-				"disabled": { "color": "255 255 255 128" },
-				"hovered": { "image": "default/dropdown", "border": 2, "color": "white", "font": "normal" },
-				"pressed": { "image": "default/dropdown", "border": 2, "color": "darkCyan", "font": "normal" },
-				"focused": { "image": "default/dropdown", "border": 2, "color": "white", "font": "normal" }
+				"normal": { "image": "default/comboslider_right", "border": 3, "color": "120 120 120 255", "font": "normal" },
+				"disabled": { "color": "120 120 120 155" },
+				"hovered": { "image": "default/comboslider_right", "border": 3, "color": "155 200 200 255", "font": "normal" },
+				"pressed": { "image": "default/comboslider_right", "border": 3, "color": "white", "font": "normal" },
+				"focused": { "image": "default/comboslider_right", "border": 3, "color": "115 115 115 255", "font": "normal" }
 			},
 			"comboSliderLeftArrow":
 			{
@@ -757,7 +757,7 @@
 		{
 			"objectRefEditorBody":
 			{
-				"height":29,
+				"height":22,
 				"normal": { "image": "default/box", "border": 0, "color": "white", "textColor": "white", "font": "normal" },
 				"pressed": { "image": "default/box", "border": 0, "color": "white", "textColor": "cyan", "font": "normal" }
 			},

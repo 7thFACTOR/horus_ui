@@ -1542,12 +1542,21 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				}
 				else
 				{
-					runtime.dragType = FlowGraphWidgetState::DragType::Pan;
-					runtime.panStart = state->pan;
+					// right click opens the node create popup on release, it does not pan
+					runtime.dragType = FlowGraphWidgetState::DragType::RightClick;
 					runtime.dragStartMouse = mouse;
 					beginCapture();
 					consumed = true;
 				}
+			}
+			else if (event.mouse.button == MouseButton::Middle)
+			{
+				// middle mouse drag pans the view
+				runtime.dragType = FlowGraphWidgetState::DragType::Pan;
+				runtime.panStart = state->pan;
+				runtime.dragStartMouse = mouse;
+				beginCapture();
+				consumed = true;
 			}
 		}
 
@@ -1619,6 +1628,10 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				state->pan = runtime.panStart + (mouse - runtime.dragStartMouse);
 				changed = true;
 				layoutDirty = true;
+				consumed = true;
+			}
+			else if (runtime.dragType == FlowGraphWidgetState::DragType::RightClick)
+			{
 				consumed = true;
 			}
 			else if (runtime.dragType == FlowGraphWidgetState::DragType::Link)
@@ -1720,21 +1733,28 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				}
 			}
 			else if (event.mouse.button == MouseButton::Right
-				&& runtime.dragType == FlowGraphWidgetState::DragType::Pan)
+				&& runtime.dragType == FlowGraphWidgetState::DragType::RightClick)
 			{
 				Point move = mouse - runtime.dragStartMouse;
 				bool clicked = fabsf(move.x) <= 2.0f && fabsf(move.y) <= 2.0f;
 
 				runtime.dragType = FlowGraphWidgetState::DragType::None;
 
-				// right click without dragging opens the node create popup,
-				// right drag still pans the view
+				// right click without dragging opens the node create popup
 				if (clicked)
 				{
 					resetPendingLink();
 					openCreateMenu(runtime.dragStartMouse);
 				}
 
+				endCapture();
+				forceRepaint();
+				consumed = true;
+			}
+			else if (event.mouse.button == MouseButton::Middle
+				&& runtime.dragType == FlowGraphWidgetState::DragType::Pan)
+			{
+				runtime.dragType = FlowGraphWidgetState::DragType::None;
 				endCapture();
 				forceRepaint();
 				consumed = true;
