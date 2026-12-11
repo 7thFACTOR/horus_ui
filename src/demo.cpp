@@ -5665,6 +5665,10 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		sameLine();
 		sliderFloat("##lineHeightSlider", 0.0f, 1.0f, demo.sliderFloatVal);
 
+		char lineHeightInfo[96];
+		snprintf(lineHeightInfo, sizeof(lineHeightInfo), "lineGetHeight: %.1f (%.1f px)", lineGetHeight(), lineGetHeight() * scaleGet());
+		label(lineHeightInfo);
+
 		space();
 		label("widgetSetNextHeight override:");
 		widgetSetNextHeight(32.0f);
@@ -6060,8 +6064,8 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		textInput("##tiHex", demo.textHex, sizeof(demo.textHex), TextInputFlags::HexOnly);
 
 		space();
-		label("With default placeholder text:");
-		textInput("##tiDefault", demo.textDefault, sizeof(demo.textDefault), TextInputFlags::None, "Type here...");
+		label("With placeholder text and clear button:");
+		textInput("##tiDefault", demo.textDefault, sizeof(demo.textDefault), TextInputFlags::ShowClearButton, "Type here...");
 
 		space();
 		label("Auto select all on focus:");

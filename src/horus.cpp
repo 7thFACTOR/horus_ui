@@ -1978,6 +1978,22 @@ f32 spacingGet()
 	return ctx->spacing;
 }
 
+f32 lineGetHeight()
+{
+	if (ctx->settings.lineHeight > 0.0f)
+		return ctx->settings.lineHeight;
+
+	// fall back to the theme's default text line height when the global override is disabled
+	auto& bodyElem = ctx->theme->getElement(WidgetElementId::LabelBody);
+	f32 bodyHeight = bodyElem.normalState().height;
+	Font* font = bodyElem.normalState().font;
+
+	if (font)
+		bodyHeight = std::max(bodyHeight, font->getMetrics().height / ctx->scale);
+
+	return bodyHeight + ctx->padding[(i32)PaddingType::Widget].y * 2.0f;
+}
+
 f32 sameLineSpacingGet()
 {
 	return ctx->sameLine.spacing;

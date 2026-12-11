@@ -296,6 +296,10 @@ bool popupClickedOutside()
 	{
 		auto& popup = ctx->popupStack[ctx->popupIndex - 1];
 
+		// a modal popup only closes through the application, not when clicking outside
+		if (has(popup.flags, PopupFlags::Modal))
+			return false;
+
 		Rect rc = {
 			popup.position.x,
 			popup.position.y,
@@ -356,115 +360,6 @@ bool popupPressedEscape()
 bool popupMustClose()
 {
 	return popupPressedEscape() || popupClickedOutside();
-}
-
-MessageBoxButtons messageBox(
-	const char* title,
-	const char* message,
-	MessageBoxButtons buttons,
-	MessageBoxImage img,
-	u32 width,
-	HImage customImg)
-{
-	ThemeElement* imageElem = nullptr;
-
-	switch (img)
-	{
-	case hui::MessageBoxImage::Error:
-		imageElem = &ctx->theme->getElement(WidgetElementId::MessageBoxImageError);
-		break;
-	case hui::MessageBoxImage::Info:
-		imageElem = &ctx->theme->getElement(WidgetElementId::MessageBoxImageInfo);
-		break;
-	case hui::MessageBoxImage::Question:
-		imageElem = &ctx->theme->getElement(WidgetElementId::MessageBoxImageQuestion);
-		break;
-	case hui::MessageBoxImage::Warning:
-		imageElem = &ctx->theme->getElement(WidgetElementId::MessageBoxImageWarning);
-		break;
-	default:
-		break;
-	}
-
-	hui::popupBegin(title, (f32)500, PopupFlags::FadeBackground | PopupFlags::Centered);
-	auto fnt = ctx->theme->getFont("title");
-	hui::tintPush(Color::cyan);
-
-	if (fnt)
-	{
-		hui::labelCustomFont(title, fnt);
-	}
-	else
-	{
-		hui::label(title);
-	}
-
-	hui::tintPop();
-	hui::line();
-
-	// body and image, a borderless table with two columns keeps the image at the top of the body
-	if (tableBegin("##messageBoxBody", 2, 0, TableFlags::Stretch))
-	{
-		tableColumnSetup(0, 0.8f);
-		tableColumnSetup(1, 0.2f);
-		tableRowNext();
-		markdown("##messageBoxBodyMarkdown", message, MarkdownFlags::Selectable);
-		tableCellNext();
-		image((HImage)imageElem->normalState().image, 0, HAlignType::Right, VAlignType::Top);
-		tableEnd();
-	}
-
-	hui::space(10);
-
-	MessageBoxButtons returnBtns = MessageBoxButtons::None;
-
-	bool firstButton = true;
-
-	auto messageBoxButton = [&](const char* label, MessageBoxButtons result)
-	{
-		if (!firstButton)
-			hui::sameLine();
-
-		firstButton = false;
-
-		if (hui::button(label))
-			returnBtns |= result;
-	};
-
-	if (!!(buttons & MessageBoxButtons::Ok))
-		messageBoxButton("OK", MessageBoxButtons::Ok);
-
-	if (!!(buttons & MessageBoxButtons::Yes))
-		messageBoxButton("Yes", MessageBoxButtons::Yes);
-
-	if (!!(buttons & MessageBoxButtons::No))
-		messageBoxButton("No", MessageBoxButtons::No);
-
-	if (!!(buttons & MessageBoxButtons::Cancel))
-		messageBoxButton("Cancel", MessageBoxButtons::Cancel);
-
-	if (!!(buttons & MessageBoxButtons::Retry))
-		messageBoxButton("Retry", MessageBoxButtons::Retry);
-
-	if (!!(buttons & MessageBoxButtons::Abort))
-		messageBoxButton("Abort", MessageBoxButtons::Abort);
-
-	if (popupMustClose())
-	{
-		returnBtns = MessageBoxButtons::Abort
-			| MessageBoxButtons::Cancel
-			| MessageBoxButtons::ClosedByEscape
-			| MessageBoxButtons::No;
-		popupClose();
-	}
-	else if (!!returnBtns)
-	{
-		popupClose();
-	}
-
-	hui::popupEnd();
-
-	return returnBtns;
 }
 
 }

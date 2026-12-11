@@ -74,8 +74,9 @@ bool textInput(
 		}
 	}
 
-	// show clear image only when defaultText is provided and the current text is not empty.
-	bool showClearImage = defaultText && strcmp(text, "") && strcmp(defaultText, "");
+	// show the clear image when requested by the flag or when a hint is provided,
+	// and the current text is not empty
+	bool showClearImage = (has(flags, TextInputFlags::ShowClearButton) || defaultText) && text && text[0];
 
 	// compute clear-filter hit rect here as well so the clear image can be hovered
 	// even when the field is not focused (processEvent is only called for active editor).

@@ -474,7 +474,8 @@ enum class TextInputFlags : u32
 	NumericOnly = HUI_BIT(1),
 	HexOnly = HUI_BIT(2),
 	Custom = HUI_BIT(3),
-	AutoSelectAll = HUI_BIT(4)
+	AutoSelectAll = HUI_BIT(4),
+	ShowClearButton = HUI_BIT(5) /// show the clear button while the text is not empty
 };
 HUI_ENUM_AS_FLAGS(TextInputFlags);
 
@@ -849,7 +850,8 @@ enum class PopupFlags : u32
 	TopMost = HUI_BIT(7), /// set to have this popup top most
 	IsMenu = HUI_BIT(8), /// internal, when this popup is a menu
 	LayerOnMouseInside = HUI_BIT(9), /// internal: acts as an upper input layer while the mouse is inside the popup bounds
-	NoScale = HUI_BIT(10) /// don't scale the popup width by the current UI scale
+	NoScale = HUI_BIT(10), /// don't scale the popup width by the current UI scale
+	Modal = HUI_BIT(11) /// clicking outside does not close the popup; escape still does
 };
 HUI_ENUM_AS_FLAGS(PopupFlags);
 
@@ -4148,6 +4150,9 @@ HUI_API void widgetPaddingPop();
 
 /// \return the current vertical spacing value
 HUI_API f32 spacingGet();
+
+/// \return the current widget line height in unscaled ui units, including padding
+HUI_API f32 lineGetHeight();
 
 /// \param type which padding stack to read
 /// \return the current horizontal left and right side padding value
