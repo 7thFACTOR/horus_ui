@@ -76,8 +76,10 @@ For purists: the library was 80% done pre-AI, work done for over 5 years before.
 - Linux: ```sh ./setup.sh```
 
 ## PREREQUISITES
+C++20 compiler, the build scripts pass `/std:c++20` on Windows and `-std=c++20` on Linux.
+
 **Windows:**
-	Microsoft Visual Studio 2022
+	Microsoft Visual Studio 2022 or 2026
 
 **Linux:**
 g++ (C++20)
