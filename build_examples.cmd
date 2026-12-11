@@ -34,8 +34,12 @@ for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Mi
 
 echo %InstallDir%
 
+rem visual studio 2026 generates the new .slnx solution format
+set "SOLUTION=.\build\horus_examples.sln"
+if exist ".\build\horus_examples.slnx" set "SOLUTION=.\build\horus_examples.slnx"
+
 if exist "%InstallDir%\MSBuild\Current\Bin\MSBuild.exe" (
-	"%InstallDir%\MSBuild\Current\Bin\MSBuild.exe" .\build\horus_examples.sln /m:4 /property:Configuration=%CONFIG%
+	"%InstallDir%\MSBuild\Current\Bin\MSBuild.exe" "%SOLUTION%" /m:4 /property:Configuration=%CONFIG%
 )
 
 endlocal

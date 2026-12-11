@@ -1,22 +1,28 @@
 @echo off
 setlocal EnableExtensions
 
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "CMAKE_EXE=cmake"
 set "GENERATOR=Visual Studio 17 2022"
-
-rem Prefer Visual Studio 2026 (v18) when it is installed and CMake knows it.
-if not defined VSWHERE set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "VS_DIR="
+set "VS_MAJOR="
 
 if exist "%VSWHERE%" (
-	for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -version "[18.0,19.0)" -products * -property installationPath`) do set "VS2026_DIR=%%i"
+	for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -property installationPath`) do set "VS_DIR=%%i"
+	for /f "usebackq tokens=1 delims=." %%i in (`"%VSWHERE%" -latest -products * -property installationVersion`) do set "VS_MAJOR=%%i"
 )
 
-if defined VS2026_DIR (
-	cmake --help 2>nul | findstr /C:"Visual Studio 18 2026" >nul
+rem prefer the cmake bundled with visual studio, it knows the newest generator
+if defined VS_DIR if exist "%VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" set "CMAKE_EXE=%VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+
+rem pick the visual studio 2026 generator when the chosen cmake supports it
+if "%VS_MAJOR%"=="18" (
+	"%CMAKE_EXE%" --help 2>nul | findstr /C:"Visual Studio 18 2026" >nul
 	if not errorlevel 1 set "GENERATOR=Visual Studio 18 2026"
 )
 
 if not exist "%~dp0build" md "%~dp0build"
 cd /d "%~dp0build"
-cmake -G "%GENERATOR%" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOpenGL_GL_PREFERENCE=GLVND ../examples
+"%CMAKE_EXE%" -G "%GENERATOR%" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOpenGL_GL_PREFERENCE=GLVND ../examples
 
 endlocal

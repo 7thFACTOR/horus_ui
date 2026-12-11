@@ -94,6 +94,7 @@ X11/Xext/Xi and OpenGL development headers are needed, use:
 **Windows:**
 - Execute: ```generate_examples.cmd```
 - Or execute ```build_examples.cmd``` to generate and build in one step
+- Execute ```generate_examples_clang.cmd``` to generate a solution that builds with the ClangCL toolset (clang targeting the msvc abi) in ```build_clang```
 - Open and compile: ```build/horus_examples.sln```
 - Run generated files from ```./bin``` folder
 
