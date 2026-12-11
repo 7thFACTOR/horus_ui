@@ -13,7 +13,8 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 
 	ctx->setLabelAndId(label);
 
-	auto textSize = checkBodyElem.normalState().font->computeTextSize(ctx->widgetLabel.c_str());
+	Font* useFont = fontGetCurrent(checkBodyElem.normalState().font);
+	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str());
 	auto& padding = widgetGetPadding();
 	f32 bulletTextSpacingParam = checkBodyElem.currentStyle->getParameter("bulletTextSpacing", ctx->settings.defaultBulletTextSpacing);
 	f32 bulletTextSpacing = bulletTextSpacingParam * ctx->scale;
@@ -133,7 +134,7 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 	}
 
 	ctx->renderer.cmdSetColor(checkBodyElemState->textColor);
-	ctx->renderer.cmdSetFont(checkBodyElemState->font);
+	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.cmdDrawTextInBox(
 		ctx->widgetLabel.c_str(),
 		Rect(

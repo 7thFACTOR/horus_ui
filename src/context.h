@@ -236,6 +236,7 @@ struct Context
 	LineStyle lineStyle;
 	FillStyle fillStyle;
 	std::vector<HFont> fontStack;
+	std::vector<HFont> rendererFontStack;
 
 	std::vector<u32> drawCmdIndexStack;
 	std::vector<WidgetId> focusableWidgets;

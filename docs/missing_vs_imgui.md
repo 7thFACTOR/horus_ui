@@ -148,11 +148,10 @@ Missing:
 ## 10. Fonts — partial
 
 Current API: `themeFontCreate` from file, `themeFontGet`, `fontGetMetrics`,
-`fontGetTextSize`, `fontPrecacheText`.
+`fontGetTextSize`, `fontPrecacheText`, `fontPush`, `fontPop`.
 
 Missing:
 
-- `PushFont`/`PopFont` (only `labelCustomFont` and `selectableCustomFont` exist)
 - glyph ranges builder (`ImFontGlyphRangesBuilder`), `MergeMode`, `GlyphOffset`,
   `GlyphMinAdvanceX`
 - `SetWindowFontScale`

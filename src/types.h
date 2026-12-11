@@ -55,7 +55,7 @@ struct DrawCmdLayerSplitter
 	size_t currentLayerIndex = 0;
 
 	DrawCmdLayerSplitter();
-	~DrawCmdLayerSplitter() {}
+	~DrawCmdLayerSplitter();
 	void clear();
 	void split(u32 layerCount);
 	void merge();

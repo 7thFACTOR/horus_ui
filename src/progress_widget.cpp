@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
@@ -10,6 +11,7 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	auto& backElem = ctx->theme->getElement(WidgetElementId::ProgressBack);
 	auto& fillElem = ctx->theme->getElement(WidgetElementId::ProgressFill);
 	auto& padding = widgetGetPadding();
+	Font* useFont = fontGetCurrent(fillElem.normalState().font);
 
 	if (ctx->sameLine.enabled && !ctx->widget.hasNextWidth)
 	{
@@ -18,7 +20,8 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	}
 
 	ctx->setLabelAndId(nullptr);
-	addWidget(backElem.normalState().height + padding.y * 2.0f);
+	addWidget(std::max(backElem.normalState().height,
+		showText && useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 	buttonBehavior();
 
 	const bool isSubUnit = value <= 1.0f && maxValue == 0.0f;
@@ -123,7 +126,7 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 			textRc.width = rightSide - textRc.x;
 		}
 
-		ctx->renderer.cmdSetFont(fillElemState->font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdSetColor(tintApply(textShadowColor, TintColorType::Text));
 		ctx->renderer.cmdDrawTextInBox(text.c_str(),
 			textRc, HAlignType::Right, VAlignType::Center);
@@ -138,6 +141,7 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	{
 		Rect textRc = ctx->widget.rect;
 
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdSetColor(tintApply(textShadowColor, TintColorType::Text));
 		ctx->renderer.cmdDrawTextInBox(text.c_str(),
 			ctx->widget.rect, HAlignType::Center, VAlignType::Center);

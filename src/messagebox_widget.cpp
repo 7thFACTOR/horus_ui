@@ -40,7 +40,9 @@ MessageBoxButtons messageBox(
 
 	if (fnt)
 	{
-		hui::labelCustomFont(title, fnt);
+		hui::fontPush(fnt);
+		hui::label(title);
+		hui::fontPop();
 	}
 	else
 	{

@@ -72,11 +72,13 @@ static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str,
 
 	catch (utf8::invalid_utf8 ex)
 	{
+		((char*)outUtf8Str)[0] = 0;
 		return false;
 	}
 
 	if (chars.empty())
 	{
+		((char*)outUtf8Str)[0] = 0;
 		return false;
 	}
 
@@ -111,11 +113,13 @@ static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char
 
 	catch (utf8::invalid_utf8 ex)
 	{
+		((char*)outUtf8Str)[0] = 0;
 		return false;
 	}
 
 	if (chars.empty())
 	{
+		((char*)outUtf8Str)[0] = 0;
 		return false;
 	}
 

@@ -2366,6 +2366,7 @@ struct OverlayToolbarSettings
 	f32 insertionHintThickness = 2.5f; /// the thickness of the strip insertion hint bar
 	Color insertionHintColor = Color::fromU8(70, 130, 220, 200); /// the color of the strip insertion hint bar
 	Color toolbarBackgroundColor = Color::fromU8(120, 125, 135, 80); /// the translucent gray tint of the toolbar background
+	Color gripBackgroundColor = Color::fromU8(70, 75, 85, 180); /// the background color of the drag handle area
 	f32 toolbarBorderThickness = 1.0f; /// the thickness of the border drawn around the toolbar while dragging, in pixels (scaled by the ui scale)
 	Color toolbarBorderColor = Color::fromU8(120, 125, 135, 170); /// the color of the border drawn around the toolbar while dragging
 	Color buttonPressedColor = Color::fromU8(180, 95, 20); /// the color of a toolbar button while pressed or toggled on
@@ -4013,6 +4014,13 @@ HUI_API Point fontGetTextSize(HFont font, const char* text);
 /// \return the line metrics (height, ascender, descender) of the given font
 HUI_API FontMetrics fontGetMetrics(HFont font);
 
+/// Push a font on the font stack, text widgets drawn afterwards use it until fontPop is called
+/// \param font the font to use, pushing a null font has no effect
+HUI_API void fontPush(HFont font);
+
+/// Pop the font pushed with fontPush, restoring the previous pushed font if any
+HUI_API void fontPop();
+
 /// \param image the image to get the dimensions of
 /// \return the pixel width and height of the given image, {0, 0} if the image is null
 HUI_API Point imageGetDimensions(HImage image);
@@ -4522,25 +4530,11 @@ HUI_API bool radio(const char* label, i32* currentRadioValue, i32 thisValue);
 /// \return true if it was clicked on
 HUI_API bool label(const char* label, HAlignType horizontalAlign = HAlignType::Left);
 
-/// Draw a label text widget with a custom font
-/// \param label the label's text
-/// \param font the label's font
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomFont(const char* label, HFont font, HAlignType horizontalAlign = HAlignType::Left);
-
 /// Draw a multiline label text widget (involves more logic than a single lined label)
 /// \param label the label's text
 /// \param horizontalAlign the text align mode horizontally in the current layout rectangle
 /// \return true if it was clicked on
 HUI_API bool labelMultiline(const char* label, HAlignType horizontalAlign);
-
-/// Draw a multiline label text widget with a custom font (involves more logic than a single lined label)
-/// \param label the label's text
-/// \param font the label's font
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomFontMultiline(const char* label, HFont font, HAlignType horizontalAlign = HAlignType::Left);
 
 /// Draw a label text widget with a custom color
 /// \param label the label's text
@@ -4555,22 +4549,6 @@ HUI_API bool labelCustomColor(const char* label, const Color& color, HAlignType 
 /// \param horizontalAlign the text align mode horizontally in the current layout rectangle
 /// \return true if it was clicked on
 HUI_API bool labelCustomColorMultiline(const char* label, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a label text widget with a custom font and color
-/// \param label the label's text
-/// \param font the label's font
-/// \param color the text color
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustom(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
-
-/// Draw a multiline label text widget with a custom font and color
-/// \param label the label's text
-/// \param font the label's font
-/// \param color the text color
-/// \param horizontalAlign the text align mode horizontally in the current layout rectangle
-/// \return true if it was clicked on
-HUI_API bool labelCustomMultiline(const char* label, HFont font, const Color& color, HAlignType horizontalAlign = HAlignType::Left);
 
 /// Draw a markdown document. The whole document is laid out and drawn by this single widget, so a selection can span
 /// headings, paragraphs, lists and code blocks, and the copied text keeps the document order.
@@ -5253,13 +5231,6 @@ HUI_API void plot3dDummy(const char* label, const Color& color = Color::white);
 /// \param stateFlags the state of the selectable widget
 /// \return true if it is selected
 HUI_API bool selectable(const char* label, SelectableFlags stateFlags = SelectableFlags::Normal);
-
-/// Draw a selectable label with custom font
-/// \param label the selectable's text
-/// \param font the label's text font
-/// \param stateFlags the state of the selectable widget
-/// \return true if it is selected
-HUI_API bool selectableCustomFont(const char* label, HFont font, SelectableFlags stateFlags = SelectableFlags::Normal);
 
 /// Draw a hyperlink text widget
 /// \param label the link text

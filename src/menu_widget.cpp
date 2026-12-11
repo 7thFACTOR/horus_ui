@@ -394,12 +394,13 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 {
 	auto& menuItemShortcutElem = ctx->theme->getElement(WidgetElementId::MenuItemShortcut);
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::MenuItemBody);
+	Font* useFont = fontGetCurrent(bodyElem.normalState().font);
 	bool hasImage = img != nullptr;
 	bool hasCheck = !!(stateFlags & SelectableFlags::Checkable);
 	bool isChecked = !!(stateFlags & SelectableFlags::Checked);
 
 	ctx->setLabelAndId(label);
-	addWidget(bodyElem.normalState().height, false);
+	addWidget(std::max(bodyElem.normalState().height, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f), false);
 	buttonBehavior(true);
 
 	if (
@@ -440,7 +441,7 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 	ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
 
 	// render menu item text
-	ctx->renderer.cmdSetFont(bodyElemState->font);
+	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.pushClipRect(ctx->widget.rect);
 	ctx->renderer.cmdDrawTextInBox(
 		ctx->widgetLabel.c_str(),
@@ -458,7 +459,7 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 	if (shortcut)
 	{
 		ctx->renderer.cmdSetColor(tintApply(shortcutElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(shortcutElemState->font);
+		ctx->renderer.cmdSetFont(fontGetCurrent(shortcutElemState->font));
 		ctx->renderer.cmdDrawTextInBox(
 			shortcut,
 			Rect(

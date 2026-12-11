@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <time.h>
+#include <algorithm>
 #include "context.h"
 #include "theme.h"
 #include "font.h"
@@ -213,6 +214,7 @@ static bool dateTimePickerDay(const char* label, bool selected, const Color& acc
 {
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::LabelBody);
 	auto& bodyState = bodyElem.normalState();
+	Font* useFont = fontGetCurrent(bodyState.font);
 
 	ctx->setLabelAndId(label);
 
@@ -222,7 +224,7 @@ static bool dateTimePickerDay(const char* label, bool selected, const Color& acc
 		HAlignType::Left,
 		VAlignType::Top,
 		false,
-		bodyState.font,
+		useFont,
 		true);
 
 	f32 height = bodyState.height > textSize.height / ctx->scale ? bodyState.height : textSize.height / ctx->scale;
@@ -254,7 +256,7 @@ static bool dateTimePickerDay(const char* label, bool selected, const Color& acc
 			: (ctx->widget.hovered || ctx->widget.pressed ? backgroundState->textColor : bodyState.textColor);
 
 		ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(bodyState.font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
 	}
 
@@ -427,15 +429,16 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 	auto& pickerState = ctx->dateTimePickerStates[pickerId];
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ButtonBody);
 	auto& btnBodyNormalState = btnBodyElem.normalState();
+	Font* useFont = fontGetCurrent(btnBodyNormalState.font);
 	DateTime displayValue = *inOutDateTime;
 	char dateText[64];
 	dateTimeNormalize(displayValue);
 	dateTimeFormatValue(displayValue, flags, dateText, sizeof(dateText));
 
-	auto textWidth = btnBodyNormalState.font->computeTextSize(dateText);
+	auto textWidth = useFont->computeTextSize(dateText);
 	ctx->widget.customWidth = btnBodyNormalState.border * 2.0f + textWidth.width / ctx->scale;
 	ctx->widget.hasCustomWidth = true;
-	addWidget(btnBodyNormalState.height);
+	addWidget(std::max(btnBodyNormalState.height, textWidth.height / ctx->scale));
 	buttonBehavior();
 
 	auto btnBodyElemState = &btnBodyElem.normalState();
@@ -470,12 +473,12 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 			};
 
 			ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textShadow.color, TintColorType::Text));
-			ctx->renderer.cmdSetFont(btnBodyElemState->font);
+			ctx->renderer.cmdSetFont(useFont);
 			ctx->renderer.cmdDrawTextInBox(dateText, shadowRect, HAlignType::Center, VAlignType::Center, true);
 		}
 
 		ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(btnBodyElemState->font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(dateText, ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
 	}
 

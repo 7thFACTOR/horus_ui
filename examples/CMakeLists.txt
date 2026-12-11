@@ -8,6 +8,13 @@ if(WIN32)
 	add_definitions(-DPLATFORM_WIN)
 	add_definitions(/W0)
 	add_definitions(/MP8)
+
+	# clang-cl does not echo each compiled file by default, unlike cl.exe,
+	# which leaves the build output without any per-file progress
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+		add_definitions(/showFilenames)
+	endif()
+
 	set(WINDOWS 1)
 endif(WIN32)
 

@@ -12,7 +12,7 @@ namespace hui
 static Font* hierarchyGetFont()
 {
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
-	Font* fnt = bodyElem.normalState().font;
+	Font* fnt = fontGetCurrent(bodyElem.normalState().font);
 
 	if (!fnt)
 	{

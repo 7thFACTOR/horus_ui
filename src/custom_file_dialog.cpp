@@ -606,9 +606,14 @@ bool customFileDialog(
 				SelectableFlags selFlags = (i == (u32)state.selectedIndex)
 					? SelectableFlags::Selected
 					: SelectableFlags::Normal;
-				bool clicked = entry.isDirectory
-					? selectableCustomFont(entryLabel.c_str(), folderFont, selFlags)
-					: selectable(entryLabel.c_str(), selFlags);
+
+				if (entry.isDirectory)
+					fontPush(folderFont);
+
+				bool clicked = selectable(entryLabel.c_str(), selFlags);
+
+				if (entry.isDirectory)
+					fontPop();
 
 				if (clicked)
 				{

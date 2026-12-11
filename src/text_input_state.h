@@ -34,6 +34,7 @@ struct TextInputState
 	void formatValue(Utf32String& value);
 
 	struct ThemeElement* themeElement = nullptr;
+	struct Font* font = nullptr;
 	Rect rect;
 	Rect clipRect;
 	Utf32String text;

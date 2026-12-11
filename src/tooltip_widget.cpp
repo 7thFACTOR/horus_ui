@@ -21,8 +21,9 @@ bool tooltip(const char* text)
 	{
 		ctx->tooltip.wasShown = true;
 		auto& bodyElemState = ctx->theme->getElement(WidgetElementId::TooltipBody).normalState();
+		Font* useFont = fontGetCurrent(bodyElemState.font);
 
-		FontTextSize fsize = bodyElemState.font->computeTextSize(text);
+		FontTextSize fsize = useFont->computeTextSize(text);
 		Rect rect = {
 			ctx->tooltip.position.x + ctx->tooltip.offsetFromCursor + bodyElemState.border * ctx->scale,
 			ctx->tooltip.position.y + ctx->tooltip.offsetFromCursor + bodyElemState.border * ctx->scale,
@@ -62,7 +63,7 @@ bool tooltip(const char* text)
 			bodyElemState.image, bodyElemState.border, rc, ctx->scale);
 
 		ctx->renderer.cmdSetColor(bodyElemState.textColor);
-		ctx->renderer.cmdSetFont(bodyElemState.font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(
 			text, rect,
 			HAlignType::Center, VAlignType::Center);

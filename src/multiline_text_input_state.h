@@ -25,6 +25,7 @@ struct MultilineTextInputState
 	void ensureCaretVisible();
 
 	struct ThemeElement* themeElement = nullptr;
+	struct Font* font = nullptr;
 	Rect rect;
 	Rect clipRect;
 	Rect scrollbarRectV;

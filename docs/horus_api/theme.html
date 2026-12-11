@@ -414,6 +414,15 @@
 		<div class="prototype"><code><span class="ret">FontMetrics</span> <span class="fn">fontGetMetrics</span>(<span class="prm">HFont</span> font)</code></div>
 		<p class="brief">Return the line metrics (height, ascender, descender) of the given font.</p>
 	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">fontPush</span>(<span class="prm">HFont</span> font)</code></div>
+		<p class="brief">Push a font on the font stack; text widgets drawn afterwards use it until fontPop is called.</p>
+		<ul class="params"><li><span class="pname">font</span> the font to use, pushing a null font has no effect</li></ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">fontPop</span>()</code></div>
+		<p class="brief">Pop the font pushed with fontPush, restoring the previous pushed font if any.</p>
+	</div>
 
 	<h2>Translations</h2>
 	<div class="member">

@@ -13,12 +13,13 @@ bool button(const char* label)
 
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ButtonBody);
 	auto& btnBodyNormalState = btnBodyElem.normalState();
-	auto textWidth = btnBodyNormalState.font->computeTextSize(ctx->widgetLabel.c_str());
+	Font* useFont = fontGetCurrent(btnBodyNormalState.font);
+	auto textWidth = useFont->computeTextSize(ctx->widgetLabel.c_str());
 
 	// customWidth and the height passed to addWidget() are scaled internally, so avoid double scaling here
 	ctx->widget.customWidth = btnBodyNormalState.border * 2.0f + textWidth.width / ctx->scale;
 	ctx->widget.hasCustomWidth = true;
-	addWidget(btnBodyNormalState.height);
+	addWidget(std::max(btnBodyNormalState.height, textWidth.height / ctx->scale));
 	buttonBehavior(false, ctx->widget.focusable);
 
 	auto btnBodyElemState = &btnBodyElem.normalState();
@@ -34,6 +35,8 @@ bool button(const char* label)
 
 	if (ctx->widget.visible)
 	{
+		Font* stateFont = fontGetCurrent(btnBodyElemState->font);
+
 		ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->color, TintColorType::Body));
 		
 		Image* bodyImage = btnBodyElemState->image;
@@ -63,7 +66,7 @@ bool button(const char* label)
 				textRect.height
 			};
 			ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textShadow.color, TintColorType::Text));
-			ctx->renderer.cmdSetFont(btnBodyElemState->font);
+			ctx->renderer.cmdSetFont(stateFont);
 			ctx->renderer.cmdDrawTextInBox(
 				ctx->widgetLabel.c_str(),
 				shadowRect,
@@ -73,7 +76,7 @@ bool button(const char* label)
 
 		// draw main text
 		ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(btnBodyElemState->font);
+		ctx->renderer.cmdSetFont(stateFont);
 		ctx->renderer.cmdDrawTextInBox(
 			ctx->widgetLabel.c_str(),
 			textRect,

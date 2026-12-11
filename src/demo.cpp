@@ -170,6 +170,7 @@ struct DemoState
 	char textDefault[256] = "";
 	char textPassword[256] = "secret";
 	char textAutoSelect[256] = "Select me";
+	char textPushedFont[256] = "Pushed font input";
 
 	// IME composition observer, updated from the raw TextEditing event stream
 	char imeComposition[64] = "";
@@ -230,6 +231,7 @@ struct DemoState
 	f32 comboSliderFloatRanged = 0.5f;
 	f32 comboSliderNullFloat = 0.75f;
 	bool comboSliderNullAssigned = false;
+	f32 comboSliderPushedFont = 0.0f;
 
 	// circularSlider
 	f32 circularVal = 0.5f;
@@ -3512,21 +3514,34 @@ void showDemo()
 		labelCustomColorMultiline("This is a cyan multiline label with custom color that wraps across lines.", Color::cyan, HAlignType::Left);
 
 		space();
-		label("Custom font + color labels:");
+		label("Pushed font labels (fontPush / fontPop):");
 		HFont titleFont = themeFontGet("title");
 		HFont headingFont = themeFontGet("heading");
 		HFont italicFont = themeFontGet("normal-italic");
 
-		labelCustomFont("Title Font Label", titleFont);
-		labelCustomFont("Heading Font Label", headingFont);
-		labelCustom("Title + magenta center", titleFont, Color::magenta, HAlignType::Center);
-		labelCustom("Heading + yellow right", headingFont, Color::yellow, HAlignType::Right);
-		labelCustom("Italic + sky left", italicFont, Color::sky);
-		labelCustomMultiline("Italic + green multiline wrapping text with custom font and color.", italicFont, Color::green, HAlignType::Center);
+		fontPush(titleFont);
+		label("Title Font Label");
+		labelCustomColor("Title + magenta center", Color::magenta, HAlignType::Center);
+		fontPop();
+
+		fontPush(headingFont);
+		label("Heading Font Label");
+		labelCustomColor("Heading + yellow right", Color::yellow, HAlignType::Right);
+		fontPop();
+
+		fontPush(italicFont);
+		labelCustomColor("Italic + sky left", Color::sky);
+		labelCustomColorMultiline("Italic + green multiline wrapping text with custom font and color.", Color::green, HAlignType::Center);
+		fontPop();
 
 		space();
-		label("Italic label:");
-		labelCustomFont("This label uses italic font", italicFont);
+		label("Pushed font on widgets with text (fontPush / fontPop):");
+
+		fontPush(headingFont);
+		button("Button with pushed font");
+		textInput("##tiPushedFont", demo.textPushedFont, sizeof(demo.textPushedFont));
+		comboSliderFloat(&demo.comboSliderPushedFont, 1.0f, 1.0f, "%.2f");
+		fontPop();
 		widgetPopDisabled();
 		expandableEnd();
 	}
@@ -4319,17 +4334,11 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 	space();
 	label("Floating toolbar options:");
-	static bool floatingGridEnabled = true;
 	static f32 floatingGridSize = 20.0f;
 	static bool floatingCustomSizeEnabled = false;
 	static Point floatingCustomSize = { 250, 180 };
 	static bool snapAllToolbars = false;
 
-	check("Grid Alignment", &floatingGridEnabled);
-	if (floatingGridEnabled)
-	{
-		sliderFloat("Grid Size", 5.0f, 100.0f, floatingGridSize, false, 1.0f);
-	}
 	check("Custom Size", &floatingCustomSizeEnabled);
 	if (floatingCustomSizeEnabled)
 	{
@@ -4337,7 +4346,13 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		sameLine();
 		sliderFloat("Custom Height", 100.0f, 500.0f, floatingCustomSize.y, false, 1.0f);
 	}
-	check("Snap All Toolbars", &snapAllToolbars);
+	check("Snap To Grid", &snapAllToolbars);
+
+	if (snapAllToolbars)
+	{
+		label("Grid Size:");
+		comboSliderFloatRanged(&floatingGridSize, 5.0f, 100.0f, 0.1f, 1.0f, "%.0f");
+	}
 
 	space();
 	label("Dock the main toolbar:");
@@ -5620,9 +5635,11 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		selectable("Selected item", SelectableFlags::Selected);
 
 		space();
-		label("Custom font selectables:");
+		label("Pushed font selectables:");
 		HFont headingFont = themeFontGet("heading");
-		selectableCustomFont("Selectable with Heading Font", headingFont);
+		fontPush(headingFont);
+		selectable("Selectable with Heading Font");
+		fontPop();
 		widgetPopDisabled();
 		expandableEnd();
 	}

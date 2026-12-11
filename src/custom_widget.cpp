@@ -35,16 +35,16 @@ void rendererFontSet(HFont font)
 
 void rendererFontPush(HFont font)
 {
-	ctx->fontStack.push_back((HFont)ctx->renderer.getFont());
+	ctx->rendererFontStack.push_back((HFont)ctx->renderer.getFont());
 	rendererFontSet(font);
 }
 
 void rendererFontPop()
 {
-	if (ctx->fontStack.size())
+	if (ctx->rendererFontStack.size())
 	{
-		rendererFontSet(ctx->fontStack.back());
-		ctx->fontStack.pop_back();
+		rendererFontSet(ctx->rendererFontStack.back());
+		ctx->rendererFontStack.pop_back();
 	}
 }
 

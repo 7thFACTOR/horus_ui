@@ -101,14 +101,13 @@ static Point elementContentSize(OverlayToolbarElement* e, bool vertical)
 		}
 
 		f32 arrowSize = st.iconButtonSize * 0.5f * ctx->scale;
-
-		if (vertical)
-			return Point(0, std::max(iconSize, textH + padding * 2.0f));
-
 		f32 w = textW + arrowSize + padding * 2.0f + st.elementSpacing * ctx->scale;
 
 		if (e->icon)
 			w += iconSize + st.elementSpacing * ctx->scale;
+
+		if (vertical)
+			return Point(w, std::max(iconSize, textH + padding * 2.0f));
 
 		return Point(w, 0);
 	}
@@ -128,22 +127,45 @@ static Point elementContentSize(OverlayToolbarElement* e, bool vertical)
 			textH = tsize.height;
 		}
 
+		f32 w = iconSize;
+
+		if (!hasIconOnly)
+		{
+			w = hasLabel
+				? std::max(textW, iconSize - padding * 2.0f) + padding * 2.0f
+				: padding * 2.0f;
+
+			if (hasIcon && hasLabel)
+				w += iconSize + st.elementSpacing * ctx->scale;
+		}
+
 		if (vertical)
-			return Point(0, hasIconOnly ? iconSize : std::max(iconSize, textH + padding * 2.0f));
-
-		if (hasIconOnly)
-			return Point(iconSize, 0);
-
-		f32 w = hasLabel
-			? std::max(textW, iconSize - padding * 2.0f) + padding * 2.0f
-			: padding * 2.0f;
-
-		if (hasIcon && hasLabel)
-			w += iconSize + st.elementSpacing * ctx->scale;
+			return Point(w, hasIconOnly ? iconSize : std::max(iconSize, textH + padding * 2.0f));
 
 		return Point(w, 0);
 	}
 	}
+}
+
+// width needed by a vertical toolbar so its labels fit next to the icons
+static f32 measureToolbarCrossSize(OverlayToolbar* toolbar, OverlayToolbarLayout layout)
+{
+	if (layout != OverlayToolbarLayout::Vertical)
+		return 0.0f;
+
+	const auto& st = ctx->settings.overlayToolbars;
+	f32 padding = st.elementPadding * ctx->scale;
+	f32 widest = 0.0f;
+
+	for (auto& e : toolbar->elements)
+	{
+		if (!e.visible)
+			continue;
+
+		widest = std::max(widest, elementContentSize(&e, true).x);
+	}
+
+	return widest > 0.0f ? widest + padding * 2.0f : 0.0f;
 }
 
 static Point layoutToolbarElements(OverlayToolbar* toolbar, OverlayToolbarLayout layout)
@@ -264,17 +286,22 @@ static void drawToolbarGrip(OverlayToolbarElement* e)
 	auto& btnBody = ctx->theme->getElement(WidgetElementId::ButtonBody);
 	bool hovered = e->rect.contains(ctx->mousePosition) && ctx->hoveringThisWindow;
 
+	ThemeElement::State* gripState = &ctx->theme->getElement(WidgetElementId::MenuBarBody).normalState();
+
+	// always paint the drag handle area so it stands out from the toolbar body
 	if (hovered)
 	{
 		ThemeElement::State* state = &btnBody.getState(WidgetStateType::Hovered);
 		ctx->renderer.cmdSetColor(state->color);
-		ctx->renderer.cmdDrawImageBordered(toolbarRoundRectImage(), st.roundRectBorder, e->rect, ctx->scale);
+		gripState = state;
 		ctx->mouseCursor = MouseCursorType::SizeAll;
 	}
+	else
+	{
+		ctx->renderer.cmdSetColor(st.gripBackgroundColor);
+	}
 
-	ThemeElement::State* gripState = &ctx->theme->getElement(WidgetElementId::MenuBarBody).normalState();
-	if (hovered)
-		gripState = &btnBody.getState(WidgetStateType::Hovered);
+	ctx->renderer.cmdDrawImageBordered(toolbarRoundRectImage(), st.roundRectBorder, e->rect, ctx->scale);
 
 	Rect inner = e->rect.contract(st.elementPadding * ctx->scale);
 	drawToolbarIcon(gripState, toolbarGripImage(), inner);
@@ -658,11 +685,17 @@ static ToolbarDockResult computeToolbarDock(OverlayToolbar* toolbar, OverlayDock
 	f32 newStart = result.snapToEnd ? (stripMain - (total - passed) - mySize) : passed;
 	f32 hintThickness = ctx->settings.overlayToolbars.insertionHintThickness * ctx->scale;
 	f32 barPos = std::max(newStart - hintThickness / 2.0f, 0.0f);
+	f32 crossSize = vertical
+		? std::max(thickness, measureToolbarCrossSize(toolbar, OverlayToolbarLayout::Vertical))
+		: thickness;
 
 	if (vertical)
 	{
+		// right docked bars grow to the left, otherwise a wide bar would hang
+		// outside the viewport edge
+		f32 toolbarX = (zone == OverlayDockZone::RightToolbar) ? strip.right() - crossSize : strip.x;
 		result.hintRect = { strip.x, strip.y + barPos, thickness, hintThickness };
-		result.toolbarRect = { strip.x, strip.y + newStart, thickness, mySize };
+		result.toolbarRect = { toolbarX, strip.y + newStart, crossSize, mySize };
 	}
 	else
 	{
@@ -869,6 +902,12 @@ void overlayToolbarEnd()
 			bool vertical = (effLayout == OverlayToolbarLayout::Vertical);
 			Rect strip = overlayToolbarGetDockZoneRect(ctx->overlayToolbars.viewportRect, toolbar->dockZone, thickness);
 			f32 main = dockedToolbarMainSize(toolbar, thickness, padding);
+			f32 crossSize = (vertical && !toolbar->collapsed)
+				? std::max(thickness, measureToolbarCrossSize(toolbar, effLayout))
+				: thickness;
+			f32 crossX = (toolbar->dockZone == OverlayDockZone::RightToolbar)
+				? strip.right() - crossSize
+				: strip.x;
 			f32 stripOffset = 0;
 
 			std::vector<OverlayToolbar*> startCluster, endCluster;
@@ -894,7 +933,7 @@ void overlayToolbarEnd()
 				f32 stripMain = vertical ? strip.height : strip.width;
 				f32 startPos = std::max(stripMain - endTotal + stripOffset, 0.0f);
 				if (vertical)
-					toolbar->rect = { strip.x, strip.y + startPos, thickness, main };
+					toolbar->rect = { crossX, strip.y + startPos, crossSize, main };
 				else
 					toolbar->rect = { strip.x + startPos, strip.y, main, thickness };
 			}
@@ -907,7 +946,7 @@ void overlayToolbarEnd()
 					stripOffset += dockedToolbarMainSize(other, thickness, padding);
 				}
 				if (vertical)
-					toolbar->rect = { strip.x, strip.y + stripOffset, thickness, main };
+					toolbar->rect = { crossX, strip.y + stripOffset, crossSize, main };
 				else
 					toolbar->rect = { strip.x + stripOffset, strip.y, main, thickness };
 			}
@@ -957,6 +996,11 @@ void overlayToolbarEnd()
 		}
 		else
 		{
+			// widen a vertical toolbar before laying out its elements, otherwise
+			// the labels are squeezed into the default thickness
+			if (effLayout == OverlayToolbarLayout::Vertical && !toolbar->useCustomSize)
+				toolbar->rect.width = std::max(toolbar->rect.width, measureToolbarCrossSize(toolbar, effLayout));
+
 			Point content = layoutToolbarElements(toolbar, effLayout);
 			if (toolbar->dockZone == OverlayDockZone::Floating)
 			{
@@ -1073,7 +1117,9 @@ void overlayToolbarEnd()
 				toolbar->dragStartMousePos = ctx->overlayToolbars.pendingDragStartMouse;
 
 				OverlayToolbarLayout dragLayout = toolbarEffectiveLayout(toolbar);
-				f32 dragInitW = toolbar->useCustomSize ? toolbar->customSize.x : thickness;
+				f32 dragInitW = toolbar->useCustomSize
+					? toolbar->customSize.x
+					: std::max(thickness, measureToolbarCrossSize(toolbar, dragLayout));
 				f32 dragInitH = toolbar->useCustomSize ? toolbar->customSize.y : thickness;
 				toolbar->rect = { toolbar->rect.x, toolbar->rect.y, dragInitW, dragInitH };
 

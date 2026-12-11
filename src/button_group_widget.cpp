@@ -27,7 +27,12 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 	auto& padding = widgetGetPadding();
 	f32 labelSideSpacing = leftElem.currentStyle->getParameter("labelSideSpacing", ctx->settings.defaultButtonGroupLabelSideSpacing);
 	f32 elemHeightUnscaled = leftElem.normalState().height;
+	Font* labelFont = fontGetCurrent(leftElem.normalState().font);
 	f32 elemHeight = (elemHeightUnscaled + padding.y * 2.0f) * ctx->scale;
+	f32 fontHeight = labelFont ? labelFont->getMetrics().height : 0.0f;
+
+	if (fontHeight > elemHeight)
+		elemHeight = fontHeight;
 
 	std::vector<f32> segmentWidths(count);
 	f32 totalWidth = 0;
@@ -49,7 +54,7 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		{
 			auto& elem = i == 0 ? leftElem : i == count - 1 ? rightElem : middleElem;
 			auto& state = elem.normalState();
-			f32 textWidth = state.font->computeTextSize(labels[i]).width / ctx->scale;
+			f32 textWidth = fontGetCurrent(state.font)->computeTextSize(labels[i]).width / ctx->scale;
 			f32 segWidth = textWidth + (state.border + labelSideSpacing) * 2.0f;
 			segmentWidths[i] = segWidth;
 			totalWidth += segWidth;
@@ -151,7 +156,7 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 				ctx->widget.rect.height
 			};
 			ctx->renderer.cmdSetColor(tintApply(elemState->textShadow.color, TintColorType::Text));
-			ctx->renderer.cmdSetFont(elemState->font);
+			ctx->renderer.cmdSetFont(fontGetCurrent(elemState->font));
 			ctx->renderer.cmdDrawTextInBox(
 				labels[i],
 				shadowRect,
@@ -161,7 +166,7 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		}
 
 		ctx->renderer.cmdSetColor(tintApply(elemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(elemState->font);
+		ctx->renderer.cmdSetFont(fontGetCurrent(elemState->font));
 		ctx->renderer.cmdDrawTextInBox(
 			labels[i],
 			ctx->widget.rect,

@@ -78,6 +78,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 	auto& leftArrowElem = ctx->theme->getElement(WidgetElementId::ComboSliderLeftArrow);
 	auto& rightArrowElem = ctx->theme->getElement(WidgetElementId::ComboSliderRightArrow);
 	auto& rangeBarElem = ctx->theme->getElement(WidgetElementId::ComboSliderRangeBar);
+	Font* useFont = fontGetCurrent(middleButtonElem.normalState().font);
 	ctx->widget.changeEnded = false;
 	f32 arrowZoneWidth = 0;
 	auto& padding = widgetGetPadding();
@@ -137,7 +138,8 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		ctx->widget.customWidth = availableWidth/ctx->scale;
 		ctx->widget.hasCustomWidth = true;
 
-		addWidget(leftButtonElem.normalState().height + padding.y * 2.0f);
+		addWidget(std::max(leftButtonElem.normalState().height,
+			useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 		buttonBehavior();
 
 		if (ctx->comboSlider.dragging && ctx->id == ctx->comboSlider.id)
@@ -541,6 +543,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 				: indeterminateTextElem.normalState();
 
 			ctx->renderer.cmdSetColor(tintApply(indeterminateState.textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(useFont);
 			ctx->renderer.cmdDrawTextInBox(indeterminateStr, middleBgRect, HAlignType::Center, VAlignType::Center);
 		}
 		else
@@ -558,6 +561,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			}
 
 			ctx->renderer.cmdSetColor(tintApply(middleButtonState->textColor, TintColorType::Body));
+			ctx->renderer.cmdSetFont(useFont);
 			ctx->renderer.cmdDrawTextInBox(str, middleBgRect, HAlignType::Center, VAlignType::Center);
 		}
 		widgetSetFocusable();

@@ -199,7 +199,12 @@ void addWidget(f32 height, bool useLineHeight)
 	if (ctx->widget.hasNextHeight)
 		height = ctx->widget.nextHeight * ctx->scale;
 	else if (useLineHeight && ctx->settings.lineHeight > 0)
-		height = ctx->settings.lineHeight * ctx->scale;
+	{
+		// text widgets grow above the line height only while a font is pushed
+		height = ctx->fontStack.empty()
+			? ctx->settings.lineHeight * ctx->scale
+			: std::max(height, ctx->settings.lineHeight) * ctx->scale;
+	}
 	else
 		height = (height + widgetGetPadding().y * 2.0f) * ctx->scale;
 
@@ -512,6 +517,7 @@ void frameBegin()
 	ctx->totalTime += ctx->settings.deltaTime;
 	ctx->sameLine.wasEnabled = false;
 	ctx->fontStack.clear();
+	ctx->rendererFontStack.clear();
 
 	ctx->padding[(i32)PaddingType::Layout] = ctx->settings.defaultLayoutPadding;
 	ctx->padding[(i32)PaddingType::ScrollView] = ctx->settings.defaultScrollViewPadding;
@@ -1793,6 +1799,25 @@ FontMetrics fontGetMetrics(HFont font)
 	}
 
 	return ((Font*)font)->getMetrics();
+}
+
+void fontPush(HFont font)
+{
+	if (!font)
+		return;
+
+	ctx->fontStack.push_back(font);
+}
+
+void fontPop()
+{
+	if (!ctx->fontStack.empty())
+		ctx->fontStack.pop_back();
+}
+
+Font* fontGetCurrent(Font* fallback)
+{
+	return ctx->fontStack.empty() ? fallback : (Font*)ctx->fontStack.back();
 }
 
 void layoutBegin(const Rect& rect)

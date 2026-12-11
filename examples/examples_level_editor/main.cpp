@@ -228,6 +228,12 @@ struct LevelEditorState
 	bool viewportPanning = false;
 	hui::Point viewportPanStartMouse = 0;
 	hui::Point viewportPanStartValue = 0;
+	hui::Point lastViewportOrigin = 0;
+	bool viewportToolSelect = true;
+	bool viewportToolMove = false;
+	bool viewportToolRotate = false;
+	bool viewportToolScale = false;
+	hui::Point viewportCreateToolbarPos = { 70, 60 };
 	bool viewportDragging = false;
 	std::vector<ViewportDragItem> viewportDragItems;
 	hui::Point viewportDragStartMouse = 0;
@@ -300,6 +306,19 @@ struct LevelEditorState
 	hui::HImage iconTarget = 0;
 	hui::HImage iconClear = 0;
 	hui::HImage iconMaterial = 0;
+	hui::HImage iconSelectTool = 0;
+	hui::HImage iconMoveTool = 0;
+	hui::HImage iconRotateTool = 0;
+	hui::HImage iconScaleTool = 0;
+	hui::HImage iconGridOn = 0;
+	hui::HImage iconGridOff = 0;
+	hui::HImage iconSnap = 0;
+	hui::HImage iconPlay = 0;
+	hui::HImage iconStop = 0;
+	hui::HImage iconFit = 0;
+	hui::HImage iconDelete = 0;
+	hui::HImage iconCamera = 0;
+	hui::HImage iconLight = 0;
 	f32 iconButtonSize = 48;
 	f32 toolbarButtonSpacing = 2;
 	f32 toolbarGroupSpacing = 8;
@@ -1331,6 +1350,21 @@ void loadThemeImages(LevelEditorState& state)
 	state.iconTarget = materialIcon("my_location");
 	state.iconClear = materialIcon("close");
 	state.iconMaterial = materialIcon("palette");
+
+	// viewport overlay toolbar icons
+	state.iconSelectTool = materialIcon("near_me");
+	state.iconMoveTool = materialIcon("open_with");
+	state.iconRotateTool = materialIcon("rotate_right");
+	state.iconScaleTool = materialIcon("zoom_out_map");
+	state.iconGridOn = materialIcon("grid_on");
+	state.iconGridOff = materialIcon("grid_off");
+	state.iconSnap = materialIcon("grid_4x4");
+	state.iconPlay = materialIcon("play_arrow");
+	state.iconStop = materialIcon("stop");
+	state.iconFit = materialIcon("fit_screen");
+	state.iconDelete = materialIcon("delete");
+	state.iconCamera = materialIcon("videocam");
+	state.iconLight = materialIcon("light_mode");
 
 	state.thumbLena = hui::loadThemeImage(theme, "../themes/default/lena.png");
 	state.thumbFolder = materialIcon("folder_open");
@@ -3087,21 +3121,125 @@ void drawFlowGraphWindow(LevelEditorState& state)
 	hui::flowgraph("##levelEditorFlowgraph", &state.flowGraphState, 0.0f);
 }
 
+// the overlay toolbar callbacks take no user data, so this points at the
+// editor state that drawViewport is currently using
+static LevelEditorState* viewportToolbarState = nullptr;
+
+static void viewportToolbarNew()
+{
+	if (viewportToolbarState)
+		appendLog(*viewportToolbarState, LogEntry::Level::Info, "Toolbar: New");
+}
+
+static void viewportToolbarOpen()
+{
+	if (viewportToolbarState)
+		appendLog(*viewportToolbarState, LogEntry::Level::Info, "Toolbar: Open");
+}
+
+static void viewportToolbarSave()
+{
+	if (viewportToolbarState)
+		appendLog(*viewportToolbarState, LogEntry::Level::Info, "Toolbar: Save");
+}
+
+static void viewportToolbarUndo()
+{
+	if (viewportToolbarState)
+		undoSceneOperation(*viewportToolbarState);
+}
+
+static void viewportToolbarRedo()
+{
+	if (viewportToolbarState)
+		redoSceneOperation(*viewportToolbarState);
+}
+
+static void viewportToolbarResetView()
+{
+	if (!viewportToolbarState)
+		return;
+
+	viewportToolbarState->viewPan = 0;
+	viewportToolbarState->viewZoom = 1.0f;
+	hui::forceRepaint();
+}
+
+static void viewportToolbarCreate(const char* type)
+{
+	if (!viewportToolbarState)
+		return;
+
+	LevelEditorState& state = *viewportToolbarState;
+	SceneSnapshot before = captureSceneSnapshot(state);
+
+	char name[64];
+	snprintf(name, sizeof(name), "%s_%u", type, state.newObjectCounter++);
+
+	SceneObject* parent = state.roots.empty() ? nullptr : state.roots[0];
+	SceneObject* obj = createObject(state, name, type, parent);
+
+	selectSceneTreeSingle(state, obj);
+	appendLog(state, LogEntry::Level::Info, std::string("Created '") + name + "'");
+
+	char actionName[64];
+	snprintf(actionName, sizeof(actionName), "Create '%s'", name);
+	pushSceneHistory(state, actionName, std::move(before));
+
+	hui::forceRepaint();
+}
+
+static void viewportToolbarAddEntity()
+{
+	viewportToolbarCreate("Entity");
+}
+
+static void viewportToolbarAddCamera()
+{
+	viewportToolbarCreate("Camera");
+}
+
+static void viewportToolbarAddLight()
+{
+	viewportToolbarCreate("Light");
+}
+
+static void viewportToolbarDelete()
+{
+	if (!viewportToolbarState)
+		return;
+
+	deleteSelectionUndoable(*viewportToolbarState);
+	hui::forceRepaint();
+}
+
 void drawViewport(LevelEditorState& state)
 {
+	viewportToolbarState = &state;
+
+	hui::Point mouse = hui::mouseGetPosition();
+
+	// the overlay toolbars float above the viewport, so disable the viewport
+	// widget while the mouse is over one to let the toolbar buttons take the
+	// click; the rects come from the previous frame as they are only known
+	// after the toolbars have been drawn
+	bool overToolbar = hui::overlayToolbarContainsPoint(mouse - state.lastViewportOrigin);
+
+	hui::widgetSetNextDisabled(overToolbar);
 	hui::Rect vp = hui::viewportBegin("##levelViewport", 0);
 	bool hovered = hui::widgetIsHovered();
+
+	state.lastViewportOrigin = vp.topLeft();
 
 	hui::renderSetFillStyle(hui::FillStyle(hui::Color::fromU8(28, 30, 36)));
 	hui::renderDrawSolidRectangle(vp);
 
 	const hui::InputEvent& ev = hui::inputEventGet();
-	hui::Point mouse = hui::mouseGetPosition();
 	bool mouseDownNow = HUI_SERVICES.isMouseButtonDownNow && HUI_SERVICES.isMouseButtonDownNow(hui::MouseButton::Left);
 	bool middleDownNow = HUI_SERVICES.isMouseButtonDownNow && HUI_SERVICES.isMouseButtonDownNow(hui::MouseButton::Middle);
 
 	// middle-mouse drag pans the view
-	if (hovered && ev.type == hui::InputEvent::Type::MouseDown && ev.mouse.button == hui::MouseButton::Middle)
+	if (hovered && !overToolbar && ev.type == hui::InputEvent::Type::MouseDown && ev.mouse.button == hui::MouseButton::Middle)
 	{
 		state.viewportPanning = true;
 		state.viewportPanStartMouse = mouse;
@@ -3124,7 +3262,7 @@ void drawViewport(LevelEditorState& state)
 	}
 
 	// mouse wheel zooms around the point under the cursor
-	if (hovered && !state.viewportPanning && ev.type == hui::InputEvent::Type::MouseWheel)
+	if (hovered && !overToolbar && !state.viewportPanning && ev.type == hui::InputEvent::Type::MouseWheel)
 	{
 		f32 wheel = ev.mouse.wheel.y;
 
@@ -3189,7 +3327,7 @@ void drawViewport(LevelEditorState& state)
 	hui::renderDrawLine({ center.x, vp.top() }, { center.x, vp.bottom() });
 
 	// drag and drop assets into the scene
-	if (hovered && hui::dragDropGetObjectType() == assetDragDropType)
+	if (hovered && !overToolbar && hui::dragDropGetObjectType() == assetDragDropType)
 	{
 		u32 assetIndex = (u32)(uintptr_t)hui::dragDropGetObject();
 
@@ -3212,7 +3350,7 @@ void drawViewport(LevelEditorState& state)
 	}
 
 	// selection and moving
-	if (!hui::dragDropGetObject() && hovered && !state.viewportPanning && ev.type == hui::InputEvent::Type::MouseDown && ev.mouse.button == hui::MouseButton::Left)
+	if (!hui::dragDropGetObject() && hovered && !overToolbar && !state.viewportPanning && ev.type == hui::InputEvent::Type::MouseDown && ev.mouse.button == hui::MouseButton::Left)
 	{
 		SceneObject* picked = pickSceneObject(state, vp, zoom, mouse);
 		bool pickedAlreadySelected = picked && isObjectSelected(state, picked);
@@ -3448,7 +3586,76 @@ void drawViewport(LevelEditorState& state)
 		selectionText);
 
 	hui::renderSetColor(hui::Color::fromU8(190, 195, 205));
-	hui::renderDrawTextInBox(status, { vp.x + 10, vp.y + 8, 760, 20 }, hui::HAlignType::Left, hui::VAlignType::Top);
+	hui::renderDrawTextInBox(status, { vp.right() - 910, vp.bottom() - 30, 900, 20 }, hui::HAlignType::Right, hui::VAlignType::Bottom);
+
+	// overlay toolbars, they float above the scene and can be docked on any edge
+	// by dragging their grip
+	hui::overlayToolbarsBegin(vp);
+
+	// keep the tool toggles in sync with the tool selected in the main toolbar
+	state.viewportToolSelect = state.toolIndex == 0;
+	state.viewportToolMove = state.toolIndex == 1;
+	state.viewportToolRotate = state.toolIndex == 2;
+	state.viewportToolScale = state.toolIndex == 3;
+
+	bool toolSelectBefore = state.viewportToolSelect;
+	bool toolMoveBefore = state.viewportToolMove;
+	bool toolRotateBefore = state.viewportToolRotate;
+	bool toolScaleBefore = state.viewportToolScale;
+
+	if (hui::overlayToolbarBegin("levelViewportMainToolbar", "Main", hui::OverlayDockZone::TopToolbar, hui::OverlayToolbarLayout::Horizontal))
+	{
+		hui::overlayToolbarGrip();
+		hui::overlayToolbarButton("new", "", state.iconNew, viewportToolbarNew, "New Scene");
+		hui::overlayToolbarButton("open", "", state.iconOpen, viewportToolbarOpen, "Open Scene");
+		hui::overlayToolbarButton("save", "", state.iconSave, viewportToolbarSave, "Save");
+		hui::overlayToolbarSeparator();
+		hui::overlayToolbarButton("undo", "", state.iconUndo, viewportToolbarUndo, "Undo");
+		hui::overlayToolbarButton("redo", "", state.iconRedo, viewportToolbarRedo, "Redo");
+		hui::overlayToolbarSeparator();
+		hui::overlayToolbarToggle("play", "", state.iconPlay, state.iconStop, &state.playing, nullptr, "Play / stop the scene");
+		hui::overlayToolbarSeparator();
+		hui::overlayToolbarToggle("selectTool", "", state.iconSelectTool, 0, &state.viewportToolSelect, nullptr, "Select tool");
+		hui::overlayToolbarToggle("moveTool", "", state.iconMoveTool, 0, &state.viewportToolMove, nullptr, "Move tool");
+		hui::overlayToolbarToggle("rotateTool", "", state.iconRotateTool, 0, &state.viewportToolRotate, nullptr, "Rotate tool");
+		hui::overlayToolbarToggle("scaleTool", "", state.iconScaleTool, 0, &state.viewportToolScale, nullptr, "Scale tool");
+		hui::overlayToolbarEnd();
+	}
+
+	if (hui::overlayToolbarBegin("levelViewportToolsToolbar", "Tools", hui::OverlayDockZone::LeftToolbar, hui::OverlayToolbarLayout::Vertical))
+	{
+		hui::overlayToolbarGrip();
+		hui::overlayToolbarButton("fit", "", state.iconFit, viewportToolbarResetView, "Reset the view");
+		hui::overlayToolbarSeparator();
+		hui::overlayToolbarToggle("grid", "", state.iconGridOff, state.iconGridOn, &state.gridVisible, nullptr, "Show the grid");
+		hui::overlayToolbarToggle("snap", "", state.iconSnap, state.iconSnap, &state.snapEnabled, nullptr, "Snap to the grid");
+		hui::overlayToolbarEnd();
+	}
+
+	if (hui::overlayToolbarBegin("levelViewportCreateToolbar", "Create", hui::OverlayDockZone::Floating, hui::OverlayToolbarLayout::Panel))
+	{
+		hui::overlayToolbarGrip();
+		hui::overlayToolbarSetFloatingPosition(state.viewportCreateToolbarPos);
+		hui::overlayToolbarButton("addEntity", "Entity", state.iconNew, viewportToolbarAddEntity, "Add an empty entity");
+		hui::overlayToolbarButton("addCamera", "Camera", state.iconCamera, viewportToolbarAddCamera, "Add a camera");
+		hui::overlayToolbarButton("addLight", "Light", state.iconLight, viewportToolbarAddLight, "Add a light");
+		hui::overlayToolbarSeparator();
+		hui::overlayToolbarButton("delete", "Delete", state.iconDelete, viewportToolbarDelete, "Delete the selection");
+		state.viewportCreateToolbarPos = hui::overlayToolbarGetFloatingPosition();
+		hui::overlayToolbarEnd();
+	}
+
+	hui::overlayToolbarsEnd();
+
+	// a tool toggle click activates that tool, the toggles are re-synced next frame
+	if (toolSelectBefore != state.viewportToolSelect && state.viewportToolSelect)
+		state.toolIndex = 0;
+	else if (toolMoveBefore != state.viewportToolMove && state.viewportToolMove)
+		state.toolIndex = 1;
+	else if (toolRotateBefore != state.viewportToolRotate && state.viewportToolRotate)
+		state.toolIndex = 2;
+	else if (toolScaleBefore != state.viewportToolScale && state.viewportToolScale)
+		state.toolIndex = 3;
 
 	hui::viewportEnd();
 }

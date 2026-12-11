@@ -12,6 +12,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 	auto& arrowBoxElem = ctx->theme->getElement(WidgetElementId::DropdownArrowBox);
 	auto& arrowElem = ctx->theme->getElement(WidgetElementId::DropdownArrow);
 	auto& padding = widgetGetPadding();
+	Font* useFont = fontGetCurrent(bodyElem.normalState().font);
 
 	ctx->id = genId(id);
 
@@ -21,7 +22,8 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		ctx->widget.hasCustomWidth = true;
 	}
 
-	addWidget(bodyElem.normalState().height + padding.y * 2.0f);
+	addWidget(std::max(bodyElem.normalState().height,
+		useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 	buttonBehavior();
 
 	if (ctx->dropdown.active && ctx->widget.captureId == ctx->id)
@@ -118,7 +120,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 	if (selectedItemText)
 	{
 		ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(bodyElemState->font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(
 			selectedItemText,
 			textRect,
@@ -135,7 +137,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 			: indeterminateTextElem.normalState();
 
 		ctx->renderer.cmdSetColor(tintApply(indeterminateState.textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(bodyElemState->font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(
 			indeterminateStr,
 			textRect,

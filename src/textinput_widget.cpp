@@ -44,6 +44,7 @@ bool textInput(
 	auto& bodyTextDefaultElemState = ctx->theme->getElement(WidgetElementId::TextInputDefaultText).normalState();
 	auto& bodyTextFilterClearImageElem = ctx->theme->getElement(WidgetElementId::TextInputFilterClearImage);
 	auto& padding = widgetGetPadding();
+	Font* useFont = fontGetCurrent(bodyElem->normalState().font);
 
 	if (!ctx->widget.hasNextWidth)
 	{
@@ -53,7 +54,7 @@ bool textInput(
 
 	// use ptr as id
 	ctx->id = genId(id);
-	addWidget(bodyElem->normalState().height);
+	addWidget(std::max(bodyElem->normalState().height, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 
 	// always run button behavior so hover state is updated even when focusChanged is set
 	buttonBehavior();
@@ -121,6 +122,7 @@ bool textInput(
 		&& ctx->isActiveLayer();
 
 	ctx->textInput.themeElement = bodyElem;
+	ctx->textInput.font = useFont;
 
 	if (ctx->widget.disabled)
 	{
@@ -251,11 +253,11 @@ bool textInput(
 
 		if (!password)
 		{
-			textToCaretSize = bodyElemState->font->computeTextSize(textToCaret);
+			textToCaretSize = useFont->computeTextSize(textToCaret);
 		}
 		else
 		{
-			textToCaretSize = bodyElemState->font->computeTextSize(pwdStr);
+			textToCaretSize = useFont->computeTextSize(pwdStr);
 			textToCaretSize.width *= textToCaret.size();
 		}
 
@@ -300,7 +302,7 @@ bool textInput(
 
 	ctx->renderer.cmdDrawImageBordered(bodyImage, bodyElemState->border, ctx->widget.rect, ctx->scale);
 	ctx->renderer.cmdSetColor(drawTextColor);
-	ctx->renderer.cmdSetFont(bodyElemState->font);
+	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.pushClipRect(clipRect);
 
 	if (isEditingThis)
@@ -318,11 +320,11 @@ bool textInput(
 
 		if (!password)
 		{
-			textToCursorSize = bodyElemState->font->computeTextSize(textToCursor);
+			textToCursorSize = useFont->computeTextSize(textToCursor);
 		}
 		else
 		{
-			textToCursorSize = bodyElemState->font->computeTextSize(pwdStr);
+			textToCursorSize = useFont->computeTextSize(pwdStr);
 			textToCursorSize.width *= textToCursor.size();
 		}
 
@@ -359,12 +361,12 @@ bool textInput(
 
 			if (!password)
 			{
-				selectedTextSize = bodyElemState->font->computeTextSize(selectedText);
-				textToSelectionStartSize = bodyElemState->font->computeTextSize(textToSelectionStart);
+				selectedTextSize = useFont->computeTextSize(selectedText);
+				textToSelectionStartSize = useFont->computeTextSize(textToSelectionStart);
 			}
 			else
 			{
-				selectedTextSize = bodyElemState->font->computeTextSize(pwdStr);
+				selectedTextSize = useFont->computeTextSize(pwdStr);
 				textToSelectionStartSize = selectedTextSize;
 				selectedTextSize.width *= selectedText.size();
 				textToSelectionStartSize.width *= textToSelectionStart.size();
@@ -455,9 +457,9 @@ bool textInput(
 			buildMaskedString(compBeforeCursorUtf8, sizeof(compBeforeCursorUtf8), passwordChar, compBeforeCursor.size());
 		}
 
-		FontTextSize beforeSize = bodyElemState->font->computeTextSize(beforeUtf8);
-		FontTextSize compSize = bodyElemState->font->computeTextSize(compUtf8);
-		FontTextSize compBeforeCursorSize = bodyElemState->font->computeTextSize(compBeforeCursorUtf8);
+		FontTextSize beforeSize = useFont->computeTextSize(beforeUtf8);
+		FontTextSize compSize = useFont->computeTextSize(compUtf8);
+		FontTextSize compBeforeCursorSize = useFont->computeTextSize(compBeforeCursorUtf8);
 
 		const f32 compCursorWidth = bodyTextCaretElemState.width;
 		const f32 compCursorBorder = bodyTextCaretElemState.border;
@@ -531,8 +533,8 @@ bool textInput(
 				buildMaskedString(afterSelUtf8, sizeof(afterSelUtf8), passwordChar, textAfterSel.size());
 			}
 
-			FontTextSize beforeSize = bodyElemState->font->computeTextSize(beforeSelUtf8);
-			FontTextSize selSize = bodyElemState->font->computeTextSize(selectedUtf8);
+			FontTextSize beforeSize = useFont->computeTextSize(beforeSelUtf8);
+			FontTextSize selSize = useFont->computeTextSize(selectedUtf8);
 
 			f32 startX = textRect.x;
 

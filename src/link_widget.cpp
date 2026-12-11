@@ -17,7 +17,8 @@ bool link(const char* label, HAlignType horizontalAlign)
 	}
 
 	ctx->setLabelAndId(label);
-	auto fsize = ctx->renderer.computeSizeOrDrawText(ctx->widgetLabel.c_str(), Rect(0, 0, ctx->layout.width, FLT_MAX), HAlignType::Left, VAlignType::Top, false, bodyElemState->font, true);
+	Font* useFont = fontGetCurrent(bodyElemState->font);
+	auto fsize = ctx->renderer.computeSizeOrDrawText(ctx->widgetLabel.c_str(), Rect(0, 0, ctx->layout.width, FLT_MAX), HAlignType::Left, VAlignType::Top, false, useFont, true);
 	// fsize values are already scaled with the theme, so normalize them here
 	height = (bodyElemState->height > fsize.height / ctx->scale ? bodyElemState->height : fsize.height / ctx->scale);
 
@@ -61,7 +62,7 @@ bool link(const char* label, HAlignType horizontalAlign)
 
 		Color finalColor = tintApply(elemState->textColor, TintColorType::Text);
 		ctx->renderer.cmdSetColor(finalColor);
-		ctx->renderer.cmdSetFont(bodyElemState->font);
+		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(
 			ctx->widgetLabel.c_str(),
 			textRc,

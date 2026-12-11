@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "context.h"
 #include "theme.h"
 #include "renderer.h"
@@ -20,8 +21,9 @@ bool expandable(const char* label, bool* expandedVar)
 	const auto& padding = widgetGetPadding();
 
 	ctx->setLabelAndId(label);
+	Font* useFont = fontGetCurrent(bodyElem.normalState().font);
 	f32 widgetHeight = bodyElemState->height > 0 ? bodyElemState->height : bodyElemState->image->rect.height;
-	addWidget(widgetHeight + padding.y * 2.0f);
+	addWidget(std::max(widgetHeight, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 	buttonBehavior();
 
 	if (ctx->widget.clicked)
@@ -99,7 +101,7 @@ bool expandable(const char* label, bool* expandedVar)
 			arrowElemState->image->height * ctx->scale
 		});
 
-	ctx->renderer.cmdSetFont(bodyElemState->font);
+	ctx->renderer.cmdSetFont(useFont);
 
 	Rect textRect = {
 		ctx->widget.rect.x + (bodyElemState->border + arrowElemState->image->width + padding.x) * ctx->scale,

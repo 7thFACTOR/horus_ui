@@ -5,6 +5,8 @@ namespace hui
 {
 /// Use the global line height unless the widget has its own explicit or derived height
 void addWidget(f32 height, bool useLineHeight = true);
+/// Returns the font pushed with fontPush, or fallback when no font is pushed
+Font* fontGetCurrent(Font* fallback);
 WidgetId genId(const char* text);
 WidgetId genId(u32 id);
 WidgetId genId(void* ptr);

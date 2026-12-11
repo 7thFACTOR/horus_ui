@@ -206,10 +206,10 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 	return changed;
 }
 
-bool selectableInternal(const char* label, HFont font, SelectableFlags stateFlags)
+bool selectableInternal(const char* label, SelectableFlags stateFlags)
 {
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
-	Font* fnt = font ? (Font*)font : bodyElem.normalState().font;
+	Font* fnt = fontGetCurrent(bodyElem.normalState().font);
 
 	if (!fnt)
 	{
@@ -262,12 +262,7 @@ bool selectableInternal(const char* label, HFont font, SelectableFlags stateFlag
 
 bool selectable(const char* label, SelectableFlags stateFlags)
 {
-	return selectableInternal(label, nullptr, stateFlags);
-}
-
-bool selectableCustomFont(const char* label, HFont font, SelectableFlags stateFlags)
-{
-	return selectableInternal(label, font, stateFlags);
+	return selectableInternal(label, stateFlags);
 }
 
 }

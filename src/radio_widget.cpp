@@ -12,7 +12,9 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 
 	ctx->setLabelAndId(label);
 	
-	auto textSize = radioBodyElem.normalState().font->computeTextSize(ctx->widgetLabel.c_str());
+	Font* useFont = fontGetCurrent(radioBodyElem.normalState().font);
+
+	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str());
 	auto& padding = widgetGetPadding();
 	f32 bulletTextSpacingParam = radioBodyElem.currentStyle->getParameter("bulletTextSpacing", ctx->settings.defaultBulletTextSpacing);
 	f32 bulletTextSpacing = bulletTextSpacingParam * ctx->scale;
@@ -109,7 +111,7 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 	}
 
 	ctx->renderer.cmdSetColor(radioBodyElemState->textColor);
-	ctx->renderer.cmdSetFont(radioBodyElemState->font);
+	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.cmdDrawTextInBox(
 		ctx->widgetLabel.c_str(),
 		Rect(

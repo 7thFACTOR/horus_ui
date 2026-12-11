@@ -577,7 +577,7 @@ i32 TextInputState::getCharIndexAtX(f32 xPos)
 
 	xPos += scrollOffset;
 
-	Font* font = ctx->theme ? ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().font : nullptr;
+	Font* font = this->font ? this->font : (ctx->theme ? ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().font : nullptr);
 
 	if (!font)
 	{
@@ -652,7 +652,7 @@ void TextInputState::computeScrollAmount()
 	Utf32String tmpStr = Utf32String(text.begin(), text.begin() + caretPosition);
 	FontTextSize textSizeToCaret;
 
-	Font* font = ctx->theme ? ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().font : nullptr;
+	Font* font = this->font ? this->font : (ctx->theme ? ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().font : nullptr);
 
 	if (!font)
 	{

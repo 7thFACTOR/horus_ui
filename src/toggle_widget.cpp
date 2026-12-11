@@ -14,7 +14,8 @@ bool toggle(const char* label, bool* value)
 
 	ctx->setLabelAndId(label);
 
-	auto textSize = toggleBodyElem.normalState().font->computeTextSize(ctx->widgetLabel.c_str());
+	Font* useFont = fontGetCurrent(toggleBodyElem.normalState().font);
+	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str());
 	auto& padding = widgetGetPadding();
 	f32 bulletTextSpacingParam = toggleBodyElem.currentStyle->getParameter("bulletTextSpacing", ctx->settings.defaultBulletTextSpacing);
 	f32 bulletTextSpacing = bulletTextSpacingParam * ctx->scale;
@@ -119,7 +120,7 @@ bool toggle(const char* label, bool* value)
 	}
 
 	ctx->renderer.cmdSetColor(bodyElemState->textColor);
-	ctx->renderer.cmdSetFont(bodyElemState->font);
+	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.cmdDrawTextInBox(
 		ctx->widgetLabel.c_str(),
 		Rect(

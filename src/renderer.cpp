@@ -500,6 +500,9 @@ static bool clipTriangleToRect(
 DrawCmdLayerSplitter::DrawCmdLayerSplitter()
 {}
 
+DrawCmdLayerSplitter::~DrawCmdLayerSplitter()
+{}
+
 void DrawCmdLayerSplitter::clear()
 {
 	for (auto& layer : layers)

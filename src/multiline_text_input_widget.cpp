@@ -40,7 +40,7 @@ bool textInputMultiline(
 	}
 
 	// calculate height based on visible line count
-	Font* font = bodyElem->normalState().font;
+	Font* font = fontGetCurrent(bodyElem->normalState().font);
 	f32 lineHeight = font ? font->getMetrics().height : 20.0f;
 	f32 border = bodyElem->normalState().border;
 	f32 totalHeight = visibleLines * lineHeight + (padding.y + border) * 2.0f;
@@ -79,6 +79,7 @@ bool textInputMultiline(
 		&& ctx->isActiveLayer();
 
 	state.themeElement = bodyElem;
+	state.font = font;
 
 	if (ctx->widget.disabled)
 		bodyElemState = &bodyElem->getState(WidgetStateType::Disabled);
@@ -396,7 +397,7 @@ bool textInputMultiline(
 	}
 
 	ctx->renderer.cmdSetColor(bodyElemState->textColor);
-	ctx->renderer.cmdSetFont(bodyElemState->font);
+	ctx->renderer.cmdSetFont(font);
 
 	// gets current scroll state to use for sidebar culling
 	auto& scrollStateEarly = ctx->scrollViewState[state.scrollId];
@@ -734,7 +735,9 @@ bool textInputMultiline(
 
 			if (vl->logicalLineIndex == startLine)
 			{
-				if (startCol >= vl->startColumn + vl->length)
+				// allow the newline marker of an empty start line, the selection
+				// starts right at its beginning so it must be highlighted too
+				if (startCol > vl->startColumn + vl->length)
 					continue; // selection starts after this segment
 				
 				selStartOnLine = std::max(0, startCol - vl->startColumn);
@@ -882,7 +885,7 @@ bool textInputMultiline(
 		}
 
 		ctx->renderer.popClipRect(); // pop sidebar clip
-		ctx->renderer.cmdSetFont(bodyElemState->font); // restore font
+		ctx->renderer.cmdSetFont(font); // restore font
 		ctx->renderer.pushClipRect(clipRect); // restore inner clip
 	}
 
@@ -920,13 +923,20 @@ bool textInputMultiline(
 			continue; // nothing to draw for this visual segment (defensive)
 
 		size_t safelyEnd = std::min(logicLine.size(), (size_t)(vl->startColumn + vl->length));
+		size_t segmentLength = safelyEnd - vl->startColumn;
+
+		// nothing to draw for an empty visual segment, the shared buffer still
+		// holds the text of the previous line
+		if (segmentLength == 0)
+			continue;
 		
 		// use persistent buffer to avoid per-line allocations
-		state.utf8LineBuffer.resize((safelyEnd - vl->startColumn) * 4 + 1);
+		state.utf8LineBuffer.resize(segmentLength * 4 + 1);
 		
 		char* lineText = state.utf8LineBuffer.data();
+		lineText[0] = 0;
 		
-		ctx->settings.services.utf32To8NoAlloc(logicLine.data() + vl->startColumn, (u32)(safelyEnd - vl->startColumn), lineText, (u32)state.utf8LineBuffer.size());
+		ctx->settings.services.utf32To8NoAlloc(logicLine.data() + vl->startColumn, (u32)segmentLength, lineText, (u32)state.utf8LineBuffer.size());
 
 		if (lineText && lineText[0])
 		{
@@ -1047,7 +1057,7 @@ bool textInputMultiline(
 		}
 
 		ctx->renderer.cmdSetColor(bodyTextSelectedTextElemState.textColor);
-		ctx->renderer.cmdSetFont(bodyElemState->font);
+		ctx->renderer.cmdSetFont(font);
 
 		for (i32 i = firstLine; i < lastLine && i < (i32)state.visualLines.size(); i++)
 		{
@@ -1072,7 +1082,7 @@ bool textInputMultiline(
 
 			if (vl->logicalLineIndex == startLine)
 			{
-				if (startCol >= vl->startColumn + vl->length)
+				if (startCol > vl->startColumn + vl->length)
 					continue;
 				
 				selStartOnLine = std::max(0, startCol - vl->startColumn);
@@ -1111,20 +1121,26 @@ bool textInputMultiline(
 
 			f32 selX = clipRect.x + toStartSize.width - currentScrollX;
 
-			// convert selected text to UTF-8
-			state.utf8LineBuffer.resize((selectedText.size() + 1) * 4);
-			char* selTextUtf8 = state.utf8LineBuffer.data();
-			ctx->settings.services.utf32To8NoAlloc(selectedText.data(), (u32)selectedText.size(), selTextUtf8, (u32)state.utf8LineBuffer.size());
-
-			if (selTextUtf8 && selTextUtf8[0])
+			// empty selections only draw the highlight above, the stale line buffer
+			// must not be reused for them because the utf32 to utf8 conversion
+			// leaves the output untouched when there is nothing to convert
+			if (!selectedText.empty())
 			{
-				Rect selTextRect;
-				selTextRect.x = selX;
-				selTextRect.y = yPos;
-				selTextRect.width = selectedSize.width;
-				selTextRect.height = lineHeight;
-				
-				ctx->renderer.cmdDrawTextInBox(selTextUtf8, selTextRect, HAlignType::Left, VAlignType::Bottom, false, true);
+				state.utf8LineBuffer.resize((selectedText.size() + 1) * 4);
+				char* selTextUtf8 = state.utf8LineBuffer.data();
+				selTextUtf8[0] = 0;
+				ctx->settings.services.utf32To8NoAlloc(selectedText.data(), (u32)selectedText.size(), selTextUtf8, (u32)state.utf8LineBuffer.size());
+
+				if (selTextUtf8[0])
+				{
+					Rect selTextRect;
+					selTextRect.x = selX;
+					selTextRect.y = yPos;
+					selTextRect.width = selectedSize.width;
+					selTextRect.height = lineHeight;
+					
+					ctx->renderer.cmdDrawTextInBox(selTextUtf8, selTextRect, HAlignType::Left, VAlignType::Bottom, false, true);
+				}
 			}
 		}
 	}

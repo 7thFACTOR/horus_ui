@@ -249,7 +249,9 @@ int main()
             hui::boxBegin("panel", hui::Color::white, hui::WidgetElementId::PopupBody);
             hui::paddingPush(hui::PaddingType::Layout, hui::Point(15, 15));
 
-            hui::labelCustomFont("Information", largeFnt);
+            hui::fontPush(largeFnt);
+            hui::label("Information");
+            hui::fontPop();
             hui::button("Activate shields");
             hui::space();
 

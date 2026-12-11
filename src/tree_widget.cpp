@@ -42,7 +42,7 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 	bool showArrow = !(treeFlags & TreeNodeFlags::NoArrow);
 
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
-	Font* fnt = bodyElem.normalState().font;
+	Font* fnt = fontGetCurrent(bodyElem.normalState().font);
 	if (!fnt)
 	{
 		fnt = (Font*)hui::themeFontGetFromTheme(ctx->theme, "normal");

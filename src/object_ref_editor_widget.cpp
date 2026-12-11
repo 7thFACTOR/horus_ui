@@ -48,6 +48,10 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	f32 btnSizePx = btnSize * ctx->scale;
 
 	f32 contentHeightPx = btnSizePx;
+	Font* contentFont = fontGetCurrent(ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().font);
+
+	if (contentFont)
+		contentHeightPx = std::max(contentHeightPx, contentFont->getMetrics().height);
 	f32 iconDisplaySizePx = 0;
 	if (iconImg)
 	{
@@ -153,7 +157,7 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		}
 
 		ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(textFont);
+		ctx->renderer.cmdSetFont(fontGetCurrent(textFont));
 		ctx->renderer.cmdDrawTextInBox(text.c_str(), textRect, HAlignType::Left, VAlignType::Center, true);
 	}
 
@@ -240,7 +244,7 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			ctx->renderer.cmdDrawImageBordered(bodyImage, state->border, ctx->widget.rect, ctx->scale);
 
 			ctx->renderer.cmdSetColor(tintApply(state->textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(state->font);
+			ctx->renderer.cmdSetFont(fontGetCurrent(state->font));
 			ctx->renderer.cmdDrawTextInBox("...", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
 		}
 
@@ -324,7 +328,7 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 				ctx->renderer.cmdDrawImageBordered(bodyImage, state->border, ctx->widget.rect, ctx->scale);
 
 				ctx->renderer.cmdSetColor(tintApply(Color::darkRed, TintColorType::Text));
-				ctx->renderer.cmdSetFont(state->font);
+				ctx->renderer.cmdSetFont(fontGetCurrent(state->font));
 				ctx->renderer.cmdDrawTextInBox("X", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
 			}
 

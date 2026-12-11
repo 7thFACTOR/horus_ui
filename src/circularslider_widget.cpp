@@ -25,6 +25,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 	ctx->setLabelAndId(label);
 
+	Font* useFont = fontGetCurrent(bodyElem.normalState().font);
 	f32 labelSpacing = bodyElem.currentStyle->getParameter("labelSpacing", ctx->settings.defaultCircularSliderLabelSpacing);
 	f32 labelSpace = 0;
 
@@ -32,8 +33,8 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 	{
 		labelSpace = labelSpacing;
 
-		if (bodyElem.normalState().font)
-			labelSpace += bodyElem.normalState().font->getMetrics().height / ctx->scale;
+		if (useFont)
+			labelSpace += useFont->getMetrics().height / ctx->scale;
 	}
 
 	// getMetrics().height is already scaled with the theme, so normalize it here
@@ -237,7 +238,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 			};
 
 			ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(bodyElemState->font);
+			ctx->renderer.cmdSetFont(useFont);
 			ctx->renderer.pushClipRect(rc);
 			ctx->renderer.cmdDrawTextInBox(valStr, centerRect, HAlignType::Center, VAlignType::Center);
 			ctx->renderer.popClipRect();
@@ -253,7 +254,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 				ctx->widget.rect.bottom() - (rc.bottom() + labelSpacing * ctx->scale));
 
 			ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(bodyElemState->font);
+			ctx->renderer.cmdSetFont(useFont);
 			ctx->renderer.pushClipRect(ctx->widget.rect);
 			ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), labelRect, HAlignType::Center, VAlignType::Bottom);
 			ctx->renderer.popClipRect();
