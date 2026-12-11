@@ -2939,7 +2939,7 @@ void showDemo()
 		widgetPushDisabled(demo.disableHierarchy);
 
 		label("A virtualized hierarchy driven by a data source, with customizable left gutter flags, object and end icons and trailing row buttons:");
-		label("Click a row to select it, Ctrl+click toggles rows, Shift+click selects a range, F2 or clicking an already selected row starts an in-place rename, arrow keys navigate and left/right collapse or expand, the arrow toggles children, the left gutter icons toggle arbitrary per row flags. Prefabs show a custom text color and a go to prefab end icon:");
+		label("Click a row to select it, Ctrl+click toggles rows, Shift+click selects a range, F2 or clicking an already selected row starts an in-place rename, arrow keys navigate and left/right collapse or expand, the arrow toggles children, the left gutter icons toggle arbitrary per row flags, dragging a row reorders it and drags near the top or bottom edge auto scroll the list. Prefabs show a custom text color and a go to prefab end icon:");
 
 		if (demo.hierarchyNodes.empty())
 		{

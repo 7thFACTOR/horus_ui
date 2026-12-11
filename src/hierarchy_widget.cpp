@@ -69,6 +69,47 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	u32 widgetId = genId(id);
 	auto savedWidgetState = ctx->widget;
 
+	// auto scroll the rows while a drag is active and the pointer is close to the
+	// top or bottom edge, the offset is adjusted before the scroll view begins so
+	// the rows and the drop target under the pointer are resolved against it
+	if (drag && drag->dragging)
+	{
+		const Point dragMouse = ctx->mousePosition;
+		f32 viewWidth = ctx->widget.hasNextWidth
+			? ctx->widget.nextWidth * scale
+			: (ctx->widget.hasCustomWidth ? ctx->widget.customWidth * scale : ctx->layout.width);
+		f32 top = ctx->position.y;
+		f32 bottom = ctx->position.y + widgetHeight;
+		f32 edge = ctx->settings.hierarchy.autoScrollEdge * scale;
+		f32 speed = ctx->settings.hierarchy.autoScrollSpeed * scale;
+		f32 maxScrollY = ctx->scrollViewState[widgetId].vertical.scrollMax;
+		bool overWidget = dragMouse.x >= ctx->position.x && dragMouse.x <= ctx->position.x + viewWidth;
+
+		if (edge > 0.0f && layerIsActive() && ctx->hoveringThisWindow && overWidget)
+		{
+			f32 dt = ctx->settings.deltaTime > 0.0f ? ctx->settings.deltaTime : 1.0f / 60.0f;
+			f32 step = 0.0f;
+
+			if (dragMouse.y < top + edge)
+				step = -(top + edge - dragMouse.y) / edge * speed * dt;
+			else if (dragMouse.y > bottom - edge)
+				step = (dragMouse.y - (bottom - edge)) / edge * speed * dt;
+
+			// stop at the known limits so holding the pointer at an edge does not
+			// keep requesting repaints once the content cannot scroll any further
+			if (step < 0.0f && scrollOffset.y > 0.0f)
+			{
+				scrollOffset.y = fmaxf(scrollOffset.y + step, 0.0f);
+				forceRepaint();
+			}
+			else if (step > 0.0f && maxScrollY > 0.0f && scrollOffset.y < maxScrollY)
+			{
+				scrollOffset.y = fminf(scrollOffset.y + step, maxScrollY);
+				forceRepaint();
+			}
+		}
+	}
+
 	paddingPush(PaddingType::Layout, Point(0, 0));
 	paddingPush(PaddingType::ScrollView, Point(0, 0));
 	idPush(widgetId);

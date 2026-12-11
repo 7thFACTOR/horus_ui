@@ -3011,6 +3011,13 @@ struct TableSettings
 	f32 resizeHandleWidth = 4; /// the column resize hit area width at 100% ui scale
 };
 
+/// Settings for the hierarchy widget
+struct HierarchySettings
+{
+	f32 autoScrollEdge = 24; /// the height of the top and bottom edge zone that triggers auto scroll while dragging a row, at 100% ui scale
+	f32 autoScrollSpeed = 600; /// the maximum auto scroll speed while dragging a row, in pixels per second at 100% ui scale
+};
+
 /// Various HorusUI per-context global settings
 struct Settings
 {
@@ -3028,6 +3035,7 @@ struct Settings
 	Plot3DSettings plot3d; /// settings for the 3D plot widget
 	MarkdownSettings markdown; /// settings for the markdown widget
 	TableSettings table; /// settings for the table widget
+	HierarchySettings hierarchy; /// settings for the hierarchy widget
 	Point defaultLayoutPadding = {10, 10};
 	Point defaultScrollViewPadding = { 10, 10 };
 	Point defaultWidgetPadding = { 0, 0 };
