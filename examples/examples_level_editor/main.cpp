@@ -3586,7 +3586,21 @@ void drawViewport(LevelEditorState& state)
 		selectionText);
 
 	hui::renderSetColor(hui::Color::fromU8(190, 195, 205));
-	hui::renderDrawTextInBox(status, { vp.right() - 910, vp.bottom() - 30, 900, 20 }, hui::HAlignType::Right, hui::VAlignType::Bottom);
+
+	// keep the status text clear of the docked and floating toolbars: above the
+	// bottom strip and between the left and right strips
+	f32 overlayThickness = hui::contextGetSettings().overlayToolbars.defaultThickness * hui::scaleGet();
+	hui::Rect leftDock = hui::overlayToolbarGetDockZoneRect(vp, hui::OverlayDockZone::LeftToolbar, overlayThickness);
+	hui::Rect rightDock = hui::overlayToolbarGetDockZoneRect(vp, hui::OverlayDockZone::RightToolbar, overlayThickness);
+	hui::Rect bottomDock = hui::overlayToolbarGetDockZoneRect(vp, hui::OverlayDockZone::BottomToolbar, overlayThickness);
+	hui::Rect statusRect = {
+		leftDock.right() + 10.0f * hui::scaleGet(),
+		bottomDock.y - 26.0f * hui::scaleGet(),
+		(std::max)(rightDock.x - leftDock.right() - 20.0f * hui::scaleGet(), 0.0f),
+		20.0f * hui::scaleGet()
+	};
+
+	hui::renderDrawTextInBox(status, statusRect, hui::HAlignType::Left, hui::VAlignType::Top);
 
 	// overlay toolbars, they float above the scene and can be docked on any edge
 	// by dragging their grip

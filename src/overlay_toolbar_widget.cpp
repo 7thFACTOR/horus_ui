@@ -1290,14 +1290,26 @@ Rect overlayToolbarGetDockZoneRect(const Rect& viewportRect, OverlayDockZone zon
 	f32 topInset = 0, bottomInset = 0;
 	if (zone == OverlayDockZone::LeftToolbar || zone == OverlayDockZone::RightToolbar)
 	{
+		f32 stripX = (zone == OverlayDockZone::LeftToolbar) ? viewportRect.x : viewportRect.right() - toolbarThickness;
+		f32 stripRight = stripX + toolbarThickness;
+
 		for (auto& toolbar : ctx->overlayToolbars.toolbars)
 		{
 			if (!toolbar.visible || toolbar.dragging)
 				continue;
+
+			// a toolbar that has not been laid out yet is assumed to span the
+			// whole edge, it is only a first frame fallback
+			bool overlapsStrip = toolbar.rect.width <= 0
+				|| (toolbar.rect.right() > stripX && toolbar.rect.x < stripRight);
+
+			if (!overlapsStrip)
+				continue;
+
 			if (toolbar.dockZone == OverlayDockZone::TopToolbar)
-				topInset = toolbarThickness;
+				topInset = std::max(topInset, std::max(toolbar.rect.height, toolbarThickness));
 			else if (toolbar.dockZone == OverlayDockZone::BottomToolbar)
-				bottomInset = toolbarThickness;
+				bottomInset = std::max(bottomInset, std::max(toolbar.rect.height, toolbarThickness));
 		}
 	}
 
