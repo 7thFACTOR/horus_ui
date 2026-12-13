@@ -65,8 +65,45 @@ static OverlayToolbarLayout toolbarEffectiveLayout(OverlayToolbar* toolbar)
 	}
 }
 
-static Point elementContentSize(OverlayToolbarElement* e, bool vertical)
+// keep a floating toolbar's position relative to its closest viewport edges so
+// resizing the viewport moves it proportionally
+static void overlayToolbarUpdateFloatingRelative(OverlayToolbar* toolbar)
 {
+	const Rect& vp = ctx->overlayToolbars.viewportRect;
+
+	if (vp.width <= 0.0f || vp.height <= 0.0f)
+		return;
+
+	f32 leftDist = std::max(toolbar->rect.x - vp.x, 0.0f);
+	f32 rightDist = std::max(vp.right() - toolbar->rect.right(), 0.0f);
+	f32 topDist = std::max(toolbar->rect.y - vp.y, 0.0f);
+	f32 bottomDist = std::max(vp.bottom() - toolbar->rect.bottom(), 0.0f);
+
+	toolbar->floatingAnchorRight = rightDist < leftDist;
+	toolbar->floatingAnchorBottom = bottomDist < topDist;
+	toolbar->floatingRelativePos.x = (toolbar->floatingAnchorRight ? rightDist : leftDist) / vp.width;
+	toolbar->floatingRelativePos.y = (toolbar->floatingAnchorBottom ? bottomDist : topDist) / vp.height;
+	toolbar->floatingRelativeValid = true;
+}
+
+static Point overlayToolbarFloatingPosFromRelative(OverlayToolbar* toolbar, f32 width, f32 height)
+{
+	const Rect& vp = ctx->overlayToolbars.viewportRect;
+	Point pos;
+
+	pos.x = toolbar->floatingAnchorRight
+		? vp.right() - width - toolbar->floatingRelativePos.x * vp.width
+		: vp.x + toolbar->floatingRelativePos.x * vp.width;
+	pos.y = toolbar->floatingAnchorBottom
+		? vp.bottom() - height - toolbar->floatingRelativePos.y * vp.height
+		: vp.y + toolbar->floatingRelativePos.y * vp.height;
+
+	pos.x = std::max(vp.x, std::min(pos.x, vp.right() - width));
+	pos.y = std::max(vp.y, std::min(pos.y, vp.bottom() - height));
+	return pos;
+}
+
+static Point elementContentSize(OverlayToolbarElement* e, bool vertical){
 	const auto& st = ctx->settings.overlayToolbars;
 	f32 padding = st.elementPadding * ctx->scale;
 	f32 iconSize = st.iconButtonSize * ctx->scale;
@@ -180,6 +217,8 @@ static Point layoutToolbarElements(OverlayToolbar* toolbar, OverlayToolbarLayout
 
 	bool wrap = (layout == OverlayToolbarLayout::Panel);
 	f32 wrapWidth = wrap ? (toolbar->useCustomSize ? toolbar->customSize.x : std::max(ctx->overlayToolbars.viewportRect.width, 1.0f)) : 0.0f;
+	f32 scrollX = (layout == OverlayToolbarLayout::Horizontal) ? toolbar->scrollOffset : 0.0f;
+	f32 scrollY = (layout == OverlayToolbarLayout::Vertical || layout == OverlayToolbarLayout::Panel) ? toolbar->scrollOffset : 0.0f;
 
 	f32 cursor = padding;
 	f32 lineStart = 0;
@@ -204,12 +243,12 @@ static Point layoutToolbarElements(OverlayToolbar* toolbar, OverlayToolbarLayout
 
 		if (vertical)
 		{
-			e.rect = { bar.x + padding, bar.y + cursor, crossSize, mainSpan };
+			e.rect = { bar.x + padding, bar.y + cursor - scrollY, crossSize, mainSpan };
 			cursor += mainSpan + spacing;
 		}
 		else
 		{
-			e.rect = { bar.x + cursor, bar.y + lineStart + padding, mainSpan, crossSize };
+			e.rect = { bar.x + cursor - scrollX, bar.y + lineStart + padding - scrollY, mainSpan, crossSize };
 			cursor += mainSpan + spacing;
 		}
 
@@ -522,6 +561,103 @@ static void drawToolbarDropdownPopup(OverlayToolbar* toolbar, OverlayToolbarElem
 		toolbar->openDropdownRect = Rect();
 }
 
+static void drawToolbarScrollArrows(OverlayToolbar* toolbar)
+{
+	if (toolbar->scrollMax <= 0.0f)
+		return;
+
+	const auto& st = ctx->settings.overlayToolbars;
+	auto& btnBody = ctx->theme->getElement(WidgetElementId::ButtonBody);
+
+	auto drawArrow = [&](const Rect& rect, bool forward)
+	{
+		ThemeElement::State* state = rect.contains(ctx->mousePosition) && ctx->hoveringThisWindow
+			? &btnBody.getState(WidgetStateType::Hovered)
+			: &btnBody.normalState();
+
+		ctx->renderer.cmdSetColor(state->color);
+		ctx->renderer.cmdDrawImageBordered(toolbarRoundRectImage(), st.roundRectBorder, rect, ctx->scale);
+
+		Point center = { rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f };
+		f32 size = std::min(rect.width, rect.height) * 0.22f;
+		Point p1, p2, p3;
+
+		if (toolbar->scrollHorizontal)
+		{
+			f32 dir = forward ? 1.0f : -1.0f;
+			p1 = { center.x + size * dir, center.y - size };
+			p2 = { center.x + size * dir, center.y + size };
+			p3 = { center.x - size * dir, center.y };
+		}
+		else
+		{
+			f32 dir = forward ? 1.0f : -1.0f;
+			p1 = { center.x - size, center.y - size * dir };
+			p2 = { center.x + size, center.y - size * dir };
+			p3 = { center.x, center.y + size * dir };
+		}
+
+		ctx->renderer.cmdDrawSolidTriangle(p1, p2, p3, state->textColor, state->textColor, state->textColor);
+	};
+
+	if (toolbar->scrollOffset > 0.5f)
+		drawArrow(toolbar->scrollBackRect, false);
+
+	if (toolbar->scrollOffset < toolbar->scrollMax - 0.5f)
+		drawArrow(toolbar->scrollForwardRect, true);
+}
+
+static bool processToolbarScroll(OverlayToolbar* toolbar)
+{
+	if (toolbar->scrollMax <= 0.0f)
+		return false;
+
+	const auto& st = ctx->settings.overlayToolbars;
+	f32 step = st.iconButtonSize * ctx->scale;
+	bool changed = false;
+
+	if (ctx->event.type == InputEvent::Type::MouseWheel
+		&& toolbar->rect.contains(ctx->mousePosition)
+		&& ctx->hoveringThisWindow)
+	{
+		f32 wheel = toolbar->scrollHorizontal && ctx->event.mouse.wheel.x != 0.0f
+			? ctx->event.mouse.wheel.x
+			: ctx->event.mouse.wheel.y;
+
+		if (wheel != 0.0f)
+		{
+			toolbar->scrollOffset -= wheel * step;
+			changed = true;
+			ctx->event = InputEvent();
+		}
+	}
+	else if (ctx->event.type == InputEvent::Type::MouseDown
+		&& ctx->event.mouse.button == MouseButton::Left
+		&& toolbar->rect.contains(ctx->mousePosition))
+	{
+		if (toolbar->scrollOffset > 0.5f && toolbar->scrollBackRect.contains(ctx->mousePosition))
+		{
+			toolbar->scrollOffset -= step;
+			changed = true;
+			ctx->event = InputEvent();
+		}
+		else if (toolbar->scrollOffset < toolbar->scrollMax - 0.5f && toolbar->scrollForwardRect.contains(ctx->mousePosition))
+		{
+			toolbar->scrollOffset += step;
+			changed = true;
+			ctx->event = InputEvent();
+		}
+	}
+
+	if (changed)
+	{
+		toolbar->scrollOffset = std::max(0.0f, std::min(toolbar->scrollOffset, toolbar->scrollMax));
+		forceRepaint();
+	}
+
+	return changed;
+}
+
 static bool toolbarMouseOverToolbar(OverlayToolbar* toolbar)
 {
 	return toolbar->rect.contains(ctx->mousePosition) && ctx->hoveringThisWindow;
@@ -535,6 +671,12 @@ static bool toolbarMouseOverInteractiveElement(OverlayToolbar* toolbar)
 			&& (e.type == OverlayToolbarElementType::Button || e.type == OverlayToolbarElementType::Toggle || e.type == OverlayToolbarElementType::Dropdown))
 			return true;
 	}
+
+	if (toolbar->scrollMax > 0.0f
+		&& ((toolbar->scrollOffset > 0.5f && toolbar->scrollBackRect.contains(ctx->mousePosition))
+			|| (toolbar->scrollOffset < toolbar->scrollMax - 0.5f && toolbar->scrollForwardRect.contains(ctx->mousePosition))))
+		return true;
+
 	return false;
 }
 
@@ -637,6 +779,14 @@ static f32 dockedToolbarMainSize(OverlayToolbar* toolbar, f32 thickness, f32 pad
 	return std::max(measureToolbarMainSize(toolbar, toolbarEffectiveLayout(toolbar), thickness), thickness);
 }
 
+// the size a toolbar actually uses in its strip, after clamping, so the next
+// toolbar is placed after the visible part and not after the full content
+static f32 dockedToolbarLayoutMainSize(OverlayToolbar* toolbar, bool vertical, f32 thickness, f32 padding)
+{
+	f32 actual = vertical ? toolbar->rect.height : toolbar->rect.width;
+	return actual > 0.0f ? actual : dockedToolbarMainSize(toolbar, thickness, padding);
+}
+
 struct ToolbarDockResult
 {
 	bool showHint = false;
@@ -670,7 +820,7 @@ static ToolbarDockResult computeToolbarDock(OverlayToolbar* toolbar, OverlayDock
 
 	for (u32 r = 0; r < cluster.size(); r++)
 	{
-		f32 size = dockedToolbarMainSize(cluster[r], thickness, padding);
+		f32 size = dockedToolbarLayoutMainSize(cluster[r], vertical, thickness, padding);
 		f32 start = result.snapToEnd ? (stripMain - (total - passed)) : passed;
 		f32 mid = start + size * 0.5f;
 		if (mouseMain > mid)
@@ -681,7 +831,14 @@ static ToolbarDockResult computeToolbarDock(OverlayToolbar* toolbar, OverlayDock
 		else break;
 	}
 
-	f32 mySize = dockedToolbarMainSize(toolbar, thickness, padding);
+	f32 consumed = 0;
+	for (OverlayToolbar* other : cluster)
+	{
+		if (other->stripOrder < toolbar->stripOrder)
+			consumed += dockedToolbarLayoutMainSize(other, vertical, thickness, padding);
+	}
+
+	f32 mySize = std::min(dockedToolbarMainSize(toolbar, thickness, padding), std::max(stripMain - consumed, thickness));
 	f32 newStart = result.snapToEnd ? (stripMain - (total - passed) - mySize) : passed;
 	f32 hintThickness = ctx->settings.overlayToolbars.insertionHintThickness * ctx->scale;
 	f32 barPos = std::max(newStart - hintThickness / 2.0f, 0.0f);
@@ -788,6 +945,7 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 		toolbar->floatingPosition = { pos.x - ctx->overlayToolbars.viewportRect.x, pos.y - ctx->overlayToolbars.viewportRect.y };
 		toolbar->dragPositionUpdated = true;
 		toolbar->rect = { pos.x, pos.y, dragW, dragH };
+		overlayToolbarUpdateFloatingRelative(toolbar);
 
 		OverlayDockZone zone = OverlayDockZone::Floating;
 		if (overlayToolbarPointInDockZone(ctx->overlayToolbars.viewportRect, ctx->mousePosition, OverlayDockZone::RightToolbar, thickness))
@@ -901,7 +1059,18 @@ void overlayToolbarEnd()
 		{
 			bool vertical = (effLayout == OverlayToolbarLayout::Vertical);
 			Rect strip = overlayToolbarGetDockZoneRect(ctx->overlayToolbars.viewportRect, toolbar->dockZone, thickness);
-			f32 main = dockedToolbarMainSize(toolbar, thickness, padding);
+			f32 stripMain = vertical ? strip.height : strip.width;
+			f32 consumed = 0;
+
+			// toolbars are filled in strip order: earlier toolbars keep their full
+			// size, only the later ones are resized and scrolled
+			for (OverlayToolbar* other : overlayToolbarsInZone(toolbar->dockZone, toolbar))
+			{
+				if (other->snapToEnd == toolbar->snapToEnd && other->stripOrder < toolbar->stripOrder)
+					consumed += dockedToolbarLayoutMainSize(other, vertical, thickness, padding);
+			}
+
+			f32 main = std::min(dockedToolbarMainSize(toolbar, thickness, padding), std::max(stripMain - consumed, thickness));
 			f32 crossSize = (vertical && !toolbar->collapsed)
 				? std::max(thickness, measureToolbarCrossSize(toolbar, effLayout))
 				: thickness;
@@ -923,14 +1092,13 @@ void overlayToolbarEnd()
 			{
 				f32 endTotal = main;
 				for (OverlayToolbar* other : endCluster)
-					endTotal += dockedToolbarMainSize(other, thickness, padding);
+					endTotal += dockedToolbarLayoutMainSize(other, vertical, thickness, padding);
 				for (OverlayToolbar* other : endCluster)
 				{
 					if (other->stripOrder >= toolbar->stripOrder)
 						break;
-					stripOffset += dockedToolbarMainSize(other, thickness, padding);
+					stripOffset += dockedToolbarLayoutMainSize(other, vertical, thickness, padding);
 				}
-				f32 stripMain = vertical ? strip.height : strip.width;
 				f32 startPos = std::max(stripMain - endTotal + stripOffset, 0.0f);
 				if (vertical)
 					toolbar->rect = { crossX, strip.y + startPos, crossSize, main };
@@ -943,7 +1111,7 @@ void overlayToolbarEnd()
 				{
 					if (other->stripOrder >= toolbar->stripOrder)
 						break;
-					stripOffset += dockedToolbarMainSize(other, thickness, padding);
+					stripOffset += dockedToolbarLayoutMainSize(other, vertical, thickness, padding);
 				}
 				if (vertical)
 					toolbar->rect = { crossX, strip.y + stripOffset, crossSize, main };
@@ -953,7 +1121,13 @@ void overlayToolbarEnd()
 		}
 		else
 		{
-			Point pos = { ctx->overlayToolbars.viewportRect.x + toolbar->floatingPosition.x, ctx->overlayToolbars.viewportRect.y + toolbar->floatingPosition.y };
+			Point pos;
+
+			if (toolbar->floatingRelativeValid)
+				pos = overlayToolbarFloatingPosFromRelative(toolbar, toolbar->rect.width, toolbar->rect.height);
+			else
+				pos = { ctx->overlayToolbars.viewportRect.x + toolbar->floatingPosition.x, ctx->overlayToolbars.viewportRect.y + toolbar->floatingPosition.y };
+
 			if (toolbar->snapToGrid)
 			{
 				f32 grid = toolbar->gridSize > 0 ? toolbar->gridSize : ctx->settings.overlayToolbars.floatingGridSize;
@@ -1011,12 +1185,95 @@ void overlayToolbarEnd()
 				}
 				else
 				{
-					toolbar->rect.width = std::max(content.x, thickness);
-					toolbar->rect.height = std::max(content.y, thickness);
+					toolbar->rect.width = std::min(std::max(content.x, thickness), ctx->overlayToolbars.viewportRect.width);
+					toolbar->rect.height = std::min(std::max(content.y, thickness), ctx->overlayToolbars.viewportRect.height);
 				}
 			}
 		}
 	}
+
+	if (toolbar->dockZone == OverlayDockZone::Floating && !toolbar->dragging)
+	{
+		const Rect& vp = ctx->overlayToolbars.viewportRect;
+		Point pos;
+
+		if (toolbar->floatingRelativeValid)
+		{
+			pos = overlayToolbarFloatingPosFromRelative(toolbar, toolbar->rect.width, toolbar->rect.height);
+		}
+		else
+		{
+			pos = { vp.x + toolbar->floatingPosition.x, vp.y + toolbar->floatingPosition.y };
+			pos.x = std::max(vp.x, std::min(pos.x, vp.right() - toolbar->rect.width));
+			pos.y = std::max(vp.y, std::min(pos.y, vp.bottom() - toolbar->rect.height));
+		}
+
+		if (toolbar->snapToGrid)
+		{
+			f32 grid = toolbar->gridSize > 0 ? toolbar->gridSize : ctx->settings.overlayToolbars.floatingGridSize;
+			if (grid > 0)
+			{
+				pos.x = std::round(pos.x / grid) * grid;
+				pos.y = std::round(pos.y / grid) * grid;
+				pos.x = std::max(vp.x, std::min(pos.x, vp.right() - toolbar->rect.width));
+				pos.y = std::max(vp.y, std::min(pos.y, vp.bottom() - toolbar->rect.height));
+			}
+		}
+
+		toolbar->rect.x = pos.x;
+		toolbar->rect.y = pos.y;
+		toolbar->floatingPosition = { pos.x - vp.x, pos.y - vp.y };
+		overlayToolbarUpdateFloatingRelative(toolbar);
+	}
+
+	if (toolbar->collapsed)
+	{
+		toolbar->scrollOffset = 0.0f;
+		toolbar->scrollMax = 0.0f;
+		toolbar->scrollBackRect = Rect();
+		toolbar->scrollForwardRect = Rect();
+	}
+	else
+	{
+		bool verticalAxis = (effLayout == OverlayToolbarLayout::Vertical || effLayout == OverlayToolbarLayout::Panel);
+		toolbar->scrollHorizontal = !verticalAxis;
+		toolbar->scrollVertical = verticalAxis;
+
+		Point content = layoutToolbarElements(toolbar, effLayout);
+		f32 contentMain = verticalAxis ? content.y : content.x;
+		f32 viewMain = verticalAxis ? toolbar->rect.height : toolbar->rect.width;
+		toolbar->scrollMax = std::max(contentMain - viewMain, 0.0f);
+
+		f32 clampedOffset = std::max(0.0f, std::min(toolbar->scrollOffset, toolbar->scrollMax));
+		if (clampedOffset != toolbar->scrollOffset)
+		{
+			toolbar->scrollOffset = clampedOffset;
+			layoutToolbarElements(toolbar, effLayout);
+		}
+
+		f32 arrowSize = std::min(thickness, st.iconButtonSize * ctx->scale);
+		if (toolbar->scrollMax > 0.0f && arrowSize > 0.0f)
+		{
+			if (toolbar->scrollHorizontal)
+			{
+				toolbar->scrollBackRect = { toolbar->rect.x, toolbar->rect.y, arrowSize, toolbar->rect.height };
+				toolbar->scrollForwardRect = { toolbar->rect.right() - arrowSize, toolbar->rect.y, arrowSize, toolbar->rect.height };
+			}
+			else
+			{
+				toolbar->scrollBackRect = { toolbar->rect.x, toolbar->rect.y, toolbar->rect.width, arrowSize };
+				toolbar->scrollForwardRect = { toolbar->rect.x, toolbar->rect.bottom() - arrowSize, toolbar->rect.width, arrowSize };
+			}
+		}
+		else
+		{
+			toolbar->scrollBackRect = Rect();
+			toolbar->scrollForwardRect = Rect();
+		}
+	}
+
+	if (!toolbar->dragging && processToolbarScroll(toolbar))
+		layoutToolbarElements(toolbar, effLayout);
 
 	drawToolbarBackground(toolbar);
 	ctx->renderer.pushClipRect(toolbar->rect, true);
@@ -1063,6 +1320,9 @@ void overlayToolbarEnd()
 				tooltip(e.tooltip.c_str());
 		}
 	}
+
+	if (!toolbar->collapsed)
+		drawToolbarScrollArrows(toolbar);
 
 	if (!openDropdownElement)
 	{
@@ -1365,7 +1625,16 @@ void overlayToolbarSetFloatingPosition(const Point& pos)
 {
 	if (!ctx || !ctx->overlayToolbars.currentToolbar || ctx->overlayToolbars.currentToolbar->dragPositionUpdated)
 		return;
-	ctx->overlayToolbars.currentToolbar->floatingPosition = pos;
+
+	OverlayToolbar* toolbar = ctx->overlayToolbars.currentToolbar;
+
+	// the caller usually feeds back the value from overlayToolbarGetFloatingPosition,
+	// only an actual external change resets the relative edge anchor
+	if (pos.x != toolbar->floatingPosition.x || pos.y != toolbar->floatingPosition.y)
+	{
+		toolbar->floatingPosition = pos;
+		toolbar->floatingRelativeValid = false;
+	}
 }
 
 Point overlayToolbarGetFloatingPosition()

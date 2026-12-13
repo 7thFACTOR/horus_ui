@@ -3690,7 +3690,8 @@ HUI_API void overlayToolbarSetGridAlignment(bool enable, f32 gridSize = 0);
 /// \param useCustomSize true to use custom size, false to use content-based size
 HUI_API void overlayToolbarSetCustomSize(const Point& size, bool useCustomSize = true);
 
-/// Set the floating position for the current floating toolbar
+/// Set the floating position for the current floating toolbar, the position is kept
+/// relative to the closest viewport edges when the viewport is resized
 /// \param pos the position relative to the viewport
 HUI_API void overlayToolbarSetFloatingPosition(const Point& pos);
 

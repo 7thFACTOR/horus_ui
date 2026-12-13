@@ -859,6 +859,10 @@ struct OverlayToolbar
 	bool snapToEnd = false;
 	Rect rect;
 	Point floatingPosition;
+	Point floatingRelativePos;
+	bool floatingAnchorRight = false;
+	bool floatingAnchorBottom = false;
+	bool floatingRelativeValid = false;
 	Point dragStartToolbarPos;
 	Point dragStartMousePos;
 	bool showDockPreview = false;
@@ -871,6 +875,14 @@ struct OverlayToolbar
 	OverlayDockZone lastRequestedDockZone = OverlayDockZone::None;
 	std::string openDropdownId;
 	Rect openDropdownRect;
+
+	// content scrolling when the toolbar is smaller than its elements
+	f32 scrollOffset = 0;
+	f32 scrollMax = 0;
+	bool scrollHorizontal = false;
+	bool scrollVertical = false;
+	Rect scrollBackRect;
+	Rect scrollForwardRect;
 };
 
 struct VirtualListContentState
