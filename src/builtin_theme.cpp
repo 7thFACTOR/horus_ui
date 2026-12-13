@@ -497,6 +497,39 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 	setSize(WidgetElementId::ToggleKnob, 16, 16, 0);
 	setElementColors(WidgetElementId::ToggleKnob, Color::fromU8(210, 210, 215), Color::white, Color::white, Color::white, Color::fromU8(150, 150, 155, 128));
 
+	// --- Animation editor / sequencer / markdown bodies ---
+	setSize(WidgetElementId::AnimationEditorBody, 0, 0, 0);
+	setElementColors(WidgetElementId::AnimationEditorBody, Color::fromU8(34, 34, 38), Color::fromU8(34, 34, 38),
+		Color::fromU8(34, 34, 38), Color::fromU8(34, 34, 38), Color::fromU8(34, 34, 38));
+	HUI_DEFAULT_STYLE(AnimationEditorBody).states[(u32)WidgetStateType::Normal].textColor = cText;
+
+	setSize(WidgetElementId::SequencerBody, 0, 0, 0);
+	setElementColors(WidgetElementId::SequencerBody, Color::fromU8(34, 34, 38), Color::fromU8(34, 34, 38),
+		Color::fromU8(34, 34, 38), Color::fromU8(34, 34, 38), Color::fromU8(34, 34, 38));
+	HUI_DEFAULT_STYLE(SequencerBody).states[(u32)WidgetStateType::Normal].textColor = cText;
+
+	setSize(WidgetElementId::MarkdownBody, 0, 0, 0);
+	setElementColors(WidgetElementId::MarkdownBody, Color::transparent, Color::transparent,
+		Color::transparent, Color::transparent, Color::transparent);
+	HUI_DEFAULT_STYLE(MarkdownBody).states[(u32)WidgetStateType::Normal].textColor = Color::fromU8(220, 224, 230);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["textColor"] = Color::fromU8(220, 224, 230);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["headingColor"] = Color::fromU8(240, 242, 246);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["linkColor"] = Color::fromU8(110, 170, 255);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["linkHoverColor"] = Color::fromU8(160, 205, 255);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["codeTextColor"] = Color::fromU8(240, 200, 150);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["codeBackgroundColor"] = Color::fromU8(255, 255, 255, 12);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["quoteBarColor"] = Color::fromU8(120, 130, 145);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["quoteTextColor"] = Color::fromU8(180, 186, 196);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["ruleColor"] = Color::fromU8(255, 255, 255, 45);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["bulletColor"] = Color::fromU8(180, 186, 196);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["tableBorderColor"] = Color::fromU8(255, 255, 255, 36);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["tableHeaderBackgroundColor"] = Color::fromU8(255, 255, 255, 16);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["findMatchColor"] = Color::fromU8(255, 205, 80, 80);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["taskBoxColor"] = Color::fromU8(170, 178, 190);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["taskCheckColor"] = Color::fromU8(120, 200, 140);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["codeButtonColor"] = Color::fromU8(255, 255, 255, 26);
+	HUI_DEFAULT_STYLE(MarkdownBody).cachedColorParameters["codeButtonTextColor"] = Color::fromU8(210, 215, 225);
+
 	// --- Dropdown ---
 	setSize(WidgetElementId::DropdownBody, 0, 22, 0);
 	setSize(WidgetElementId::DropdownArrowBox, 20, 22, 0);

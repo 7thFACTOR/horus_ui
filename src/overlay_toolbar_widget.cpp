@@ -33,6 +33,10 @@ OverlayToolbar* getOrCreateToolbar(const char* id, const char* title, OverlayDoc
 		{
 			toolbar->dockZone = dockZone;
 			toolbar->lastRequestedDockZone = dockZone;
+
+			// starting a new floating session must initialize from the supplied position
+			if (dockZone == OverlayDockZone::Floating)
+				toolbar->floatingEdgeOffsetValid = false;
 		}
 		toolbar->title = title ? title : "";
 		toolbar->layout = layout;
@@ -65,9 +69,9 @@ static OverlayToolbarLayout toolbarEffectiveLayout(OverlayToolbar* toolbar)
 	}
 }
 
-// keep a floating toolbar's position relative to its closest viewport edges so
-// resizing the viewport moves it proportionally
-static void overlayToolbarUpdateFloatingRelative(OverlayToolbar* toolbar)
+// keep a floating toolbar's pixel distance to its closest viewport edges, so
+// resizing the viewport does not move it away from or into those edges
+static void overlayToolbarUpdateFloatingEdgeOffset(OverlayToolbar* toolbar)
 {
 	const Rect& vp = ctx->overlayToolbars.viewportRect;
 
@@ -81,29 +85,30 @@ static void overlayToolbarUpdateFloatingRelative(OverlayToolbar* toolbar)
 
 	toolbar->floatingAnchorRight = rightDist < leftDist;
 	toolbar->floatingAnchorBottom = bottomDist < topDist;
-	toolbar->floatingRelativePos.x = (toolbar->floatingAnchorRight ? rightDist : leftDist) / vp.width;
-	toolbar->floatingRelativePos.y = (toolbar->floatingAnchorBottom ? bottomDist : topDist) / vp.height;
-	toolbar->floatingRelativeValid = true;
+	toolbar->floatingEdgeOffset.x = toolbar->floatingAnchorRight ? rightDist : leftDist;
+	toolbar->floatingEdgeOffset.y = toolbar->floatingAnchorBottom ? bottomDist : topDist;
+	toolbar->floatingEdgeOffsetValid = true;
 }
 
-static Point overlayToolbarFloatingPosFromRelative(OverlayToolbar* toolbar, f32 width, f32 height)
+static Point overlayToolbarFloatingPosFromEdgeOffset(OverlayToolbar* toolbar, f32 width, f32 height)
 {
 	const Rect& vp = ctx->overlayToolbars.viewportRect;
 	Point pos;
 
 	pos.x = toolbar->floatingAnchorRight
-		? vp.right() - width - toolbar->floatingRelativePos.x * vp.width
-		: vp.x + toolbar->floatingRelativePos.x * vp.width;
+		? vp.right() - width - toolbar->floatingEdgeOffset.x
+		: vp.x + toolbar->floatingEdgeOffset.x;
 	pos.y = toolbar->floatingAnchorBottom
-		? vp.bottom() - height - toolbar->floatingRelativePos.y * vp.height
-		: vp.y + toolbar->floatingRelativePos.y * vp.height;
+		? vp.bottom() - height - toolbar->floatingEdgeOffset.y
+		: vp.y + toolbar->floatingEdgeOffset.y;
 
 	pos.x = std::max(vp.x, std::min(pos.x, vp.right() - width));
 	pos.y = std::max(vp.y, std::min(pos.y, vp.bottom() - height));
 	return pos;
 }
 
-static Point elementContentSize(OverlayToolbarElement* e, bool vertical){
+static Point elementContentSize(OverlayToolbarElement* e, bool vertical)
+{
 	const auto& st = ctx->settings.overlayToolbars;
 	f32 padding = st.elementPadding * ctx->scale;
 	f32 iconSize = st.iconButtonSize * ctx->scale;
@@ -796,6 +801,46 @@ struct ToolbarDockResult
 	u32 insertionIndex = 0;
 };
 
+// while dragging, a toolbar can also be docked when its own closest edge reaches
+// the viewport edge, even if the mouse is not inside the edge dock zone
+static OverlayDockZone toolbarEdgeDockZone(const Rect& toolbarRect)
+{
+	const Rect& vp = ctx->overlayToolbars.viewportRect;
+	f32 threshold = ctx->settings.overlayToolbars.defaultThickness * ctx->scale;
+	f32 left = std::max(toolbarRect.x - vp.x, 0.0f);
+	f32 right = std::max(vp.right() - toolbarRect.right(), 0.0f);
+	f32 top = std::max(toolbarRect.y - vp.y, 0.0f);
+	f32 bottom = std::max(vp.bottom() - toolbarRect.bottom(), 0.0f);
+	f32 best = threshold;
+	OverlayDockZone zone = OverlayDockZone::Floating;
+
+	if (left <= best)
+	{
+		best = left;
+		zone = OverlayDockZone::LeftToolbar;
+	}
+
+	if (right <= best)
+	{
+		best = right;
+		zone = OverlayDockZone::RightToolbar;
+	}
+
+	if (top <= best)
+	{
+		best = top;
+		zone = OverlayDockZone::TopToolbar;
+	}
+
+	if (bottom <= best)
+	{
+		best = bottom;
+		zone = OverlayDockZone::BottomToolbar;
+	}
+
+	return zone;
+}
+
 static ToolbarDockResult computeToolbarDock(OverlayToolbar* toolbar, OverlayDockZone zone, f32 thickness, f32 padding)
 {
 	ToolbarDockResult result;
@@ -945,7 +990,7 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 		toolbar->floatingPosition = { pos.x - ctx->overlayToolbars.viewportRect.x, pos.y - ctx->overlayToolbars.viewportRect.y };
 		toolbar->dragPositionUpdated = true;
 		toolbar->rect = { pos.x, pos.y, dragW, dragH };
-		overlayToolbarUpdateFloatingRelative(toolbar);
+		overlayToolbarUpdateFloatingEdgeOffset(toolbar);
 
 		OverlayDockZone zone = OverlayDockZone::Floating;
 		if (overlayToolbarPointInDockZone(ctx->overlayToolbars.viewportRect, ctx->mousePosition, OverlayDockZone::RightToolbar, thickness))
@@ -956,6 +1001,9 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 			zone = OverlayDockZone::BottomToolbar;
 		else if (overlayToolbarPointInDockZone(ctx->overlayToolbars.viewportRect, ctx->mousePosition, OverlayDockZone::TopToolbar, thickness))
 			zone = OverlayDockZone::TopToolbar;
+
+		if (zone == OverlayDockZone::Floating)
+			zone = toolbarEdgeDockZone(toolbar->rect);
 
 		toolbar->showDockPreview = (zone != OverlayDockZone::Floating);
 		toolbar->previewDockZone = zone;
@@ -1123,8 +1171,8 @@ void overlayToolbarEnd()
 		{
 			Point pos;
 
-			if (toolbar->floatingRelativeValid)
-				pos = overlayToolbarFloatingPosFromRelative(toolbar, toolbar->rect.width, toolbar->rect.height);
+			if (toolbar->floatingEdgeOffsetValid)
+				pos = overlayToolbarFloatingPosFromEdgeOffset(toolbar, toolbar->rect.width, toolbar->rect.height);
 			else
 				pos = { ctx->overlayToolbars.viewportRect.x + toolbar->floatingPosition.x, ctx->overlayToolbars.viewportRect.y + toolbar->floatingPosition.y };
 
@@ -1195,11 +1243,12 @@ void overlayToolbarEnd()
 	if (toolbar->dockZone == OverlayDockZone::Floating && !toolbar->dragging)
 	{
 		const Rect& vp = ctx->overlayToolbars.viewportRect;
+		bool hadEdgeOffset = toolbar->floatingEdgeOffsetValid;
 		Point pos;
 
-		if (toolbar->floatingRelativeValid)
+		if (hadEdgeOffset)
 		{
-			pos = overlayToolbarFloatingPosFromRelative(toolbar, toolbar->rect.width, toolbar->rect.height);
+			pos = overlayToolbarFloatingPosFromEdgeOffset(toolbar, toolbar->rect.width, toolbar->rect.height);
 		}
 		else
 		{
@@ -1223,7 +1272,11 @@ void overlayToolbarEnd()
 		toolbar->rect.x = pos.x;
 		toolbar->rect.y = pos.y;
 		toolbar->floatingPosition = { pos.x - vp.x, pos.y - vp.y };
-		overlayToolbarUpdateFloatingRelative(toolbar);
+
+		// only establish the edge offset when the position did not come from one,
+		// clamping during a resize must not overwrite the original edge distance
+		if (!hadEdgeOffset)
+			overlayToolbarUpdateFloatingEdgeOffset(toolbar);
 	}
 
 	if (toolbar->collapsed)
@@ -1630,10 +1683,12 @@ void overlayToolbarSetFloatingPosition(const Point& pos)
 
 	// the caller usually feeds back the value from overlayToolbarGetFloatingPosition,
 	// only an actual external change resets the relative edge anchor
-	if (pos.x != toolbar->floatingPosition.x || pos.y != toolbar->floatingPosition.y)
+	bool feedback = pos.x == toolbar->floatingLastGetPosition.x && pos.y == toolbar->floatingLastGetPosition.y;
+
+	if (!feedback && (pos.x != toolbar->floatingPosition.x || pos.y != toolbar->floatingPosition.y))
 	{
 		toolbar->floatingPosition = pos;
-		toolbar->floatingRelativeValid = false;
+		toolbar->floatingEdgeOffsetValid = false;
 	}
 }
 
@@ -1641,7 +1696,10 @@ Point overlayToolbarGetFloatingPosition()
 {
 	if (!ctx || !ctx->overlayToolbars.currentToolbar)
 		return Point();
-	return ctx->overlayToolbars.currentToolbar->floatingPosition;
+
+	Point pos = ctx->overlayToolbars.currentToolbar->floatingPosition;
+	ctx->overlayToolbars.currentToolbar->floatingLastGetPosition = pos;
+	return pos;
 }
 
 void overlayToolbarSetCollapsed(bool collapsed)

@@ -257,6 +257,9 @@ enum class WidgetType
 	Spinner,
 	PerfProfiler,
 	Toggle,
+	AnimationEditor,
+	Sequencer,
+	Markdown,
 
 	Count
 };
@@ -365,6 +368,9 @@ enum class WidgetElementId
 	PerfProfilerBody,
 	ToggleBody,
 	ToggleKnob,
+	AnimationEditorBody,
+	SequencerBody,
+	MarkdownBody,
 
 	Count
 };
@@ -2887,6 +2893,13 @@ struct PlotSettings
 	Color legendBorderColor = Color::fromU8(255, 255, 255, 28); /// the legend border color
 	Color crosshairColor = Color::fromU8(255, 255, 255, 70); /// the crosshair line color
 	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled plot
+	Color heatmapColors[5] = {
+		Color::fromU8(45, 60, 150),
+		Color::fromU8(60, 180, 220),
+		Color::fromU8(80, 200, 100),
+		Color::fromU8(245, 210, 80),
+		Color::fromU8(220, 65, 55)
+	}; /// the heatmap gradient stops, from the lowest to the highest value
 };
 
 /// Various flags for the 3D plot widget
@@ -2963,6 +2976,7 @@ struct Plot3DSettings
 /// Settings for the markdown widget, the fonts are theme font names
 struct MarkdownSettings
 {
+	bool useThemeColors = true; /// if true the colors are read from the markdown theme element
 	const char* bodyFont = "normal"; /// the theme font used for the body text
 	const char* boldFont = "normal-bold"; /// the theme font used for bold text
 	const char* italicFont = "normal-italic"; /// the theme font used for italic text
@@ -3153,6 +3167,7 @@ struct HierarchyItemInfo
 {
 	const char* label = nullptr;
 	HImage icon = 0; /// object icon drawn before the label
+	HImage iconOverlay = 0; /// optional icon drawn over the object icon at the same size, for status overlays like locked or added
 	HImage endIcon = 0; /// optional icon drawn at the far right of the row
 	Color textColor = Color::transparent; /// optional custom label color, transparent keeps the theme color
 	HierarchyItemFlags flags = HierarchyItemFlags::None;
@@ -3690,8 +3705,8 @@ HUI_API void overlayToolbarSetGridAlignment(bool enable, f32 gridSize = 0);
 /// \param useCustomSize true to use custom size, false to use content-based size
 HUI_API void overlayToolbarSetCustomSize(const Point& size, bool useCustomSize = true);
 
-/// Set the floating position for the current floating toolbar, the position is kept
-/// relative to the closest viewport edges when the viewport is resized
+/// Set the floating position for the current floating toolbar, the pixel distance
+/// to the closest viewport edges is kept when the viewport is resized
 /// \param pos the position relative to the viewport
 HUI_API void overlayToolbarSetFloatingPosition(const Point& pos);
 

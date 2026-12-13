@@ -398,15 +398,6 @@ static void perfProfilerApplyThemeColors(PerfProfilerSettings& settings)
 	settings.textColor = bodyElem.normalState().textColor;
 }
 
-static Color perfProfilerShadeColor(const Color& color, f32 amount)
-{
-	return {
-		std::max(0.0f, std::min(1.0f, color.r + amount)),
-		std::max(0.0f, std::min(1.0f, color.g + amount)),
-		std::max(0.0f, std::min(1.0f, color.b + amount)),
-		color.a };
-}
-
 static Color perfProfilerHashColor(const char* text)
 {
 	u64 hash = hashString(text ? text : "");
@@ -720,9 +711,9 @@ static void perfProfilerDrawButton(
 	Color color = active ? settings.toolbarToggleColor : state->color;
 
 	if (active && pressed)
-		color = perfProfilerShadeColor(color, -0.08f);
+		color = themeShadeColor(color, -0.08f);
 	else if (active && hovered)
-		color = perfProfilerShadeColor(color, 0.06f);
+		color = themeShadeColor(color, 0.06f);
 
 	ctx->renderer.cmdSetColor(color);
 	ctx->renderer.cmdDrawImageBordered(state->image, state->border, rect, ctx->scale);
@@ -1208,7 +1199,7 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			if (canvasLaneRect.bottom() < canvasRect.y || canvasLaneRect.y > canvasRect.bottom())
 				continue;
 
-			Color laneColor = laneIndex % 2 ? perfProfilerShadeColor(settings.backgroundColor, 0.025f) : settings.backgroundColor;
+			Color laneColor = laneIndex % 2 ? themeShadeColor(settings.backgroundColor, 0.025f) : settings.backgroundColor;
 
 			ctx->renderer.cmdSetColor(laneColor);
 			ctx->renderer.cmdDrawFilledRectangle(canvasLaneRect);
@@ -1228,7 +1219,7 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			if (headerRect.bottom() < listRect.y || headerRect.y > listRect.bottom())
 				continue;
 
-			Color laneColor = laneIndex % 2 ? perfProfilerShadeColor(settings.threadListColor, 0.035f) : settings.threadListColor;
+			Color laneColor = laneIndex % 2 ? themeShadeColor(settings.threadListColor, 0.035f) : settings.threadListColor;
 
 			ctx->renderer.cmdSetColor(laneColor);
 			ctx->renderer.cmdDrawFilledRectangle(headerRect);
@@ -1376,7 +1367,7 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			Color fillColor = perfProfilerBlockColor(block, settings);
 
 			if ((i32)blockIndex == state->selectedBlock)
-				fillColor = perfProfilerShadeColor(fillColor, 0.12f);
+				fillColor = themeShadeColor(fillColor, 0.12f);
 
 			ctx->renderer.cmdSetColor(fillColor);
 			ctx->renderer.cmdDrawFilledRectangle(blockRect);

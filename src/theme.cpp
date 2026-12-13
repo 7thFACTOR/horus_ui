@@ -5,6 +5,13 @@
 
 namespace hui
 {
+Color themeShadeColor(const Color& color, f32 amount)
+{
+	auto clamp = [](f32 value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); };
+
+	return { clamp(color.r + amount), clamp(color.g + amount), clamp(color.b + amount), color.a };
+}
+
 Theme::Theme(u32 atlasTextureSize)
 {
 	atlasSize = atlasTextureSize;

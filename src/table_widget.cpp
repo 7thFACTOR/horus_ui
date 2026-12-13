@@ -397,8 +397,10 @@ static void finishRow(TableState& state)
 			bool innerOnly = has(state.flags, TableFlags::BordersInner) && !has(state.flags, TableFlags::Borders) && !has(state.flags, TableFlags::BordersOuter);
 			bool hasOuter = has(state.flags, TableFlags::Borders) || has(state.flags, TableFlags::BordersOuter);
 			auto& tableHeaderElem = ctx->theme->getElement(WidgetElementId::TableHeaderBody);
+			Color headerBorderFallback = tableHeaderElem.normalState().textColor;
+			headerBorderFallback.a *= 0.25f;
 
-			ctx->renderer.cmdSetLineStyle(LineStyle(tableHeaderElem.currentStyle->getColorParameter("borderColorV", Color::white), 1.0f));
+			ctx->renderer.cmdSetLineStyle(LineStyle(tableHeaderElem.currentStyle->getColorParameter("borderColorV", headerBorderFallback), 1.0f));
 
 			for (u32 i = 0; i < state.persistent->columns.size(); i++)
 			{
@@ -444,8 +446,10 @@ static void finishRow(TableState& state)
 			has(state.flags, TableFlags::BordersOuter) || has(state.flags, TableFlags::BordersH))
 		{
 			auto& tableHeaderElem = ctx->theme->getElement(WidgetElementId::TableHeaderBody);
+			Color headerBorderFallback = tableHeaderElem.normalState().textColor;
+			headerBorderFallback.a *= 0.25f;
 			
-			ctx->renderer.cmdSetLineStyle(LineStyle(tableHeaderElem.currentStyle->getColorParameter("borderColorH", Color::white), 1.0f));
+			ctx->renderer.cmdSetLineStyle(LineStyle(tableHeaderElem.currentStyle->getColorParameter("borderColorH", headerBorderFallback), 1.0f));
 			ctx->renderer.cmdDrawLine(
 				Point(state.headerRect.x, state.headerRect.y + state.headerRect.height),
 				Point(state.headerRect.x + state.headerRect.width, state.headerRect.y + state.headerRect.height)
@@ -923,12 +927,15 @@ void tableEnd()
 	
 	// draw borders for body rows AFTER clip rect is popped but BEFORE ending scroll view
 	auto& tableBodyElem = ctx->theme->getElement(WidgetElementId::TableBody);
+	Color resizeLineFallback = ctx->theme->getElement(WidgetElementId::LinkBody).normalState().textColor;
 
 	{
 		// determine which color to use based on border type (inner vs outer)
-		Color innerHColor = tableBodyElem.currentStyle->getColorParameter("innerBorderColorH", Color::white);
-		Color innerVColor = tableBodyElem.currentStyle->getColorParameter("innerBorderColorV", Color::white);
-		Color outerVColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorV", Color::white);
+		Color bodyBorderFallback = tableBodyElem.normalState().textColor;
+		bodyBorderFallback.a *= 0.2f;
+		Color innerHColor = tableBodyElem.currentStyle->getColorParameter("innerBorderColorH", bodyBorderFallback);
+		Color innerVColor = tableBodyElem.currentStyle->getColorParameter("innerBorderColorV", bodyBorderFallback);
+		Color outerVColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorV", bodyBorderFallback);
 		
 		// draw borders if enabled
 		if (has(state.flags, TableFlags::Borders) || has(state.flags, TableFlags::BordersOuter) || has(state.flags, TableFlags::BordersInner) || has(state.flags, TableFlags::BordersV) || has(state.flags, TableFlags::BordersH))
@@ -1075,7 +1082,7 @@ void tableEnd()
 						? (state.tableRect.y + state.headerRect.height + state.innerHeight)
 						: (state.tableRect.y + finalHeight);
 
-					ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", Color::cyan), tableResizeLineWidth));
+					ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", resizeLineFallback), tableResizeLineWidth));
 					ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),
 											   Point(currentX, lineBottomY));
 
@@ -1124,7 +1131,7 @@ void tableEnd()
 					? (state.tableRect.y + state.headerRect.height + state.innerHeight)
 					: (state.tableRect.y + finalHeight);
 
-				ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", Color::cyan), tableResizeLineWidth));
+				ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", resizeLineFallback), tableResizeLineWidth));
 				ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),
 										   Point(currentX, lineBottomY));
 
@@ -1147,8 +1154,10 @@ void tableEnd()
 	// drawn AFTER merge so borders render on top of all table content
 	if (has(state.flags, TableFlags::Borders) || has(state.flags, TableFlags::BordersOuter))
 	{
-		Color outerHColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorH", Color::white);
-		Color outerVColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorV", Color::white);
+		Color bodyBorderFallback = tableBodyElem.normalState().textColor;
+		bodyBorderFallback.a *= 0.2f;
+		Color outerHColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorH", bodyBorderFallback);
+		Color outerVColor = tableBodyElem.currentStyle->getColorParameter("outerBorderColorV", bodyBorderFallback);
 		
 		f32 borderHeight = state.needsScrollViewStart
 			? (state.headerRect.height + state.innerHeight)

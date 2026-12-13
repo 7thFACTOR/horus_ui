@@ -82,7 +82,13 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 		f32 bottom = ctx->position.y + widgetHeight;
 		f32 edge = ctx->settings.hierarchy.autoScrollEdge * scale;
 		f32 speed = ctx->settings.hierarchy.autoScrollSpeed * scale;
-		f32 maxScrollY = ctx->scrollViewState[widgetId].vertical.scrollMax;
+
+		// the scroll view is created under the hierarchy id scope below, use the
+		// same id to read its cached scroll range
+		idPush(widgetId);
+		WidgetId scrollViewId = genId(id);
+		idPop();
+		f32 maxScrollY = ctx->scrollViewState[scrollViewId].vertical.scrollMax;
 		bool overWidget = dragMouse.x >= ctx->position.x && dragMouse.x <= ctx->position.x + viewWidth;
 
 		if (edge > 0.0f && layerIsActive() && ctx->hoveringThisWindow && overWidget)
@@ -149,6 +155,8 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 
 	Color hoverColor = themeGetUserWidgetElementParameterColor(ctx->theme, "sceneTreeRow", "default", "hoverColor", Color::transparent);
 	Color selectedColor = themeGetUserWidgetElementParameterColor(ctx->theme, "sceneTreeRow", "default", "selectedColor", Color::fromU8(38, 118, 185));
+	auto& linkElem = ctx->theme->getElement(WidgetElementId::LinkBody);
+	Color dropIndicatorColor = themeGetUserWidgetElementParameterColor(ctx->theme, "sceneTreeRow", "default", "dropIndicatorColor", linkElem.normalState().textColor);
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
 	Color normalTextColor = tintApply(bodyElem.normalState().textColor, TintColorType::Text);
 	Color disabledTextColor = tintApply(bodyElem.disabledState().textColor, TintColorType::Text);
@@ -401,6 +409,9 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 		if (item.icon)
 			drawIcon(item.icon, objectIconRect, false);
 
+		if (item.iconOverlay)
+			drawIcon(item.iconOverlay, objectIconRect, false);
+
 		x += iconSize + gap;
 
 		f32 labelWidth = fnt ? fnt->computeTextSize(item.label).width : 0.0f;
@@ -599,11 +610,12 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	// draw the drop indicator of an active drag
 	if (drag && drag->dragging && drag->hoveredRow >= 0 && drag->dropMode != HierarchyDropMode::None)
 	{
-		ctx->renderer.cmdSetLineStyle(LineStyle(Color::fromU8(90, 180, 255), 2.0f * scale));
+		LineStyle previousLineStyle = ctx->renderer.currentLineStyle;
+		ctx->renderer.cmdSetLineStyle(LineStyle(dropIndicatorColor, 2.0f * scale));
 		ctx->renderer.cmdDrawLine(
 			{ drag->indicatorRect.x, drag->indicatorRect.y },
 			{ drag->indicatorRect.right(), drag->indicatorRect.y });
-		ctx->renderer.cmdSetLineStyle(LineStyle(Color::white, 1.0f));
+		ctx->renderer.cmdSetLineStyle(previousLineStyle);
 	}
 
 	// report the drop and reset the drag, clicks are suppressed while dragging so a

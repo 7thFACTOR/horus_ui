@@ -2130,6 +2130,78 @@
                     "font": "normal"
                 }
             }
+        },
+        "animationEditor": {
+            "animationEditorBody": {
+                "backgroundColor": "240 240 240 255",
+                "channelListColor": "224 224 224 255",
+                "headerColor": "192 192 192 255",
+                "rowAlternateColor": "224 224 224 255",
+                "rowSelectedColor": "0 0 128 60",
+                "gridColor": "0 0 0 18",
+                "gridStrongColor": "0 0 0 36",
+                "dimTextColor": "48 48 48 255",
+                "keySelectedColor": "0 0 128 255",
+                "playheadColor": "0 0 128 255",
+                "selectionFillColor": "0 0 128 30",
+                "selectionBorderColor": "0 0 128 180",
+                "endTimeLineColor": "0 0 0 90",
+                "normal": {
+                    "color": "240 240 240 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                }
+            }
+        },
+        "sequencer": {
+            "sequencerBody": {
+                "backgroundColor": "240 240 240 255",
+                "trackListColor": "224 224 224 255",
+                "headerColor": "192 192 192 255",
+                "rowAlternateColor": "224 224 224 255",
+                "rowSelectedColor": "0 0 128 60",
+                "gridColor": "0 0 0 18",
+                "gridStrongColor": "0 0 0 36",
+                "dimTextColor": "48 48 48 255",
+                "playheadColor": "0 0 128 255",
+                "segmentOutlineColor": "0 0 0 90",
+                "segmentTextShadowColor": "255 255 255 120",
+                "toolbarToggleColor": "0 0 128 255",
+                "selectionFillColor": "0 0 128 30",
+                "selectionBorderColor": "0 0 128 180",
+                "endTimeLineColor": "0 0 0 90",
+                "normal": {
+                    "color": "240 240 240 255",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                }
+            }
+        },
+        "markdown": {
+            "markdownBody": {
+                "textColor": "0 0 0 255",
+                "headingColor": "0 0 0 255",
+                "linkColor": "0 0 128 255",
+                "linkHoverColor": "0 0 255 255",
+                "codeTextColor": "128 0 0 255",
+                "codeBackgroundColor": "0 0 0 16",
+                "quoteBarColor": "128 128 128 255",
+                "quoteTextColor": "48 48 48 255",
+                "ruleColor": "0 0 0 48",
+                "bulletColor": "48 48 48 255",
+                "tableBorderColor": "0 0 0 48",
+                "tableHeaderBackgroundColor": "0 0 0 16",
+                "findMatchColor": "255 255 0 90",
+                "taskBoxColor": "0 0 0 255",
+                "taskCheckColor": "0 128 0 255",
+                "codeButtonColor": "0 0 0 20",
+                "codeButtonTextColor": "0 0 0 255",
+                "normal": {
+                    "color": "0 0 0 0",
+                    "textColor": "0 0 0 255",
+                    "font": "normal"
+                }
+            }
         }
     }
 }

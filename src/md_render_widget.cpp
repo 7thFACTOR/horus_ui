@@ -249,17 +249,6 @@ static u32 markdownFitPrefix(Font* font, const std::string& text, u32 begin, u32
 	return end;
 }
 
-static void markdownRunText(const std::string& source, const MarkdownRun& run, std::string& out)
-{
-	out.assign(source, run.srcBegin, run.srcEnd - run.srcBegin);
-
-	for (auto& c : out)
-	{
-		if (c == '\n' || c == '\r')
-			c = ' ';
-	}
-}
-
 static u32 markdownFindMarker(const std::string& source, u32 from, u32 end, char marker, u32 markerLen)
 {
 	u32 i = from;
@@ -2114,6 +2103,70 @@ static Rect markdownCodeButtonRect(const MarkdownCodePanel& panel, const Markdow
 	return { origin.x + widgetWidth - margin - textWidth - padding * 2.0f, top, textWidth + padding * 2.0f, height };
 }
 
+static void markdownApplyThemeColors(MarkdownSettings& settings)
+{
+	if (!ctx->theme)
+		return;
+
+	auto& bodyElem = ctx->theme->getElement(WidgetElementId::MarkdownBody);
+	auto& labelElem = ctx->theme->getElement(WidgetElementId::LabelBody);
+	auto& linkElem = ctx->theme->getElement(WidgetElementId::LinkBody);
+	auto* style = bodyElem.currentStyle;
+
+	// the markdown element params override these, but when a theme does not
+	// define them fall back to the regular label and link colors
+	Color textColor = labelElem.normalState().textColor;
+	Color linkColor = linkElem.normalState().textColor;
+	auto blendToWhite = [](const Color& color, f32 amount)
+	{
+		return Color{
+			color.r + (1.0f - color.r) * amount,
+			color.g + (1.0f - color.g) * amount,
+			color.b + (1.0f - color.b) * amount,
+			color.a };
+	};
+
+	settings.textColor = textColor;
+	settings.headingColor = blendToWhite(textColor, 0.15f);
+	settings.linkColor = linkColor;
+	settings.linkHoverColor = blendToWhite(linkColor, 0.25f);
+	settings.codeTextColor = textColor;
+	settings.codeBackgroundColor = { textColor.r, textColor.g, textColor.b, 0.08f };
+	settings.quoteBarColor = { textColor.r, textColor.g, textColor.b, 0.5f };
+	settings.quoteTextColor = { textColor.r, textColor.g, textColor.b, 0.8f };
+	settings.ruleColor = { textColor.r, textColor.g, textColor.b, 0.2f };
+	settings.bulletColor = { textColor.r, textColor.g, textColor.b, 0.8f };
+	settings.tableBorderColor = { textColor.r, textColor.g, textColor.b, 0.15f };
+	settings.tableHeaderBackgroundColor = { textColor.r, textColor.g, textColor.b, 0.08f };
+	settings.findMatchColor = { linkColor.r, linkColor.g, linkColor.b, 0.3f };
+	settings.taskBoxColor = { textColor.r, textColor.g, textColor.b, 0.7f };
+	settings.taskCheckColor = linkColor;
+	settings.codeButtonColor = { textColor.r, textColor.g, textColor.b, 0.1f };
+	settings.codeButtonTextColor = textColor;
+
+	// explicit theme parameters win over the values derived from the element colors
+	if (style)
+	{
+		settings.textColor = style->getColorParameter("textColor", settings.textColor);
+		settings.headingColor = style->getColorParameter("headingColor", settings.headingColor);
+		settings.linkColor = style->getColorParameter("linkColor", settings.linkColor);
+		settings.linkHoverColor = style->getColorParameter("linkHoverColor", settings.linkHoverColor);
+		settings.codeTextColor = style->getColorParameter("codeTextColor", settings.codeTextColor);
+		settings.codeBackgroundColor = style->getColorParameter("codeBackgroundColor", settings.codeBackgroundColor);
+		settings.quoteBarColor = style->getColorParameter("quoteBarColor", settings.quoteBarColor);
+		settings.quoteTextColor = style->getColorParameter("quoteTextColor", settings.quoteTextColor);
+		settings.ruleColor = style->getColorParameter("ruleColor", settings.ruleColor);
+		settings.bulletColor = style->getColorParameter("bulletColor", settings.bulletColor);
+		settings.tableBorderColor = style->getColorParameter("tableBorderColor", settings.tableBorderColor);
+		settings.tableHeaderBackgroundColor = style->getColorParameter("tableHeaderBackgroundColor", settings.tableHeaderBackgroundColor);
+		settings.findMatchColor = style->getColorParameter("findMatchColor", settings.findMatchColor);
+		settings.taskBoxColor = style->getColorParameter("taskBoxColor", settings.taskBoxColor);
+		settings.taskCheckColor = style->getColorParameter("taskCheckColor", settings.taskCheckColor);
+		settings.codeButtonColor = style->getColorParameter("codeButtonColor", settings.codeButtonColor);
+		settings.codeButtonTextColor = style->getColorParameter("codeButtonTextColor", settings.codeButtonTextColor);
+	}
+}
+
 bool markdown(const char* id, const char* text, MarkdownFlags flags, const char** clickedLink)
 {
 	HUI_ASSERT(id);
@@ -2121,7 +2174,10 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 	if (clickedLink)
 		*clickedLink = nullptr;
 
-	const MarkdownSettings& settings = ctx->settings.markdown;
+	MarkdownSettings settings = ctx->settings.markdown;
+
+	if (settings.useThemeColors)
+		markdownApplyThemeColors(settings);
 	const Point& padding = widgetGetPadding();
 	f32 scale = ctx->scale;
 	const char* source = text ? text : "";
@@ -2703,6 +2759,28 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 				}
 			}
 
+			// draws a slice of the run, so the selected part can use the selection
+			// text color while the rest keeps the run color
+			auto drawRunSpan = [&](Font* font, u32 spanBegin, u32 spanEnd, f32 x, const Color& color)
+			{
+				if (spanEnd <= spanBegin)
+					return;
+
+				runText.assign(state.text, spanBegin, spanEnd - spanBegin);
+
+				for (auto& c : runText)
+				{
+					if (c == '\n' || c == '\r')
+						c = ' ';
+				}
+
+				ctx->renderer.cmdSetColor(color);
+				ctx->renderer.cmdDrawTextInBox(runText.c_str(),
+					{ origin.x + x, lineY + line.baseline - font->getMetrics().ascender,
+						markdownTextWidth(font, state.text, spanBegin, spanEnd), line.height },
+					HAlignType::Left, VAlignType::Top, false, true);
+			};
+
 			for (auto& run : line.runs)
 			{
 				if (run.srcEnd <= run.srcBegin)
@@ -2713,14 +2791,33 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 				if (!font)
 					continue;
 
-				markdownRunText(state.text, run, runText);
 				f32 baselineY = lineY + line.baseline;
 				bool linkHovered = run.linkIndex != markdownNoLink && run.linkIndex == state.hoveredLink;
+				Color runColor = markdownRunColor(settings, line, run, linkHovered);
 				ctx->renderer.cmdSetFont(font);
-				ctx->renderer.cmdSetColor(markdownRunColor(settings, line, run, linkHovered));
-				ctx->renderer.cmdDrawTextInBox(runText.c_str(),
-					{ origin.x + run.x, baselineY - font->getMetrics().ascender, run.width, line.height },
-					HAlignType::Left, VAlignType::Top, false, true);
+
+				u32 selectedBegin = 0;
+				u32 selectedEnd = 0;
+
+				if (state.hasSelection && selectionEnd > selectionBegin)
+				{
+					selectedBegin = std::max(run.srcBegin, selectionBegin);
+					selectedEnd = std::min(run.srcEnd, selectionEnd);
+				}
+
+				if (selectedBegin >= selectedEnd)
+				{
+					drawRunSpan(font, run.srcBegin, run.srcEnd, run.x, runColor);
+				}
+				else
+				{
+					f32 selectedX = run.x + markdownTextWidth(font, state.text, run.srcBegin, selectedBegin);
+					f32 selectedWidth = markdownTextWidth(font, state.text, selectedBegin, selectedEnd);
+
+					drawRunSpan(font, run.srcBegin, selectedBegin, run.x, runColor);
+					drawRunSpan(font, selectedBegin, selectedEnd, selectedX, selectionElemState.textColor);
+					drawRunSpan(font, selectedEnd, run.srcEnd, selectedX + selectedWidth, runColor);
+				}
 
 				if (has(run.style, MarkdownStyleFlags::Link))
 				{

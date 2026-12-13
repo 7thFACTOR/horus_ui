@@ -158,6 +158,39 @@ static void drawPrefabArrowIcon(Rgba32* pixels, u32 w, u32 h)
 	}
 }
 
+// small lock in the bottom-right corner, drawn over the object icon as a status overlay
+static void drawLockOverlayIcon(Rgba32* pixels, u32 w, u32 h)
+{
+	f32 size = (f32)std::min(w, h) * 0.42f;
+	f32 x0 = (f32)w - size;
+	f32 y0 = (f32)h - size;
+	f32 bodyX0 = x0 + size * 0.16f;
+	f32 bodyX1 = x0 + size * 0.84f;
+	f32 bodyY0 = y0 + size * 0.42f;
+	f32 bodyY1 = y0 + size * 0.86f;
+	f32 shackleX = x0 + size * 0.5f;
+	f32 shackleY = y0 + size * 0.42f;
+	f32 shackleR = size * 0.24f;
+	f32 shackleHalf = size * 0.08f;
+
+	for (u32 y = 0; y < h; y++)
+	{
+		for (u32 x = 0; x < w; x++)
+		{
+			f32 px = (f32)x + 0.5f;
+			f32 py = (f32)y + 0.5f;
+			bool inBody = px >= bodyX0 && px <= bodyX1 && py >= bodyY0 && py <= bodyY1;
+			f32 dx = px - shackleX;
+			f32 dy = py - shackleY;
+			f32 dist = std::sqrt(dx * dx + dy * dy);
+			bool inShackle = py <= shackleY && std::fabs(dist - shackleR) <= shackleHalf;
+
+			if (inBody || inShackle)
+				pixels[y * w + x] = 0xFFFFFFFFu;
+		}
+	}
+}
+
 struct DemoState
 {
 	// button
@@ -395,6 +428,7 @@ struct DemoState
 
 	// icons
 	HImage iconSmiley = 0;
+	HImage iconLockOverlay = 0;
 
 	// link demo
 	int linkClickCount = 0;
@@ -896,6 +930,10 @@ static bool demoHierarchyItem(void* userData, u32 index, HierarchyItemInfo& outI
 	outItem.leftIcons[1].image = demo.iconSmiley;
 	outItem.leftIcons[1].visible = node.locked;
 	outItem.leftIcons[1].dimmed = !node.locked;
+
+	// locked rows also show a small lock overlay on the object icon
+	if (node.locked)
+		outItem.iconOverlay = demo.iconLockOverlay;
 
 	// prefabs stand out with a custom text color and a go to prefab end icon
 	if (node.isPrefab)
@@ -1866,6 +1904,7 @@ void showDemo()
 
 		// Create a single smiley icon
 		demo.iconSmiley = createIcon("demo/icon_smiley", 32, drawSmileyIcon);
+		demo.iconLockOverlay = createIcon("demo/icon_lock_overlay", 32, drawLockOverlayIcon);
 		demo.iconPrefabArrow = createIcon("demo/icon_prefab_arrow", 32, drawPrefabArrowIcon);
 	}
 

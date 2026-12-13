@@ -2017,6 +2017,78 @@
 					"font": "normal"
 				}
 			}
+		},
+		"animationEditor": {
+			"animationEditorBody": {
+				"backgroundColor": "16 18 22 255",
+				"channelListColor": "22 25 30 255",
+				"headerColor": "30 34 40 255",
+				"rowAlternateColor": "20 23 28 255",
+				"rowSelectedColor": "95 165 235 150",
+				"gridColor": "44 48 56 255",
+				"gridStrongColor": "62 68 78 255",
+				"dimTextColor": "140 146 156 255",
+				"keySelectedColor": "95 165 235 255",
+				"playheadColor": "255 255 255 255",
+				"selectionFillColor": "95 165 235 35",
+				"selectionBorderColor": "95 165 235 180",
+				"endTimeLineColor": "160 165 175 110",
+				"normal": {
+					"color": "16 18 22 255",
+					"textColor": "220 224 230 255",
+					"font": "normal"
+				}
+			}
+		},
+		"sequencer": {
+			"sequencerBody": {
+				"backgroundColor": "16 18 22 255",
+				"trackListColor": "22 25 30 255",
+				"headerColor": "30 34 40 255",
+				"rowAlternateColor": "20 23 28 255",
+				"rowSelectedColor": "95 165 235 150",
+				"gridColor": "44 48 56 255",
+				"gridStrongColor": "62 68 78 255",
+				"dimTextColor": "140 146 156 255",
+				"playheadColor": "255 255 255 255",
+				"segmentOutlineColor": "0 0 0 120",
+				"segmentTextShadowColor": "0 0 0 140",
+				"toolbarToggleColor": "150 75 20 255",
+				"selectionFillColor": "95 165 235 35",
+				"selectionBorderColor": "95 165 235 180",
+				"endTimeLineColor": "160 165 175 110",
+				"normal": {
+					"color": "16 18 22 255",
+					"textColor": "220 224 230 255",
+					"font": "normal"
+				}
+			}
+		},
+		"markdown": {
+			"markdownBody": {
+				"textColor": "220 224 230 255",
+				"headingColor": "240 242 246 255",
+				"linkColor": "110 170 255 255",
+				"linkHoverColor": "160 205 255 255",
+				"codeTextColor": "240 200 150 255",
+				"codeBackgroundColor": "255 255 255 12",
+				"quoteBarColor": "120 130 145 255",
+				"quoteTextColor": "180 186 196 255",
+				"ruleColor": "255 255 255 45",
+				"bulletColor": "180 186 196 255",
+				"tableBorderColor": "255 255 255 36",
+				"tableHeaderBackgroundColor": "255 255 255 16",
+				"findMatchColor": "255 205 80 80",
+				"taskBoxColor": "170 178 190 255",
+				"taskCheckColor": "120 200 140 255",
+				"codeButtonColor": "255 255 255 26",
+				"codeButtonTextColor": "210 215 225 255",
+				"normal": {
+					"color": "0 0 0 0",
+					"textColor": "220 224 230 255",
+					"font": "normal"
+				}
+			}
 		}
 	}
 }

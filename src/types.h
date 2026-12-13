@@ -859,10 +859,11 @@ struct OverlayToolbar
 	bool snapToEnd = false;
 	Rect rect;
 	Point floatingPosition;
-	Point floatingRelativePos;
+	Point floatingLastGetPosition;
+	Point floatingEdgeOffset;
 	bool floatingAnchorRight = false;
 	bool floatingAnchorBottom = false;
-	bool floatingRelativeValid = false;
+	bool floatingEdgeOffsetValid = false;
 	Point dragStartToolbarPos;
 	Point dragStartMousePos;
 	bool showDockPreview = false;

@@ -272,9 +272,15 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	{
 		sameLine(-ctx->sameLine.spacing, 0);
 
+		auto& clearBtnElem = ctx->theme->getElement(WidgetElementId::ImageButtonBody);
+		auto* clearStyle = clearBtnElem.currentStyle;
+		Color clearColor = clearStyle
+			? clearStyle->getColorParameter("clearColor", Color::darkRed)
+			: Color::darkRed;
+
 		if (clearImg)
 		{
-			tintPush(Color::darkRed);
+			tintPush(clearColor);
 
 			bool clicked = imageButton(clearImg, btnSize, btnSize);
 			Rect clearRect = ctx->widget.rect;
@@ -324,10 +330,10 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 				if (!bodyImage && ctx->widget.disabled)
 					bodyImage = btnBody.normalState().image;
 
-				ctx->renderer.cmdSetColor(tintApply(Color::darkRed, TintColorType::Body));
+				ctx->renderer.cmdSetColor(tintApply(clearColor, TintColorType::Body));
 				ctx->renderer.cmdDrawImageBordered(bodyImage, state->border, ctx->widget.rect, ctx->scale);
 
-				ctx->renderer.cmdSetColor(tintApply(Color::darkRed, TintColorType::Text));
+				ctx->renderer.cmdSetColor(tintApply(clearColor, TintColorType::Text));
 				ctx->renderer.cmdSetFont(fontGetCurrent(state->font));
 				ctx->renderer.cmdDrawTextInBox("X", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
 			}

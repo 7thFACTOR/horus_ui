@@ -168,6 +168,9 @@ static WidgetType getWidgetTypeFromName(std::string name)
 	if (name == "spinner") return WidgetType::Spinner;
 	if (name == "perfProfiler") return WidgetType::PerfProfiler;
 	if (name == "toggle") return WidgetType::Toggle;
+	if (name == "animationEditor") return WidgetType::AnimationEditor;
+	if (name == "sequencer") return WidgetType::Sequencer;
+	if (name == "markdown") return WidgetType::Markdown;
 
 	return WidgetType::None;
 }
@@ -273,6 +276,9 @@ static WidgetElementId getWidgetElementFromName(std::string name)
 	if (name == "perfProfilerBody") return WidgetElementId::PerfProfilerBody;
 	if (name == "toggleBody") return WidgetElementId::ToggleBody;
 	if (name == "toggleKnob") return WidgetElementId::ToggleKnob;
+	if (name == "animationEditorBody") return WidgetElementId::AnimationEditorBody;
+	if (name == "sequencerBody") return WidgetElementId::SequencerBody;
+	if (name == "markdownBody") return WidgetElementId::MarkdownBody;
 
 	return WidgetElementId::Custom;
 }

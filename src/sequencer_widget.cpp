@@ -102,87 +102,71 @@ static f32 sequencerXToTime(const SequencerState& state, const Rect& canvasRect,
 	return state.scrollTime + (x - canvasRect.x) / pixelsPerSecond;
 }
 
-static Color sequencerSampleElementColor(WidgetElementId id, WidgetStateType stateType, bool useTextColor)
-{
-	auto& element = ctx->theme->getElement(id);
-	auto& elementState = element.getState(stateType);
-	Color tint = useTextColor ? elementState.textColor : elementState.color;
-	Color result = tint;
-	Image* image = (Image*)elementState.image;
-
-	if (image && !image->pixels.empty())
-	{
-		u32 pixelCount = (u32)image->pixels.size();
-		u32 sampleCount = std::min<u32>(pixelCount, 64);
-		u32 step = std::max<u32>(1, pixelCount / sampleCount);
-		f32 r = 0.0f;
-		f32 g = 0.0f;
-		f32 b = 0.0f;
-		f32 a = 0.0f;
-		u32 count = 0;
-
-		for (u32 i = 0; i < pixelCount; i += step)
-		{
-			Color pixel(image->pixels[i]);
-
-			if (pixel.a <= 0.001f)
-				continue;
-
-			r += pixel.r * pixel.a;
-			g += pixel.g * pixel.a;
-			b += pixel.b * pixel.a;
-			a += pixel.a;
-			count++;
-		}
-
-		if (count > 0 && a > 0.0001f)
-		{
-			Color average = { r / a, g / a, b / a, a / (f32)count };
-			result = average * tint;
-			result.a = tint.a;
-		}
-	}
-
-	return result;
-}
-
-static Color sequencerShadeColor(const Color& color, f32 amount)
-{
-	return {
-		sequencerClamp(color.r + amount, 0.0f, 1.0f),
-		sequencerClamp(color.g + amount, 0.0f, 1.0f),
-		sequencerClamp(color.b + amount, 0.0f, 1.0f),
-		color.a };
-}
-
 static void sequencerApplyThemeColors(SequencerSettings& sequencerSettings)
 {
 	if (!ctx->theme)
 		return;
 
-	Color windowColor = sequencerSampleElementColor(WidgetElementId::WindowBody, WidgetStateType::Normal, false);
-	Color textColor = sequencerSampleElementColor(WidgetElementId::LabelBody, WidgetStateType::Normal, true);
-	Color accentColor = sequencerSampleElementColor(WidgetElementId::LinkBody, WidgetStateType::Normal, true);
+	auto& bodyElem = ctx->theme->getElement(WidgetElementId::SequencerBody);
+	auto& windowElem = ctx->theme->getElement(WidgetElementId::WindowBody);
+	auto& labelElem = ctx->theme->getElement(WidgetElementId::LabelBody);
+	auto& linkElem = ctx->theme->getElement(WidgetElementId::LinkBody);
+	auto* bodyStyle = bodyElem.currentStyle;
+
+	// the body element params override these, but when a theme does not define
+	// them fall back to the regular window and label colors
+	Color windowColor = windowElem.normalState().color;
+	Color textColor = labelElem.normalState().textColor;
+	Color accentColor = linkElem.normalState().textColor;
+
+	if (bodyStyle)
+	{
+		windowColor = bodyStyle->getColorParameter("backgroundColor", windowColor);
+		textColor = bodyStyle->getColorParameter("textColor", textColor);
+		accentColor = bodyStyle->getColorParameter("accentColor", accentColor);
+	}
+
 	f32 luminance = windowColor.r * 0.299f + windowColor.g * 0.587f + windowColor.b * 0.114f;
 	f32 rowShade = luminance < 0.5f ? 0.025f : -0.025f;
 
 	sequencerSettings.backgroundColor = windowColor;
-	sequencerSettings.trackListColor = sequencerShadeColor(windowColor, rowShade * 1.4f);
-	sequencerSettings.headerColor = sequencerShadeColor(windowColor, rowShade * 2.0f);
-	sequencerSettings.rowAlternateColor = sequencerShadeColor(windowColor, rowShade);
+	sequencerSettings.trackListColor = themeShadeColor(windowColor, rowShade * 1.4f);
+	sequencerSettings.headerColor = themeShadeColor(windowColor, rowShade * 2.0f);
+	sequencerSettings.rowAlternateColor = themeShadeColor(windowColor, rowShade);
 	sequencerSettings.rowSelectedColor = { accentColor.r, accentColor.g, accentColor.b, 0.5f };
 	sequencerSettings.gridColor = { textColor.r, textColor.g, textColor.b, 0.12f };
 	sequencerSettings.gridStrongColor = { textColor.r, textColor.g, textColor.b, 0.22f };
 	sequencerSettings.textColor = textColor;
 	sequencerSettings.dimTextColor = { textColor.r, textColor.g, textColor.b, 0.55f };
-	sequencerSettings.playheadColor = Color::white;
 	sequencerSettings.segmentOutlineColor = { textColor.r, textColor.g, textColor.b, 0.25f };
-	sequencerSettings.toolbarToggleColor = sequencerShadeColor(
+	sequencerSettings.toolbarToggleColor = themeShadeColor(
 		sequencerSettings.toolbarToggleColor,
 		luminance < 0.3f ? 0.08f : (luminance > 0.55f ? -0.1f : 0.0f));
 	sequencerSettings.selectionFillColor = { accentColor.r, accentColor.g, accentColor.b, 0.14f };
 	sequencerSettings.selectionBorderColor = { accentColor.r, accentColor.g, accentColor.b, 0.7f };
 	sequencerSettings.endTimeLineColor = { textColor.r, textColor.g, textColor.b, 0.35f };
+
+	// explicit theme parameters win over the values derived from the element colors
+	if (bodyStyle)
+	{
+		sequencerSettings.backgroundColor = bodyStyle->getColorParameter("backgroundColor", sequencerSettings.backgroundColor);
+		sequencerSettings.trackListColor = bodyStyle->getColorParameter("trackListColor", sequencerSettings.trackListColor);
+		sequencerSettings.headerColor = bodyStyle->getColorParameter("headerColor", sequencerSettings.headerColor);
+		sequencerSettings.rowAlternateColor = bodyStyle->getColorParameter("rowAlternateColor", sequencerSettings.rowAlternateColor);
+		sequencerSettings.rowSelectedColor = bodyStyle->getColorParameter("rowSelectedColor", sequencerSettings.rowSelectedColor);
+		sequencerSettings.gridColor = bodyStyle->getColorParameter("gridColor", sequencerSettings.gridColor);
+		sequencerSettings.gridStrongColor = bodyStyle->getColorParameter("gridStrongColor", sequencerSettings.gridStrongColor);
+		sequencerSettings.textColor = bodyStyle->getColorParameter("textColor", sequencerSettings.textColor);
+		sequencerSettings.dimTextColor = bodyStyle->getColorParameter("dimTextColor", sequencerSettings.dimTextColor);
+		sequencerSettings.playheadColor = bodyStyle->getColorParameter("playheadColor", sequencerSettings.playheadColor);
+		sequencerSettings.segmentOutlineColor = bodyStyle->getColorParameter("segmentOutlineColor", sequencerSettings.segmentOutlineColor);
+		sequencerSettings.segmentTextShadowColor = bodyStyle->getColorParameter("segmentTextShadowColor", sequencerSettings.segmentTextShadowColor);
+		sequencerSettings.toolbarToggleColor = bodyStyle->getColorParameter("toolbarToggleColor", sequencerSettings.toolbarToggleColor);
+		sequencerSettings.selectionFillColor = bodyStyle->getColorParameter("selectionFillColor", sequencerSettings.selectionFillColor);
+		sequencerSettings.selectionBorderColor = bodyStyle->getColorParameter("selectionBorderColor", sequencerSettings.selectionBorderColor);
+		sequencerSettings.endTimeLineColor = bodyStyle->getColorParameter("endTimeLineColor", sequencerSettings.endTimeLineColor);
+		sequencerSettings.disabledOverlayColor = bodyStyle->getColorParameter("disabledOverlayColor", sequencerSettings.disabledOverlayColor);
+	}
 }
 
 static Point sequencerTextSize(Font* font, const char* text)
@@ -219,9 +203,9 @@ static void sequencerDrawButton(Font* font, const Rect& rect, const char* label,
 		Color backgroundColor = activeColor;
 
 		if (pressed)
-			backgroundColor = sequencerShadeColor(backgroundColor, -0.08f);
+			backgroundColor = themeShadeColor(backgroundColor, -0.08f);
 		else if (hovered)
-			backgroundColor = sequencerShadeColor(backgroundColor, 0.06f);
+			backgroundColor = themeShadeColor(backgroundColor, 0.06f);
 
 		ctx->renderer.cmdSetColor(backgroundColor);
 		ctx->renderer.cmdDrawImageBordered(pressedState.image, pressedState.border, rect, ctx->scale);
@@ -2334,7 +2318,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 				fillColor = { fillColor.r * darkness, fillColor.g * darkness, fillColor.b * darkness, fillColor.a };
 
 				if (segment.selected)
-					fillColor = sequencerShadeColor(fillColor, 0.12f);
+					fillColor = themeShadeColor(fillColor, 0.12f);
 				else if (!track.enabled)
 					fillColor.a *= 0.4f;
 

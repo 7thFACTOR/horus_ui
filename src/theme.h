@@ -21,6 +21,9 @@ struct Image
 	Rect rect;
 };
 
+// shifts the color channels by amount, used to derive shaded variants of a theme color
+Color themeShadeColor(const Color& color, f32 amount);
+
 struct Theme
 {
 	struct FontVariation

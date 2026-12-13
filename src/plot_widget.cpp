@@ -188,17 +188,9 @@ static Color plotMixColor(const Color& from, const Color& to, f32 amount)
 	};
 }
 
-static Color plotHeatmapColor(f32 t)
+static Color plotHeatmapColor(f32 t, const Color* stops)
 {
 	t = std::max(0.0f, std::min(t, 1.0f));
-
-	const Color stops[5] = {
-		Color::fromU8(45, 60, 150),
-		Color::fromU8(60, 180, 220),
-		Color::fromU8(80, 200, 100),
-		Color::fromU8(245, 210, 80),
-		Color::fromU8(220, 65, 55)
-	};
 
 	f32 scaled = t * 4.0f;
 	u32 index = std::min((u32)scaled, 3u);
@@ -249,6 +241,7 @@ static Rect plotLocationRect(const Rect& area, const Point& size, PlotLocation l
 static void plotCollectLegendEntries(
 	const PlotBuildState& build,
 	PlotWidgetState& state,
+	const PlotSettings& settings,
 	std::vector<PlotLegendEntry>& entries)
 {
 	entries.clear();
@@ -283,7 +276,7 @@ static void plotCollectLegendEntries(
 		entry.hidden = series.hidden;
 
 		if (series.type == PlotSeries::Type::Heatmap)
-			entry.color = Color::fromU8(80, 200, 100);
+			entry.color = settings.heatmapColors[2];
 
 		entries.push_back(entry);
 	}
@@ -683,7 +676,8 @@ static void plotDrawInfiniteLinesSeries(
 
 static void plotDrawHeatmapSeries(
 	const PlotTransform& transform,
-	const PlotSeries& series)
+	const PlotSeries& series,
+	const PlotSettings& settings)
 {
 	if (!series.values || series.rows == 0 || series.cols == 0)
 		return;
@@ -733,7 +727,7 @@ static void plotDrawHeatmapSeries(
 			f32 y0 = transform.y((f32)row);
 			f32 y1 = transform.y((f32)row + 1.0f);
 
-			ctx->renderer.cmdSetColor(plotHeatmapColor((value - scaleMin) / range));
+			ctx->renderer.cmdSetColor(plotHeatmapColor((value - scaleMin) / range, settings.heatmapColors));
 			ctx->renderer.cmdDrawFilledRectangle({
 				std::min(x0, x1),
 				std::min(y0, y1),
@@ -848,7 +842,7 @@ static void plotDrawSeries(
 			plotDrawInfiniteLinesSeries(transform, series, scale);
 			break;
 		case PlotSeries::Type::Heatmap:
-			plotDrawHeatmapSeries(transform, series);
+			plotDrawHeatmapSeries(transform, series, settings);
 			break;
 		case PlotSeries::Type::Histogram:
 			plotDrawHistogramSeries(transform, series);
@@ -1351,7 +1345,7 @@ void plotEnd()
 
 	if (!has(build.flags, PlotFlags::NoLegend))
 	{
-		plotCollectLegendEntries(build, state, legendEntries);
+		plotCollectLegendEntries(build, state, settings, legendEntries);
 		legendLayout = plotLayoutLegend(build, settings, plotRect, scale, font, legendEntries);
 	}
 

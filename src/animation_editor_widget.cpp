@@ -519,84 +519,66 @@ static f32 animationEditorYToValue(const Rect& plotRect, f32 y, f32 valueMin, f3
 	return valueMin + (plotRect.bottom() - y) / std::max(plotRect.height, 1.0f) * range;
 }
 
-static Color animationEditorSampleElementColor(WidgetElementId id, WidgetStateType stateType, bool useTextColor)
-{
-	auto& element = ctx->theme->getElement(id);
-	auto& elementState = element.getState(stateType);
-	Color tint = useTextColor ? elementState.textColor : elementState.color;
-	Color result = tint;
-	Image* image = (Image*)elementState.image;
-
-	if (image && !image->pixels.empty())
-	{
-		u32 pixelCount = (u32)image->pixels.size();
-		u32 sampleCount = std::min<u32>(pixelCount, 64);
-		u32 step = std::max<u32>(1, pixelCount / sampleCount);
-		f32 r = 0.0f;
-		f32 g = 0.0f;
-		f32 b = 0.0f;
-		f32 a = 0.0f;
-		u32 count = 0;
-
-		for (u32 i = 0; i < pixelCount; i += step)
-		{
-			Color pixel(image->pixels[i]);
-
-			if (pixel.a <= 0.001f)
-				continue;
-
-			r += pixel.r * pixel.a;
-			g += pixel.g * pixel.a;
-			b += pixel.b * pixel.a;
-			a += pixel.a;
-			count++;
-		}
-
-		if (count > 0 && a > 0.0001f)
-		{
-			Color average = { r / a, g / a, b / a, a / (f32)count };
-			result = average * tint;
-			result.a = tint.a;
-		}
-	}
-
-	return result;
-}
-
-static Color animationEditorShadeColor(const Color& color, f32 amount)
-{
-	return {
-		animationEditorClamp(color.r + amount, 0.0f, 1.0f),
-		animationEditorClamp(color.g + amount, 0.0f, 1.0f),
-		animationEditorClamp(color.b + amount, 0.0f, 1.0f),
-		color.a };
-}
-
 static void animationEditorApplyThemeColors(AnimationEditorSettings& animationEditorSettings)
 {
 	if (!ctx->theme)
 		return;
 
-	Color windowColor = animationEditorSampleElementColor(WidgetElementId::WindowBody, WidgetStateType::Normal, false);
-	Color textColor = animationEditorSampleElementColor(WidgetElementId::LabelBody, WidgetStateType::Normal, true);
-	Color accentColor = animationEditorSampleElementColor(WidgetElementId::LinkBody, WidgetStateType::Normal, true);
+	auto& bodyElem = ctx->theme->getElement(WidgetElementId::AnimationEditorBody);
+	auto& windowElem = ctx->theme->getElement(WidgetElementId::WindowBody);
+	auto& labelElem = ctx->theme->getElement(WidgetElementId::LabelBody);
+	auto& linkElem = ctx->theme->getElement(WidgetElementId::LinkBody);
+	auto* bodyStyle = bodyElem.currentStyle;
+
+	// the body element params override these, but when a theme does not define
+	// them fall back to the regular window and label colors
+	Color windowColor = windowElem.normalState().color;
+	Color textColor = labelElem.normalState().textColor;
+	Color accentColor = linkElem.normalState().textColor;
+
+	if (bodyStyle)
+	{
+		windowColor = bodyStyle->getColorParameter("backgroundColor", windowColor);
+		textColor = bodyStyle->getColorParameter("textColor", textColor);
+		accentColor = bodyStyle->getColorParameter("accentColor", accentColor);
+	}
+
 	f32 luminance = windowColor.r * 0.299f + windowColor.g * 0.587f + windowColor.b * 0.114f;
 	f32 rowShade = luminance < 0.5f ? 0.025f : -0.025f;
 
 	animationEditorSettings.backgroundColor = windowColor;
-	animationEditorSettings.channelListColor = animationEditorShadeColor(windowColor, rowShade * 1.4f);
-	animationEditorSettings.headerColor = animationEditorShadeColor(windowColor, rowShade * 2.0f);
-	animationEditorSettings.rowAlternateColor = animationEditorShadeColor(windowColor, rowShade);
+	animationEditorSettings.channelListColor = themeShadeColor(windowColor, rowShade * 1.4f);
+	animationEditorSettings.headerColor = themeShadeColor(windowColor, rowShade * 2.0f);
+	animationEditorSettings.rowAlternateColor = themeShadeColor(windowColor, rowShade);
 	animationEditorSettings.rowSelectedColor = { accentColor.r, accentColor.g, accentColor.b, 0.5f };
 	animationEditorSettings.gridColor = { textColor.r, textColor.g, textColor.b, 0.12f };
 	animationEditorSettings.gridStrongColor = { textColor.r, textColor.g, textColor.b, 0.22f };
 	animationEditorSettings.textColor = textColor;
 	animationEditorSettings.dimTextColor = { textColor.r, textColor.g, textColor.b, 0.55f };
 	animationEditorSettings.keySelectedColor = accentColor;
-	animationEditorSettings.playheadColor = Color::white;
 	animationEditorSettings.selectionFillColor = { accentColor.r, accentColor.g, accentColor.b, 0.14f };
 	animationEditorSettings.selectionBorderColor = { accentColor.r, accentColor.g, accentColor.b, 0.7f };
 	animationEditorSettings.endTimeLineColor = { textColor.r, textColor.g, textColor.b, 0.35f };
+
+	// explicit theme parameters win over the values derived from the element colors
+	if (bodyStyle)
+	{
+		animationEditorSettings.backgroundColor = bodyStyle->getColorParameter("backgroundColor", animationEditorSettings.backgroundColor);
+		animationEditorSettings.channelListColor = bodyStyle->getColorParameter("channelListColor", animationEditorSettings.channelListColor);
+		animationEditorSettings.headerColor = bodyStyle->getColorParameter("headerColor", animationEditorSettings.headerColor);
+		animationEditorSettings.rowAlternateColor = bodyStyle->getColorParameter("rowAlternateColor", animationEditorSettings.rowAlternateColor);
+		animationEditorSettings.rowSelectedColor = bodyStyle->getColorParameter("rowSelectedColor", animationEditorSettings.rowSelectedColor);
+		animationEditorSettings.gridColor = bodyStyle->getColorParameter("gridColor", animationEditorSettings.gridColor);
+		animationEditorSettings.gridStrongColor = bodyStyle->getColorParameter("gridStrongColor", animationEditorSettings.gridStrongColor);
+		animationEditorSettings.textColor = bodyStyle->getColorParameter("textColor", animationEditorSettings.textColor);
+		animationEditorSettings.dimTextColor = bodyStyle->getColorParameter("dimTextColor", animationEditorSettings.dimTextColor);
+		animationEditorSettings.keySelectedColor = bodyStyle->getColorParameter("keySelectedColor", animationEditorSettings.keySelectedColor);
+		animationEditorSettings.playheadColor = bodyStyle->getColorParameter("playheadColor", animationEditorSettings.playheadColor);
+		animationEditorSettings.selectionFillColor = bodyStyle->getColorParameter("selectionFillColor", animationEditorSettings.selectionFillColor);
+		animationEditorSettings.selectionBorderColor = bodyStyle->getColorParameter("selectionBorderColor", animationEditorSettings.selectionBorderColor);
+		animationEditorSettings.endTimeLineColor = bodyStyle->getColorParameter("endTimeLineColor", animationEditorSettings.endTimeLineColor);
+		animationEditorSettings.disabledOverlayColor = bodyStyle->getColorParameter("disabledOverlayColor", animationEditorSettings.disabledOverlayColor);
+	}
 }
 
 struct AnimationEditorTangentHit
