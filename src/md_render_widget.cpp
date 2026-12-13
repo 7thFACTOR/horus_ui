@@ -766,6 +766,37 @@ static void markdownParse(const std::string& source, std::vector<MarkdownBlock>&
 		// fenced code block, each source line becomes its own block so wrapping does not merge them
 		if (trimEnd - trimBegin >= 3 && source.compare(trimBegin, 3, "```") == 0)
 		{
+			// a fence opened and closed on the same line is a single line code block
+			u32 singleLineClose = (u32)source.find("```", trimBegin + 3);
+
+			if (singleLineClose != (u32)std::string::npos && singleLineClose + 3 <= trimEnd)
+			{
+				u32 codeBegin = trimBegin + 3;
+				u32 codeEnd = singleLineClose;
+
+				while (codeEnd > codeBegin && (source[codeEnd - 1] == ' ' || source[codeEnd - 1] == '\t' || source[codeEnd - 1] == '\r'))
+					--codeEnd;
+
+				if (codeEnd > codeBegin)
+				{
+					MarkdownBlock block;
+					block.type = MarkdownBlock::Type::Code;
+					block.begin = codeBegin;
+					block.end = codeEnd;
+
+					MarkdownSpan span;
+					span.begin = codeBegin;
+					span.end = codeEnd;
+					block.spans.push_back(span);
+					blocks.push_back(block);
+				}
+
+				pos = nextPos;
+				prevBlank = false;
+				lastBlock = -1;
+				continue;
+			}
+
 			pos = nextPos;
 
 			while (pos < size)

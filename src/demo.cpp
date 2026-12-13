@@ -4001,13 +4001,27 @@ Long paragraphs wrap on the available width, and every wrapped line stays part o
 		{
 			char selectedPath[1024] = { 0 };
 
-			if (openFileDialog("Markdown files\0*.md;*.markdown\0All files\0*.*\0", nullptr, selectedPath, sizeof(selectedPath)))
+			if (openFileDialog("md;markdown", nullptr, selectedPath, sizeof(selectedPath)))
 			{
 				HFile file = HUI_SERVICES.open ? HUI_SERVICES.open(selectedPath, "rb") : nullptr;
 
 				if (file)
 				{
-					size_t fileSize = HUI_SERVICES.tell ? HUI_SERVICES.tell(file) : 0;
+					size_t fileSize = 0;
+
+					// tell() reports the current position, seek to the end first to
+					// get the file size and then rewind before reading
+					if (HUI_SERVICES.seek && HUI_SERVICES.tell
+						&& HUI_SERVICES.seek(file, FileSeekMode::End, 0))
+					{
+						fileSize = HUI_SERVICES.tell(file);
+						HUI_SERVICES.seek(file, FileSeekMode::Set, 0);
+					}
+					else if (HUI_SERVICES.tell)
+					{
+						fileSize = HUI_SERVICES.tell(file);
+					}
+
 					std::string content;
 					content.resize(fileSize);
 
