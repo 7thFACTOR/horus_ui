@@ -39,7 +39,8 @@ bool textInput(
 {
 	auto bodyElem = &ctx->theme->getElement(WidgetElementId::TextInputBody);
 	auto& bodyTextCaretElemState = ctx->theme->getElement(WidgetElementId::TextInputCaret).normalState();
-	auto& bodyTextSelectionElemState = ctx->theme->getElement(WidgetElementId::TextInputSelection).normalState();
+	auto& bodyTextSelectionElem = ctx->theme->getElement(WidgetElementId::TextInputSelection);
+	auto& bodyTextSelectionElemState = bodyTextSelectionElem.normalState();
 	auto& bodyTextSelectedTextElemState = ctx->theme->getElement(WidgetElementId::TextInputSelectedText).normalState();
 	auto& bodyTextDefaultElemState = ctx->theme->getElement(WidgetElementId::TextInputDefaultText).normalState();
 	auto& bodyTextFilterClearImageElem = ctx->theme->getElement(WidgetElementId::TextInputFilterClearImage);
@@ -138,6 +139,14 @@ bool textInput(
 		ctx->widget.rect.y + (bodyElemState->border + padding.y) * ctx->scale,
 		ctx->widget.rect.width - (bodyElemState->border + padding.x) * 2.0f * ctx->scale,
 		ctx->widget.rect.height - (bodyElemState->border + padding.y) * 2.0f * ctx->scale);
+
+	// the selection and the caret share the same vertical extent, the theme can
+	// enlarge it over the inner area for themes with a large body border
+	f32 selectionHeightScale = bodyTextSelectionElem.currentStyle
+		? bodyTextSelectionElem.currentStyle->getParameter("heightScale", 1.0f)
+		: 1.0f;
+	f32 highlightHeight = std::min(clipRect.height * selectionHeightScale, ctx->widget.rect.height);
+	f32 highlightY = clipRect.y + (clipRect.height - highlightHeight) * 0.5f;
 
 	const size_t maxHiddenCharLen = 1024;
 	char hiddenPwdText[maxHiddenCharLen] = "";
@@ -305,6 +314,16 @@ bool textInput(
 	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.pushClipRect(clipRect);
 
+	// the caret and selection span the whole input body, so draw them with the outer clip
+	auto drawOuterRect = [&](const Rect& rect)
+	{
+		ctx->renderer.popClipRect();
+		ctx->renderer.pushClipRect(ctx->widget.rect);
+		ctx->renderer.cmdDrawFilledRectangle(rect);
+		ctx->renderer.popClipRect();
+		ctx->renderer.pushClipRect(clipRect);
+	};
+
 	if (isEditingThis)
 	{
 		i32 offs = ctx->textInput.caretPosition;
@@ -329,13 +348,12 @@ bool textInput(
 		}
 
 		const f32 cursorWidth = bodyTextCaretElemState.width;
-		const f32 cursorBorder = bodyTextCaretElemState.border;
 
 		Rect cursorRect(
 			clipRect.x + textToCursorSize.width - ctx->textInput.scrollOffset,
-			clipRect.y + cursorBorder,
+			highlightY,
 			cursorWidth,
-			clipRect.height - cursorBorder * 2);
+			highlightHeight);
 
 		if (ctx->textInput.selectionActive)
 		{
@@ -374,13 +392,13 @@ bool textInput(
 
 			Rect selRect(
 				clipRect.x + textToSelectionStartSize.width - ctx->textInput.scrollOffset,
-				clipRect.y,
+				highlightY,
 				selectedTextSize.width,
-				clipRect.height);
+				highlightHeight);
 
 			// draw selection rect
 			ctx->renderer.cmdSetColor(bodyTextSelectionElemState.color);
-			ctx->renderer.cmdDrawFilledRectangle(selRect);
+			drawOuterRect(selRect);
 		}
 
 		// draw cursor/caret (during IME composition the caret is drawn at the OS cursor offset)
@@ -388,7 +406,7 @@ bool textInput(
 			&& (!ctx->settings.textCaretBlinkEnable || (ctx->textInput.caretBlinkTimer >= 0 && ctx->textInput.caretBlinkTimer <= 1)))
 		{
 			ctx->renderer.cmdSetColor(bodyTextCaretElemState.color);
-			ctx->renderer.cmdDrawFilledRectangle(cursorRect);
+			drawOuterRect(cursorRect);
 		}
 	}
 
@@ -462,39 +480,38 @@ bool textInput(
 		FontTextSize compBeforeCursorSize = useFont->computeTextSize(compBeforeCursorUtf8);
 
 		const f32 compCursorWidth = bodyTextCaretElemState.width;
-		const f32 compCursorBorder = bodyTextCaretElemState.border;
 
 		f32 startX = textRect.x;
 
 		if (beforeUtf8[0] != 0)
 		{
 			ctx->renderer.cmdSetColor(drawTextColor);
-			ctx->renderer.cmdDrawTextInBox(beforeUtf8, Rect(startX, textRect.y, beforeSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
+			ctx->renderer.cmdDrawTextInBox(beforeUtf8, Rect(startX, textRect.y, beforeSize.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 		}
 
 		// composition preview, underlined
 		ctx->renderer.cmdSetColor(drawTextColor);
 		ctx->renderer.cmdSetTextUnderline(true);
-		ctx->renderer.cmdDrawTextInBox(compUtf8, Rect(startX + beforeSize.width, textRect.y, compSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
+		ctx->renderer.cmdDrawTextInBox(compUtf8, Rect(startX + beforeSize.width, textRect.y, compSize.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 		ctx->renderer.cmdSetTextUnderline(false);
 
 		// caret follows the OS composition cursor offset
 		Rect compCursorRect(
 			clipRect.x + beforeSize.width + compBeforeCursorSize.width - ctx->textInput.scrollOffset,
-			clipRect.y + compCursorBorder,
+			highlightY,
 			compCursorWidth,
-			clipRect.height - compCursorBorder * 2);
+			highlightHeight);
 
 		if (!ctx->settings.textCaretBlinkEnable || (ctx->textInput.caretBlinkTimer >= 0 && ctx->textInput.caretBlinkTimer <= 1))
 		{
 			ctx->renderer.cmdSetColor(bodyTextCaretElemState.color);
-			ctx->renderer.cmdDrawFilledRectangle(compCursorRect);
+			drawOuterRect(compCursorRect);
 		}
 
 		if (afterUtf8[0] != 0)
 		{
 			ctx->renderer.cmdSetColor(drawTextColor);
-			ctx->renderer.cmdDrawTextInBox(afterUtf8, Rect(startX + beforeSize.width + compSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
+			ctx->renderer.cmdDrawTextInBox(afterUtf8, Rect(startX + beforeSize.width + compSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 		}
 	}
 	else if (isEditingThis && ctx->textInput.selectionActive && !isEmptyText && defaultText != textToDraw)
@@ -542,29 +559,29 @@ bool textInput(
 			if (beforeSelUtf8[0] != 0)
 			{
 				ctx->renderer.cmdSetColor(drawTextColor);
-				ctx->renderer.cmdDrawTextInBox(beforeSelUtf8, Rect(startX, textRect.y, beforeSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
+				ctx->renderer.cmdDrawTextInBox(beforeSelUtf8, Rect(startX, textRect.y, beforeSize.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 			}
 
 			// draw selected text
 			ctx->renderer.cmdSetColor(drawSelectedTextColor);
-			ctx->renderer.cmdDrawTextInBox(selectedUtf8, Rect(startX + beforeSize.width, textRect.y, selSize.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
+			ctx->renderer.cmdDrawTextInBox(selectedUtf8, Rect(startX + beforeSize.width, textRect.y, selSize.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 
 			// draw text after selection
 			if (afterSelUtf8[0] != 0)
 			{
 				ctx->renderer.cmdSetColor(drawTextColor);
-				ctx->renderer.cmdDrawTextInBox(afterSelUtf8, Rect(startX + beforeSize.width + selSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Bottom, false, true);
+				ctx->renderer.cmdDrawTextInBox(afterSelUtf8, Rect(startX + beforeSize.width + selSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 			}
 		}
 		else
 		{
 			// no actual selection, draw normally
-			ctx->renderer.cmdDrawTextInBox(textToDraw, textRect, HAlignType::Left, VAlignType::Bottom, false, true);
+			ctx->renderer.cmdDrawTextInBox(textToDraw, textRect, HAlignType::Left, VAlignType::Center, false, true);
 		}
 	}
 	else
 	{
-		ctx->renderer.cmdDrawTextInBox(textToDraw, textRect, HAlignType::Left, VAlignType::Bottom, false, true);
+		ctx->renderer.cmdDrawTextInBox(textToDraw, textRect, HAlignType::Left, VAlignType::Center, false, true);
 	}
 
 	// draw clear image only when visible

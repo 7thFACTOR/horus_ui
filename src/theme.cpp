@@ -241,7 +241,12 @@ void Theme::rescaleFonts(f32 scale)
 {
 	for (auto& fontVar : fonts)
 	{
-		fontVar->font.resetFaceSize(fontVar->size * scale);
+		u32 targetSize = (u32)(fontVar->size * scale);
+
+		if (fontVar->font.faceSize == targetSize)
+			continue;
+
+		fontVar->font.resetFaceSize(targetSize);
 	}
 }
 
@@ -303,6 +308,7 @@ Image* Theme::getImage(ImageId id)
 
 void Theme::build()
 {
+	rescaleFonts(ctx->scale);
 	atlas.create(atlasSize, atlasSize, 5);
 	HUI_ASSERT(whiteImage);
 	addImagesToAtlas();

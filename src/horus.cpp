@@ -1558,6 +1558,10 @@ void themeSet(HTheme theme)
 
 	ctx->theme = (Theme*)theme;
 
+	// theme fonts are created at their base size, apply the current ui scale
+	// again so a newly selected theme matches the scaled widget sizes
+	ctx->theme->rescaleFonts(ctx->scale);
+
 	// clear theme element pointers in text input states since theme elements may have been reallocated
 	ctx->textInput.themeElement = nullptr;
 	for (auto& [id, state] : ctx->textMultilineInput)

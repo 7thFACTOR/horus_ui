@@ -233,8 +233,8 @@ HTheme createBuiltinTheme(u32 atlasTextureSize)
 {
 	Theme* theme = new Theme(atlasTextureSize);
 
-	Font* font = theme->createFontFromMemory("normal", roboto_regular_data, roboto_regular_data_size, 12);
-	Font* fontBold = theme->createFontFromMemory("normal-bold", roboto_regular_data, roboto_regular_data_size, 12); // fallback to same font
+	Font* font = theme->createFontFromMemory("normal", roboto_regular_data, roboto_regular_data_size, 15);
+	Font* fontBold = theme->createFontFromMemory("normal-bold", roboto_regular_data, roboto_regular_data_size, 15); // fallback to same font
 	Font* fontLarge = theme->createFontFromMemory("large", roboto_regular_data, roboto_regular_data_size, 25);
 	Font* fontTab = theme->createFontFromMemory("window-tab", roboto_regular_data, roboto_regular_data_size, 17);
 

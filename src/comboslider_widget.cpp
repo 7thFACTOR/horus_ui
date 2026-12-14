@@ -79,6 +79,13 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 	auto& rightArrowElem = ctx->theme->getElement(WidgetElementId::ComboSliderRightArrow);
 	auto& rangeBarElem = ctx->theme->getElement(WidgetElementId::ComboSliderRangeBar);
 	Font* useFont = fontGetCurrent(middleButtonElem.normalState().font);
+
+	if (!useFont)
+		useFont = (Font*)themeFontGet("normal");
+
+	if (!useFont && !ctx->theme->fonts.empty())
+		useFont = &ctx->theme->fonts[0]->font;
+
 	ctx->widget.changeEnded = false;
 	f32 arrowZoneWidth = 0;
 	auto& padding = widgetGetPadding();

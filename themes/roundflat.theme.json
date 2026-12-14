@@ -876,6 +876,7 @@
 			"textInputSelection": {
 				"width": 0,
 				"height": 24,
+				"heightScale": "1.4",
 				"normal": {
 					"image": "",
 					"border": 0,
@@ -1060,7 +1061,8 @@
 					"image": "roundflat/pixel",
 					"border": 0,
 					"color": "40 40 45 255",
-					"textColor": "white"
+					"textColor": "white",
+					"font": "normal"
 				},
 				"disabled": {
 					"color": "40 40 45 128",
