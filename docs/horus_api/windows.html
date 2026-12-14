@@ -240,6 +240,11 @@
 		<code>overlayToolbarsBegin</code>/<code>overlayToolbarsEnd</code>, then call
 		<code>overlayToolbarBegin</code>/<code>overlayToolbarEnd</code> for each toolbar and add its widgets in between.
 		Toolbars can be docked to an edge of the viewport or left floating, and are identified by a string id.
+		When a docked toolbar does not fit its strip, its content is clamped and scroll arrows appear at the
+		clipped end; clicking an arrow or using the mouse wheel scrolls the toolbar content. Floating toolbars
+		keep their pixel distance to the closest viewport edge when the viewport is resized, and only dragging
+		changes which edge they are attached to. While dragging, a dock preview is shown when the mouse enters
+		a dock zone or when the dragged toolbar&rsquo;s own nearest edge reaches a dock zone.
 	</p>
 
 	<div class="member">
@@ -335,7 +340,7 @@
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">overlayToolbarSetFloatingPosition</span>(<span class="prm">const Point&amp;</span> pos)</code></div>
-		<p class="brief">Set the floating position for the current floating toolbar, relative to the viewport.</p>
+		<p class="brief">Set the floating position for the current floating toolbar. The pixel distance to the closest viewport edges is kept when the viewport is resized, only a drag changes the anchored edge.</p>
 		<ul class="params"><li><span class="pname">pos</span> the position relative to the viewport</li></ul>
 	</div>
 	<div class="member">

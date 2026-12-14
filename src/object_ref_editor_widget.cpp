@@ -10,6 +10,7 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	idPush(id);
 	bool returnValue = false;
 	bool changeEnded = false;
+	const bool canShowRefs = refCount > 0 && refNames && refValues;
 
 	if (objectValueWasModified)
 		*objectValueWasModified = false;
@@ -259,7 +260,7 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	Rect targetBtnRect = ctx->widget.rect;
 	WidgetId targetWidgetId = ctx->id;
 
-	if (refCount > 0 && returnValue)
+	if (canShowRefs && returnValue)
 	{
 		ctx->dropdown.active = !ctx->dropdown.active;
 		if (ctx->dropdown.active)
@@ -356,14 +357,14 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		}
 	}
 
-	if (refCount > 0 && ctx->dropdown.active && targetWidgetId == ctx->dropdown.id)
+	if (canShowRefs && ctx->dropdown.active && targetWidgetId == ctx->dropdown.id)
 	{
 		bool selectedNewItem = false;
 		popupBegin("##refPopup", 200, PopupFlags::CustomPosition, targetBtnRect.bottomLeft());
 
 		for (u32 i = 0; i < refCount; i++)
 		{
-			if (selectable(refNames[i], refValues && refValues[i] == *outObject ? SelectableFlags::Selected : SelectableFlags::Normal))
+			if (selectable(refNames[i], refValues[i] == *outObject ? SelectableFlags::Selected : SelectableFlags::Normal))
 			{
 				*outObject = refValues[i];
 

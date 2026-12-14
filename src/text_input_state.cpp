@@ -3,6 +3,7 @@
 #include "font.h"
 #include "context.h"
 #include "theme.h"
+#include <algorithm>
 #include <cctype>
 
 namespace hui
@@ -216,7 +217,10 @@ bool TextInputState::processEvent(const InputEvent& ev)
 void TextInputState::deleteSelection()
 {
 	Utf32String str1, str2;
-	i32 startSel = selectionBegin, endSel = selectionEnd, tmpSel;
+	i32 textSize = (i32)text.size();
+	i32 startSel = std::max(0, std::min(selectionBegin, textSize));
+	i32 endSel = std::max(0, std::min(selectionEnd, textSize));
+	i32 tmpSel;
 
 	if (startSel > endSel)
 	{
@@ -225,7 +229,7 @@ void TextInputState::deleteSelection()
 		endSel = tmpSel;
 	}
 
-	if (!text.empty())
+	if (!text.empty() && startSel < endSel)
 	{
 		text.erase(text.begin() + startSel, text.begin() + endSel);
 	}
@@ -241,7 +245,10 @@ Utf32String TextInputState::getSelection()
 {
 	if (selectionActive)
 	{
-		i32 startSel = selectionBegin, endSel = selectionEnd, tmpSel;
+		i32 textSize = (i32)text.size();
+		i32 startSel = std::max(0, std::min(selectionBegin, textSize));
+		i32 endSel = std::max(0, std::min(selectionEnd, textSize));
+		i32 tmpSel;
 
 		if (startSel > endSel)
 		{
@@ -250,7 +257,7 @@ Utf32String TextInputState::getSelection()
 			endSel = tmpSel;
 		}
 
-		if (!text.empty() && abs(endSel - startSel))
+		if (!text.empty() && startSel < endSel)
 		{
 			Utf32String str(text.begin() + startSel, text.begin() + endSel);
 			return str;
@@ -481,9 +488,11 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 		{
 			char* tmpStr = 0;
 
-			ctx->settings.services.utf32To8(str, &tmpStr);
-			clipboardSetText(tmpStr);
-			delete[] tmpStr;
+			if (ctx->settings.services.utf32To8(str, &tmpStr))
+			{
+				clipboardSetText(tmpStr);
+				delete[] tmpStr;
+			}
 		}
 	}
 	else if (ev.key.code == KeyCode::V && !!(ev.key.modifiers & KeyModifiers::Control))
@@ -494,26 +503,24 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 		}
 
 		static const u32 maxTextSize = 2048;
-		char tmpStr[maxTextSize];
+		char tmpStr[maxTextSize] = {};
 		Utf32String utf32Str;
 
-		clipboardGetText(tmpStr, maxTextSize);
-
-		if (ctx->settings.services.utf8To32(tmpStr, utf32Str))
+		if (clipboardGetText(tmpStr, maxTextSize - 1))
 		{
-			if (utf32Str.size() + text.size() < maxTextLength)
+			tmpStr[maxTextSize - 1] = 0;
+
+			if (ctx->settings.services.utf8To32(tmpStr, utf32Str))
 			{
-				int offs = caretPosition;
-
-				if (caretPosition > text.size())
+				if (utf32Str.size() + text.size() < maxTextLength)
 				{
-					offs = text.size() - 1;
-				}
+					int offs = std::max(0, std::min(caretPosition, (i32)text.size()));
 
-				formatValue(utf32Str);
-				text.insert(text.begin() + offs, utf32Str.begin(), utf32Str.end());
-				caretPosition += utf32Str.size();
-				textChanged = true;
+					formatValue(utf32Str);
+					text.insert(text.begin() + offs, utf32Str.begin(), utf32Str.end());
+					caretPosition += utf32Str.size();
+					textChanged = true;
+				}
 			}
 		}
 	}
@@ -536,10 +543,20 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 		}
 	}
 
-	if (caretPosition > text.size())
-	{
-		caretPosition = text.size();
-	}
+	if (caretPosition < 0)
+		caretPosition = 0;
+	else if (caretPosition > (i32)text.size())
+		caretPosition = (i32)text.size();
+
+	if (selectionBegin < 0)
+		selectionBegin = 0;
+	else if (selectionBegin > (i32)text.size())
+		selectionBegin = (i32)text.size();
+
+	if (selectionEnd < 0)
+		selectionEnd = 0;
+	else if (selectionEnd > (i32)text.size())
+		selectionEnd = (i32)text.size();
 
 	computeScrollAmount();
 }
@@ -554,10 +571,7 @@ void TextInputState::insertTextAtCaret(const Utf32String& newText)
 		return;
 	}
 
-	i32 offs = caretPosition;
-
-	if (caretPosition > text.size() && !text.empty())
-		offs = text.size() - 1;
+	i32 offs = std::max(0, std::min(caretPosition, (i32)text.size()));
 
 	if (text.size() + newText.size() < maxTextLength)
 	{
@@ -576,6 +590,7 @@ i32 TextInputState::getCharIndexAtX(f32 xPos)
 	i32 pos = 0;
 
 	xPos += scrollOffset;
+	xPos -= textCenterOffset;
 
 	Font* font = this->font ? this->font : (ctx->theme ? ctx->theme->getElement(WidgetElementId::TextInputBody).normalState().font : nullptr);
 
@@ -669,7 +684,7 @@ void TextInputState::computeScrollAmount()
 		textSizeToCaret.width *= tmpStr.size();
 	}
 
-	f32 absCursorPosX = clipRect.x + textSizeToCaret.width - scrollOffset;
+	f32 absCursorPosX = clipRect.x + textCenterOffset + textSizeToCaret.width - scrollOffset;
 
 	if (absCursorPosX < clipRect.x)
 	{

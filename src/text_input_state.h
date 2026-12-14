@@ -45,6 +45,7 @@ struct TextInputState
 	i32 mouseDownSelectionBegin = 0;
 	i32 selectionEnd = 0;
 	f32 scrollOffset = 0;
+	f32 textCenterOffset = 0;
 	i32 caretPosition = 0;
 	bool firstMouseDown = true;
 	bool mouseDown = false;

@@ -7,10 +7,10 @@ namespace hui
 {
 static bool utf8To32(const char* utf8Str, Utf32String& outUtf32Str)
 {
+	outUtf32Str.clear();
+
 	if (!utf8Str)
 		return false;
-
-	outUtf32Str.clear();
 
 	try
 	{
@@ -72,24 +72,31 @@ static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str,
 
 	catch (utf8::invalid_utf8 ex)
 	{
-		((char*)outUtf8Str)[0] = 0;
+		if (maxUtf8StrLen > 0)
+			((char*)outUtf8Str)[0] = 0;
+
 		return false;
 	}
 
 	if (chars.empty())
 	{
-		((char*)outUtf8Str)[0] = 0;
+		if (maxUtf8StrLen > 0)
+			((char*)outUtf8Str)[0] = 0;
+
 		return false;
 	}
 
-	int i = 0;
+	size_t copyCount = maxUtf8StrLen > 0
+		? std::min(maxUtf8StrLen - 1, chars.size())
+		: 0;
 
-	for (i = 0; i < std::min(maxUtf8StrLen, chars.size()); i++)
+	for (size_t i = 0; i < copyCount; i++)
 	{
 		((char*)outUtf8Str)[i] = chars[i];
 	}
 
-	((char*)outUtf8Str)[i] = 0;
+	if (maxUtf8StrLen > 0)
+		((char*)outUtf8Str)[copyCount] = 0;
 
 	return true;
 }
@@ -113,24 +120,31 @@ static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char
 
 	catch (utf8::invalid_utf8 ex)
 	{
-		((char*)outUtf8Str)[0] = 0;
+		if (maxOutUtf8StrSize > 0)
+			((char*)outUtf8Str)[0] = 0;
+
 		return false;
 	}
 
 	if (chars.empty())
 	{
-		((char*)outUtf8Str)[0] = 0;
+		if (maxOutUtf8StrSize > 0)
+			((char*)outUtf8Str)[0] = 0;
+
 		return false;
 	}
 
-	int i = 0;
+	size_t copyCount = maxOutUtf8StrSize > 0
+		? std::min(maxOutUtf8StrSize - 1, chars.size())
+		: 0;
 
-	for (i = 0; i < std::min(maxOutUtf8StrSize, chars.size()); i++)
+	for (size_t i = 0; i < copyCount; i++)
 	{
 		((char*)outUtf8Str)[i] = chars[i];
 	}
 
-	((char*)outUtf8Str)[i] = 0;
+	if (maxOutUtf8StrSize > 0)
+		((char*)outUtf8Str)[copyCount] = 0;
 
 	return true;
 }

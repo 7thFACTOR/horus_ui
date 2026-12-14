@@ -558,6 +558,12 @@ void deferredDeleteObjects()
 			ctx->docking.windowsDockNodeAssignments.erase(iterWnd);
 		}
 
+		if (ctx->currentWindow == wnd)
+			ctx->currentWindow = nullptr;
+
+		if (ctx->docking.focusedWindow == wnd)
+			ctx->docking.focusedWindow = nullptr;
+
 		delete wnd;
 	}
 
@@ -1002,38 +1008,34 @@ void dockNodeDeleteChildren(DockNodeId rootNodeId)
 
 void dockNodeSplit(DockNodeId nodeId, DockNodeSplitType splitType, f32 firstNodeSizeUnitPercent, DockNodeId* outNodeId1, DockNodeId* outNodeId2)
 {
-	DockNode* nodeToSplit = ctx->docking.dockNodeIdsMap[nodeId];
+	auto nodeIter = ctx->docking.dockNodeIdsMap.find(nodeId);
+
+	if (nodeIter == ctx->docking.dockNodeIdsMap.end() || !nodeIter->second)
+		return;
+
+	DockNode* nodeToSplit = nodeIter->second;
 	DockNode* newNode1 = new DockNode();
 	DockNode* newNode2 = new DockNode();
 
 	ctx->docking.dockNodeIdsMap[newNode1->id] = newNode1;
 	ctx->docking.dockNodeIdsMap[newNode2->id] = newNode2;
 
-	// find if there is a window assigned to the node to be split, if so, reassign to the new node that has the parent's content
-	auto iterWindow = ctx->docking.windowsDockNodeAssignments.begin();
-
-	while (iterWindow != ctx->docking.windowsDockNodeAssignments.end())
-	{
-		if (iterWindow->second == nodeToSplit->id)
-		{
-			iterWindow->second = newNode1->id;
-			break;
-		}
-
-		++iterWindow;
-	}
-
 	auto node1Id = newNode1->id;
 	*newNode1 = *nodeToSplit;
 	newNode1->id = node1Id;
 	newNode1->parent = nodeToSplit;
+	newNode1->adoptChildren();
+	newNode1->adoptWindows();
+
+	// move the node contents to the new node instead of leaving copies behind
+	for (auto& wnd : newNode1->windows)
+		ctx->docking.windowsDockNodeAssignments[wnd->id] = newNode1->id;
+
+	nodeToSplit->windows.clear();
+	nodeToSplit->children.clear();
 
 	newNode2->nativeWindow = nodeToSplit->nativeWindow;
 	newNode2->parent = nodeToSplit;
-
-	for (auto& child : newNode1->children) child->parent = newNode1;
-
-	nodeToSplit->children.clear();
 
 	switch (splitType)
 	{
@@ -1171,12 +1173,19 @@ HImage themeAddImage(HTheme theme, const char* id, const ImageData& imgData)
 		return iter->second;
 	}
 
+	if ((imgData.width || imgData.height) && !imgData.pixels)
+		return nullptr;
+
 	Image* timg = new Image();
 
 	timg->width = imgData.width;
 	timg->height = imgData.height;
-	timg->pixels.resize(imgData.width * imgData.height);
-	memcpy(timg->pixels.data(), imgData.pixels, sizeof(Rgba32) * imgData.width * imgData.height);
+	size_t pixelCount = (size_t)imgData.width * (size_t)imgData.height;
+	timg->pixels.resize(pixelCount);
+
+	if (pixelCount)
+		memcpy(timg->pixels.data(), imgData.pixels, sizeof(Rgba32) * pixelCount);
+
 	themePtr->images[nid] = timg;
 
 	// Mark atlas as dirty so it can be rebuilt

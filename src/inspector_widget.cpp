@@ -237,6 +237,55 @@ static u32 inspectorVecComponentCount(InspectorPropertyType type)
 
 // a numeric text input kept in sync with a binary value, used for the types that
 // do not fit in the f32 combo sliders
+static bool inspectorFloatFormatIsSafe(const char* format)
+{
+	if (!format || !format[0])
+		return false;
+
+	u32 conversions = 0;
+
+	for (const char* p = format; *p; ++p)
+	{
+		if (*p != '%')
+			continue;
+
+		++p;
+
+		if (*p == '%')
+			continue;
+
+		while (*p && strchr("-+ #0'", *p)) ++p;
+
+		if (*p == '*')
+			return false;
+
+		while (*p >= '0' && *p <= '9') ++p;
+
+		if (*p == '.')
+		{
+			++p;
+
+			if (*p == '*')
+				return false;
+
+			while (*p >= '0' && *p <= '9') ++p;
+		}
+
+		if (*p == 'l')
+			++p;
+
+		if (*p && strchr("hlLjzt", *p))
+			return false;
+
+		if (!*p || !strchr("eEfFgGaA", *p))
+			return false;
+
+		++conversions;
+	}
+
+	return conversions == 1;
+}
+
 static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type, void* value, bool ranged, f32 minValue, f32 maxValue, const char* formatStr)
 {
 	WidgetId widgetId = genId(id);
@@ -246,9 +295,7 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 	if (ctx->widget.focusedId != widgetId)
 	{
 		char text[64];
-		char format[64];
-
-		snprintf(format, sizeof(format), formatStr ? formatStr : "%.6g");
+		const char* format = inspectorFloatFormatIsSafe(formatStr) ? formatStr : "%.6g";
 
 		switch (type)
 		{

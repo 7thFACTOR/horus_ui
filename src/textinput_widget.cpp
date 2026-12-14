@@ -37,6 +37,9 @@ bool textInput(
 	const char* passwordChar,
 	const Color* textColor)
 {
+	bool centerText = ctx->textInputCenterText;
+	ctx->textInputCenterText = false;
+
 	auto bodyElem = &ctx->theme->getElement(WidgetElementId::TextInputBody);
 	auto& bodyTextCaretElemState = ctx->theme->getElement(WidgetElementId::TextInputCaret).normalState();
 	auto& bodyTextSelectionElem = ctx->theme->getElement(WidgetElementId::TextInputSelection);
@@ -271,7 +274,7 @@ bool textInput(
 		}
 
 		i32 caretOffset = (i32)std::min(
-			clipRect.x - ctx->widget.rect.x + textToCaretSize.width - ctx->textInput.scrollOffset,
+			clipRect.x - ctx->widget.rect.x + ctx->textInput.textCenterOffset + textToCaretSize.width - ctx->textInput.scrollOffset,
 			ctx->widget.rect.width);
 
 		Rect rc;
@@ -299,6 +302,22 @@ bool textInput(
 	// they are being typed
 	Color drawTextColor = textColor ? *textColor : bodyElemState->textColor;
 	Color drawSelectedTextColor = textColor ? *textColor : bodyTextSelectedTextElemState.textColor;
+
+	f32 textCenterOffset = 0.0f;
+
+	if (centerText)
+	{
+		Utf32String displayText;
+
+		if (isEditingThis)
+			displayText = ctx->textInput.text;
+		else
+			ctx->settings.services.utf8To32(text ? text : "", displayText);
+
+		textCenterOffset = std::max((clipRect.width - useFont->computeTextSize(displayText).width) * 0.5f, 0.0f);
+	}
+
+	ctx->textInput.textCenterOffset = textCenterOffset;
 
 	ctx->renderer.cmdSetColor(bodyElemState->color);
 
@@ -350,7 +369,7 @@ bool textInput(
 		const f32 cursorWidth = bodyTextCaretElemState.width;
 
 		Rect cursorRect(
-			clipRect.x + textToCursorSize.width - ctx->textInput.scrollOffset,
+			clipRect.x + textToCursorSize.width - ctx->textInput.scrollOffset + textCenterOffset,
 			highlightY,
 			cursorWidth,
 			highlightHeight);
@@ -391,7 +410,7 @@ bool textInput(
 			}
 
 			Rect selRect(
-				clipRect.x + textToSelectionStartSize.width - ctx->textInput.scrollOffset,
+				clipRect.x + textToSelectionStartSize.width - ctx->textInput.scrollOffset + textCenterOffset,
 				highlightY,
 				selectedTextSize.width,
 				highlightHeight);
@@ -439,7 +458,7 @@ bool textInput(
 	}
 
 	auto textRect = Rect(
-		clipRect.x - (isEditingThis ? ctx->textInput.scrollOffset : 0),
+		clipRect.x + textCenterOffset - (isEditingThis ? ctx->textInput.scrollOffset : 0),
 		clipRect.y,
 		clipRect.width,
 		clipRect.height);
@@ -497,7 +516,7 @@ bool textInput(
 
 		// caret follows the OS composition cursor offset
 		Rect compCursorRect(
-			clipRect.x + beforeSize.width + compBeforeCursorSize.width - ctx->textInput.scrollOffset,
+			clipRect.x + beforeSize.width + compBeforeCursorSize.width - ctx->textInput.scrollOffset + textCenterOffset,
 			highlightY,
 			compCursorWidth,
 			highlightHeight);

@@ -90,6 +90,7 @@ struct MultilineTextInputState
 	// Helpers for undo
 	void pushUndoSnapshot(); // push current state into undo stack
 	void applyUndoSnapshot(const TextUndoStack::State& s); // restore a snapshot and mark dirty
+	void clampCaretAndSelection(); // clamp caret/selection to the current line contents
 
 	struct VisualSegment
 	{

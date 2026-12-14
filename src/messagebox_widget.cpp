@@ -15,6 +15,7 @@ MessageBoxButtons messageBox(
 	HImage customImg)
 {
 	ThemeElement* imageElem = nullptr;
+	HImage imageHandle = customImg;
 
 	switch (img)
 	{
@@ -30,11 +31,20 @@ MessageBoxButtons messageBox(
 	case hui::MessageBoxImage::Warning:
 		imageElem = &ctx->theme->getElement(WidgetElementId::MessageBoxImageWarning);
 		break;
+	case hui::MessageBoxImage::Custom:
+		break;
 	default:
+		imageElem = nullptr;
 		break;
 	}
 
-	hui::popupBegin(title, (f32)500, PopupFlags::FadeBackground | PopupFlags::Centered | PopupFlags::Modal);
+	if (imageElem)
+		imageHandle = (HImage)imageElem->normalState().image;
+
+	if (width == 0)
+		width = 400;
+
+	hui::popupBegin(title, (f32)width, PopupFlags::FadeBackground | PopupFlags::Centered | PopupFlags::Modal);
 	auto fnt = ctx->theme->getFont("title");
 	hui::tintPush(Color::cyan);
 
@@ -60,7 +70,10 @@ MessageBoxButtons messageBox(
 		tableRowNext();
 		markdown("##messageBoxBodyMarkdown", message, MarkdownFlags::Selectable);
 		tableCellNext();
-		image((HImage)imageElem->normalState().image, 0, HAlignType::Right, VAlignType::Top);
+
+		if (imageHandle)
+			image(imageHandle, 0, HAlignType::Right, VAlignType::Top);
+
 		tableEnd();
 	}
 

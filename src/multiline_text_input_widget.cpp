@@ -173,7 +173,8 @@ bool textInputMultiline(
 
 		if (state.lines.size() > 1)
 			state.totalTextLength += state.lines.size() - 1; // newlines
-			
+
+		state.clampCaretAndSelection();
 		state.textChanged = true;
 	}
 

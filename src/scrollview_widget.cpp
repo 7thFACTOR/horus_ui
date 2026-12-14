@@ -728,22 +728,32 @@ Point scrollViewEnd()
 
 void virtualListContentBegin(u32 totalRowCount, f32 itemHeight, f32 scrollPos)
 {
+	if (!(itemHeight > 0.0f))
+		itemHeight = 1.0f;
+
 	f32 skipRows = scrollPos / itemHeight;
 	auto pos = ctx->position;
 	ctx->position = { pos.x, pos.y + (i32)skipRows * itemHeight };
 	ctx->virtualListStack.push_back(VirtualListContentState());
-	ctx->virtualListStack.back().totalRowCount = totalRowCount;
-	ctx->virtualListStack.back().itemHeight = itemHeight;
-	ctx->virtualListStack.back().lastPosition = pos;
+	auto& vstate = ctx->virtualListStack.back();
+	vstate.totalRowCount = totalRowCount;
+	vstate.itemHeight = itemHeight;
+	vstate.totalHeight = (f32)totalRowCount * itemHeight;
+	vstate.lastPosition = pos;
+
+	auto svIter = ctx->scrollViewState.find(ctx->layout.id);
+
+	if (svIter != ctx->scrollViewState.end())
+		svIter->second.virtualSize.y = vstate.totalHeight;
 }
 
 void virtualListContentEnd()
 {
-	hui::widgetSetPosition(
-		{
-			ctx->virtualListStack.back().lastPosition.x,
-			ctx->virtualListStack.back().lastPosition.y + ctx->virtualListStack.back().totalHeight
-		});
+	if (ctx->virtualListStack.empty())
+		return;
+
+	auto& vstate = ctx->virtualListStack.back();
+	hui::widgetSetPosition({ vstate.lastPosition.x, vstate.lastPosition.y + vstate.totalHeight });
 	ctx->virtualListStack.pop_back();
 }
 
@@ -783,6 +793,13 @@ bool VirtualScrollInfo::nextStep()
 	// if we've finished all steps, no further ranges.
 	if (_started)
 		return false;
+
+	// an empty list has no valid range to issue
+	if (totalItemCount == 0)
+	{
+		_started = true;
+		return false;
+	}
 
 	// acquire current scroll view info
 	WidgetId svId = ctx->layout.id;

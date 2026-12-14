@@ -2213,13 +2213,21 @@ void Renderer::drawLine(const Point& a, const Point& b)
 // true when the line style has a stipple pattern with a usable total size
 static bool hasValidStipplePattern(const LineStyle& style)
 {
-	if (style.stipplePatternCount == 0)
+	if (style.stipplePatternCount == 0
+		|| style.stipplePatternCount > LineStyle::stipplePatternMaxCount)
+	{
 		return false;
+	}
 
 	f32 totalSize = 0;
 
 	for (u32 j = 0; j < style.stipplePatternCount; j++)
+	{
+		if (!(style.stipplePattern[j] > 0.0f))
+			return false;
+
 		totalSize += style.stipplePattern[j];
+	}
 
 	return totalSize > 0.0f;
 }
@@ -2232,8 +2240,9 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 	std::vector<Point> stippleLines;
 	std::vector<bool> stippleLinesSkip;
 	Point* pts = (Point*)points;
+	bool useStipple = currentLineStyle.useStipple && hasValidStipplePattern(currentLineStyle);
 
-	if (currentLineStyle.useStipple && hasValidStipplePattern(currentLineStyle))
+	if (useStipple)
 	{
 		stippleLines.clear();
 		stippleLinesSkip.clear();
@@ -2622,7 +2631,7 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 
 		bool drawIt = true;
 
-		if (currentLineStyle.useStipple)
+		if (useStipple)
 		{
 			drawIt = !stippleLinesSkip[p];
 		}

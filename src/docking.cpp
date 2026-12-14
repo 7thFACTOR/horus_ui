@@ -795,7 +795,10 @@ void DockNode::moveWindowTabAt(const Point& mousePos, Window* window)
 {
 	auto wndIndex = getWindowIndex(window);
 
-	for (auto i = 0; i < windows.size(); i++)
+	if (wndIndex >= windows.size())
+		return;
+
+	for (size_t i = 0; i < windows.size(); i++)
 	{
 		if (windows[i]->dockingNow)
 			continue;
@@ -1647,6 +1650,9 @@ void windowDeleteInternal(Window* wnd)
 {
 	DockNode* node = wnd->dockNode;
 
+	if (!node)
+		return;
+
 	node->removeWindow(wnd);
 
 	if (!node->parent)
@@ -2443,11 +2449,36 @@ bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u3
 		if (!target)
 			break;
 
-		auto iter = std::next(target->windows.begin(), tabIndex);
-		
+		// moving a tab inside its own node should reorder it, never duplicate it
+		if (sourceIsTarget)
+		{
+			size_t currentIndex = target->getWindowIndex(wnd);
+
+			if (currentIndex == (size_t)-1)
+				return false;
+
+			size_t newIndex = std::min<size_t>(tabIndex, target->windows.size());
+			target->windows.erase(target->windows.begin() + currentIndex);
+
+			if (newIndex > currentIndex)
+				--newIndex;
+
+			newIndex = std::min(newIndex, target->windows.size());
+			target->windows.insert(target->windows.begin() + newIndex, wnd);
+			target->type = DockNode::Type::Tabs;
+			target->selectedTabIndex = newIndex;
+			target->emptyDockSite = false;
+			wnd->dockNode = target;
+
+			return true;
+		}
+
+		size_t insertIndex = std::min<size_t>(tabIndex, target->windows.size());
+		auto iter = std::next(target->windows.begin(), insertIndex);
+
 		target->windows.insert(iter, wnd);
 		target->type = DockNode::Type::Tabs;
-		target->selectedTabIndex = tabIndex;
+		target->selectedTabIndex = insertIndex;
 		target->emptyDockSite = false;
 
 		// if we only have a nativeWindow in the source node, delete the node

@@ -1,0 +1,1805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HorusUI Library Issues Report</title>
+<style>
+  :root {
+    --bg: #0a0e16;
+    --bg-soft: #101724;
+    --panel: #121b2a;
+    --panel-2: #172235;
+    --border: #253249;
+    --border-soft: #1c273a;
+    --text: #e7edf7;
+    --muted: #93a1b8;
+    --faint: #65748d;
+    --accent: #4cc9f0;
+    --accent-2: #7b8cff;
+    --critical: #ff4d6d;
+    --high: #ff8f4c;
+    --medium: #f4c95d;
+    --low: #62d392;
+    --code-bg: #080c13;
+    --radius: 14px;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    --sans: "Segoe UI", Inter, Roboto, system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 500px at 12% -8%, rgba(76, 201, 240, .12), transparent 55%),
+      radial-gradient(800px 450px at 95% 0%, rgba(123, 140, 255, .12), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: var(--mono);
+    font-size: .9em;
+    color: #bfe9ff;
+    background: rgba(76, 201, 240, .09);
+    border: 1px solid rgba(76, 201, 240, .14);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 34px 22px 80px; }
+
+  /* Header */
+  header.hero {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 34px 34px 30px;
+    background:
+      linear-gradient(135deg, rgba(76, 201, 240, .11), rgba(123, 140, 255, .07) 45%, rgba(18, 27, 42, .92) 100%),
+      var(--panel);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, .35);
+  }
+  header.hero::after {
+    content: "";
+    position: absolute;
+    width: 340px;
+    height: 340px;
+    right: -110px;
+    top: -140px;
+    border-radius: 50%;
+    border: 1px solid rgba(76, 201, 240, .22);
+    box-shadow: 0 0 0 34px rgba(76, 201, 240, .035), 0 0 0 70px rgba(123, 140, 255, .025);
+    pointer-events: none;
+  }
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 13px;
+  }
+  .kicker .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
+  h1 { margin: 0; font-size: clamp(28px, 4vw, 44px); line-height: 1.12; letter-spacing: -.02em; }
+  h1 span { color: var(--accent); }
+  .subtitle { margin: 14px 0 0; max-width: 850px; color: var(--muted); font-size: 15.5px; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 20px; color: var(--faint); font-size: 13px; }
+  .meta-row strong { color: var(--text); font-weight: 600; }
+  .remediation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin-top: 18px;
+    padding: 13px 16px;
+    border: 1px solid rgba(98, 211, 146, .32);
+    border-radius: 12px;
+    background: rgba(98, 211, 146, .08);
+    color: #c9e9d7;
+    font-size: 13.5px;
+  }
+  .remediation strong { color: var(--low); }
+  .remediation .pill {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(98, 211, 146, .16);
+    border: 1px solid rgba(98, 211, 146, .4);
+    color: var(--low);
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* Summary */
+  .stats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin: 18px 0 22px; }
+  .stat {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: var(--radius);
+    padding: 15px 16px 13px;
+    min-width: 0;
+  }
+  .stat .num { font-size: 27px; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+  .stat .lbl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-top: 5px; }
+  .stat.critical .num { color: var(--critical); }
+  .stat.high .num { color: var(--high); }
+  .stat.medium .num { color: var(--medium); }
+  .stat.low .num { color: var(--low); }
+  .stat.total .num { color: var(--accent); }
+  .stat.fixed .num { color: var(--low); }
+  .stat.open .num { color: var(--critical); }
+
+  /* Toolbar */
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 12px;
+    margin: 0 0 18px;
+    background: rgba(10, 14, 22, .86);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  }
+  .search {
+    position: relative;
+    flex: 1 1 250px;
+    min-width: 210px;
+  }
+  .search input {
+    width: 100%;
+    height: 38px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0 12px 0 35px;
+    font: inherit;
+    outline: none;
+  }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76, 201, 240, .13); }
+  .search svg { position: absolute; left: 11px; top: 11px; opacity: .55; }
+  select {
+    height: 38px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0 10px;
+    font: inherit;
+    outline: none;
+  }
+  select:focus { border-color: var(--accent); }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-btn {
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .filter-btn:hover { color: var(--text); border-color: #3a4d6b; }
+  .filter-btn.active { background: rgba(76, 201, 240, .14); border-color: rgba(76, 201, 240, .5); color: var(--accent); }
+  .filter-btn[data-sev="critical"].active { background: rgba(255, 77, 109, .13); border-color: rgba(255, 77, 109, .55); color: var(--critical); }
+  .filter-btn[data-sev="high"].active { background: rgba(255, 143, 76, .13); border-color: rgba(255, 143, 76, .55); color: var(--high); }
+  .filter-btn[data-sev="medium"].active { background: rgba(244, 201, 93, .12); border-color: rgba(244, 201, 93, .5); color: var(--medium); }
+  .filter-btn[data-sev="low"].active { background: rgba(98, 211, 146, .12); border-color: rgba(98, 211, 146, .5); color: var(--low); }
+  .result-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 2px 12px; color: var(--muted); font-size: 13px; }
+  .result-line strong { color: var(--text); }
+
+  /* Cards */
+  .issues { display: grid; gap: 12px; }
+  .issue {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--border);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(23, 34, 53, .82), rgba(18, 27, 42, .96));
+    padding: 17px 18px 15px;
+    animation: rise .22s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .issue.critical { border-left-color: var(--critical); }
+  .issue.high { border-left-color: var(--high); }
+  .issue.medium { border-left-color: var(--medium); }
+  .issue.low { border-left-color: var(--low); }
+  .issue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; }
+  .issue-id { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: .04em; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    height: 23px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .badge.critical { color: #ffd7df; background: rgba(255, 77, 109, .18); border: 1px solid rgba(255, 77, 109, .45); }
+  .badge.high { color: #ffe1ce; background: rgba(255, 143, 76, .17); border: 1px solid rgba(255, 143, 76, .45); }
+  .badge.medium { color: #fff0bf; background: rgba(244, 201, 93, .14); border: 1px solid rgba(244, 201, 93, .42); }
+  .badge.low { color: #d3ffe3; background: rgba(98, 211, 146, .14); border: 1px solid rgba(98, 211, 146, .42); }
+  .cat-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 23px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(123, 140, 255, .11);
+    border: 1px solid rgba(123, 140, 255, .25);
+    color: #c3ccff;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 23px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .status-chip.open { color: #ffd7df; background: rgba(255, 77, 109, .12); border: 1px solid rgba(255, 77, 109, .35); }
+  .status-chip.fixed { color: var(--low); background: rgba(98, 211, 146, .12); border: 1px solid rgba(98, 211, 146, .38); }
+  .issue.fixed { opacity: .86; border-left-color: var(--low); }
+  .issue.fixed h2 { color: #cfe2d8; }
+  .fixed-note {
+    margin: 10px 0 0;
+    padding: 9px 11px;
+    border: 1px solid rgba(98, 211, 146, .24);
+    border-radius: 9px;
+    background: rgba(98, 211, 146, .07);
+    color: #b9dec9;
+    font-size: 12.8px;
+  }
+  .fixed-note strong { color: var(--low); }
+  .issue h2 { margin: 0 0 5px; font-size: 17.5px; line-height: 1.35; letter-spacing: -.01em; }
+  .loc { font-family: var(--mono); font-size: 12.5px; color: #8fd8f5; margin: 0 0 9px; word-break: break-word; }
+  .loc .sep { color: var(--faint); margin: 0 6px; }
+  .desc { margin: 0; color: #c8d3e4; font-size: 14px; }
+  details {
+    margin-top: 11px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: rgba(8, 12, 19, .45);
+  }
+  summary {
+    cursor: pointer;
+    list-style: none;
+    padding: 9px 12px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; display: inline-block; width: 16px; color: var(--accent); transition: transform .15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  summary:hover { color: var(--text); }
+  .detail-body { padding: 0 12px 12px; }
+  pre {
+    margin: 0 0 11px;
+    padding: 12px 13px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    border: 1px solid #162235;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.4px;
+    line-height: 1.55;
+    color: #d6e5f7;
+    tab-size: 4;
+  }
+  .fix-label { color: var(--low); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
+  .fix { margin: 0; color: #c8d3e4; font-size: 13.5px; }
+  .empty {
+    text-align: center;
+    padding: 64px 20px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+  }
+  .footer {
+    margin-top: 34px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    color: var(--faint);
+    font-size: 12.5px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    justify-content: space-between;
+  }
+  .top-btn {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(18, 27, 42, .92);
+    color: var(--accent);
+    font-size: 18px;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    display: none;
+  }
+  .top-btn.show { display: block; }
+  @media (max-width: 1080px) {
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (max-width: 960px) {
+    .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 620px) {
+    .wrap { padding: 16px 12px 70px; }
+    header.hero { padding: 24px 20px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .toolbar { position: static; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    .toolbar, .top-btn { display: none !important; }
+    .issue, .stat, header.hero { background: #fff; color: #111; break-inside: avoid; box-shadow: none; }
+    .desc, .fix, .loc, .stat .lbl { color: #333; }
+    pre { background: #f4f4f4; color: #111; }
+    details { display: block; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
+    <h1>HorusUI <span>Issues Report</span></h1>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering and input defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>) and the UTF utility backend it depends on. This edition includes the remediation pass: all Critical and High findings were fixed in the working tree, then re-audited against the updated source. No build or executable was run.</p>
+    <div class="meta-row">
+      <span><strong>Date:</strong> December 14, 2026</span>
+      <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/utfcpp.cpp</span>
+      <span><strong>Method:</strong> static review + source verification + post-fix re-audit</span>
+    </div>
+    <div class="remediation">
+      <span class="pill">Remediation pass</span>
+      <span><strong>All 4 Critical and 20 High findings fixed</strong>, plus 6 related medium findings. <strong>59 medium and 24 low issues remain open</strong> for follow-up work.</span>
+    </div>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="toolbar" aria-label="Filters">
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#93a1b8" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="Search title, file, description, fix…" autocomplete="off">
+    </div>
+    <div class="filters" id="severity-filters">
+      <button class="filter-btn active" data-sev="all">All</button>
+      <button class="filter-btn" data-sev="critical">Critical</button>
+      <button class="filter-btn" data-sev="high">High</button>
+      <button class="filter-btn" data-sev="medium">Medium</button>
+      <button class="filter-btn" data-sev="low">Low</button>
+    </div>
+    <div class="filters" id="status-filters">
+      <button class="filter-btn active" data-status="all">Any status</button>
+      <button class="filter-btn" data-status="open">Open</button>
+      <button class="filter-btn" data-status="fixed">Fixed</button>
+    </div>
+    <select id="category-filter" aria-label="Category"></select>
+    <select id="sort-select" aria-label="Sort">
+      <option value="severity">Sort: severity</option>
+      <option value="file">Sort: file</option>
+      <option value="id">Sort: ID</option>
+    </select>
+  </section>
+
+  <div class="result-line">
+    <span id="result-count"></span>
+    <span>Click <strong>Evidence &amp; fix</strong> on any card to expand details</span>
+  </div>
+
+  <main class="issues" id="issues"></main>
+  <div class="empty" id="empty" hidden>No issues match the current filters.</div>
+
+  <footer class="footer">
+    <span>Generated from a static review and post-fix re-audit of the HorusUI working tree. Severity reflects likely impact and reachability.</span>
+    <span>Critical = memory corruption · High = crash/UAF/data loss · Medium = wrong behavior/UB · Low = edge case/cleanup</span>
+  </footer>
+</div>
+<button class="top-btn" id="top-btn" title="Back to top">↑</button>
+
+<script>
+const ISSUES = [
+  {
+    id: "HOR-001", sev: "critical", cat: "Encoding",
+    title: "utf32To8NoAlloc writes the NUL terminator one byte past the output buffer",
+    file: "backends/utfcpp.cpp", lines: "61-95, 102-136",
+    desc: "Both overloads copy while <code>i < min(max, chars.size())</code> and then write <code>out[i] = 0</code>. When the encoded text fills the caller's buffer, <code>i</code> equals the buffer size and the terminator lands one byte out of bounds. Library callers pass the raw buffer size, so long multibyte text or IME composition triggers stack/heap corruption at <code>src/textinput_widget.cpp:416,465-468,541-543</code>, <code>src/multiline_text_input_widget.cpp:320,939,954,1011-1012,1132</code>, and <code>src/md_render_widget.cpp:2957</code> (<code>findText[128]</code> passed as <code>sizeof</code>).",
+    code: `for (i = 0; i < std::min(maxUtf8StrLen, chars.size()); i++)
+    outUtf8Str[i] = chars[i];
+outUtf8Str[i] = 0; // i == maxUtf8StrLen when buffer is full`,
+    fix: "Copy at most <code>maxLen - 1</code> bytes, guard <code>maxLen == 0</code>, write the NUL at <code>out[min(chars.size(), maxLen - 1)]</code>, and pass <code>sizeof(buffer) - 1</code> from callers (or enforce limits in encoded bytes)."
+  },
+  {
+    id: "HOR-002", sev: "critical", cat: "Widgets",
+    title: "comboSlider uses caller format string in unbounded sprintf (format-string / buffer overflow)",
+    file: "src/comboslider_widget.cpp", lines: "537-538, 566",
+    desc: "The <code>formatStr</code> parameter is passed directly to <code>sprintf</code> with only a <code>f32</code> argument. A width specifier such as <code>%10000f</code> overflows the fixed 1024-byte static buffer; <code>%s</code> or <code>%n</code> reads an arbitrary pointer from the varargs area and can crash or corrupt memory.",
+    code: `static char outStrFormatted[ComboSliderState::maxTextSize] = { 0 };
+...
+sprintf(outStrFormatted, formatStr, *value);`,
+    fix: "Use <code>snprintf(outStrFormatted, sizeof(outStrFormatted), ...)</code> and validate/whitelist the allowed numeric conversion (reject <code>%s</code>, <code>%n</code>, excessive widths)."
+  },
+  {
+    id: "HOR-003", sev: "critical", cat: "Inspector & color picker",
+    title: "Inspector numeric display uses the user format string as a format template without arguments",
+    file: "src/inspector_widget.cpp", lines: "248-258, 272",
+    desc: "<code>snprintf(format, sizeof(format), formatStr ? formatStr : \"%.6g\")</code> passes a format string with no matching vararg. Even the default <code>%.6g</code> reads a nonexistent argument (UB) and produces garbage in <code>format</code>; the following <code>snprintf(text, ..., format, value)</code> then displays wrong text. A format containing <code>%s</code> can read an arbitrary pointer from the stack.",
+    code: `snprintf(format, sizeof(format), formatStr ? formatStr : "%.6g");
+...
+case InspectorPropertyType::F64: snprintf(text, sizeof(text), format, *(f64*)value); break;`,
+    fix: "Copy the format string safely: <code>snprintf(format, sizeof(format), \"%s\", formatStr ? formatStr : \"%.6g\")</code>, or use the selected format directly for the value conversion."
+  },
+  {
+    id: "HOR-004", sev: "critical", cat: "Theme & atlas",
+    title: "Atlas::pack still adjusts rects and copies unpacked images, causing corrupt UVs and out-of-bounds writes",
+    file: "src/atlas.cpp", lines: "91-170",
+    desc: "Rects are stored only for <code>packedOk</code> images, but the second loop adjusts every image's zero rect (<code>width -= border2</code> becomes negative), casts a negative float to unsigned for <code>rotated</code>, and copies raw pixels to <code>destIndex = rect.x + ... + (rect.y + ...) * width</code>. If a failed image is larger than the atlas, <code>destIndex</code> writes past <code>atlasImageData</code>; otherwise it overwrites packed images. <code>Theme::build</code> ignores <code>atlas.pack()</code>'s return value.",
+    code: `if (prc.packedOk) { auto& img = images[prc.id]; img.rect = prc.rect; }
+...
+for (auto& imgPair : images) {
+    image.rect.x += spacing;
+    image.rect.width -= border2; // -4 for unpacked
+    ...
+    atlasImageData[destIndex] = imgData[srcIndex];`,
+    fix: "Skip <code>!packedOk</code> images entirely: leave their rect/UV zero, check packed bounds before copying, and handle the failed pack result in <code>Theme::build</code>."
+  },
+  {
+    id: "HOR-005", sev: "high", cat: "Renderer & fonts",
+    title: "Font::cacheGlyph use-after-free / double-free when glyph rasterization fails during resize",
+    file: "src/font.cpp", lines: "148-153, 175, 197",
+    desc: "In resize mode, <code>delete[] fontGlyph->rgbaBuffer</code> does not null the pointer, and the return value of <code>rasterizeFontGlyph</code> is ignored. On failure (FreeType error) the old pointer remains freed; the code then copies from it into the glyph image, the atlas later reads it, and <code>deleteGlyphs()</code> frees it a second time.",
+    code: `if (resizeFaceMode)
+    delete[] fontGlyph->rgbaBuffer;
+auto ret = ctx->settings.services.rasterizeFontGlyph(fontInfo.fontFace, glyphCode, *fontGlyph);
+...
+memcpy(&img->pixels[0], fontGlyph->rgbaBuffer, imgSize);`,
+    fix: "Set <code>rgbaBuffer = nullptr</code> immediately after deleting it, check the rasterize return value, and skip image/atlas updates (and deletion) when rasterization fails or the buffer is null."
+  },
+  {
+    id: "HOR-006", sev: "high", cat: "Renderer & fonts",
+    title: "Stipple render path indexes stippleLinesSkip out of bounds when the pattern is invalid",
+    file: "src/renderer.cpp", lines: "2214-2224, 2236, 2625-2627",
+    desc: "<code>stippleLinesSkip</code> is populated only when both <code>useStipple</code> and <code>hasValidStipplePattern</code> hold, but the render loop checks only <code>useStipple</code>. With a zero/invalid pattern the vector is empty and <code>stippleLinesSkip[p]</code> reads out of bounds. Also, pattern loops never clamp <code>stipplePatternCount <= 8</code>, so counts above <code>stipplePatternMaxCount</code> read past <code>stipplePattern[]</code>.",
+    code: `if (currentLineStyle.useStipple && hasValidStipplePattern(currentLineStyle)) { /* fill */ }
+...
+if (currentLineStyle.useStipple)
+    drawIt = !stippleLinesSkip[p];`,
+    fix: "Use one validated condition for both generation and rendering, reject counts above <code>stipplePatternMaxCount</code>, and require positive pattern entries."
+  },
+  {
+    id: "HOR-007", sev: "high", cat: "Docking & windows",
+    title: "Docking a window as a tab into its own node inserts the same Window pointer twice",
+    file: "src/docking.cpp", lines: "2441-2466",
+    desc: "In <code>DockType::AsTab</code> the window is inserted into <code>target->windows</code> before checking <code>sourceIsTarget</code>. Public <code>windowDock(id, id, AsTab)</code> passes a target equal to the source node, so the same <code>Window*</code> appears twice. Later closing one tab deletes the window while the duplicate entry remains and is dereferenced next frame (use-after-free). <code>std::next(begin, tabIndex)</code> is also UB if <code>tabIndex</code> is past the end.",
+    code: `auto iter = std::next(target->windows.begin(), tabIndex);
+target->windows.insert(iter, wnd);
+...
+if (source && !sourceIsTarget)
+    source->removeWindow(wnd);
+wnd->dockNode = target;`,
+    fix: "Handle <code>source == target</code> as a no-op/reorder without inserting a duplicate, clamp <code>tabIndex</code> to <code>[0, windows.size()]</code>, and remove from source before inserting otherwise."
+  },
+  {
+    id: "HOR-008", sev: "high", cat: "Docking & windows",
+    title: "WindowClose deletes a root dock node that has multiple tabbed windows, leaving dangling Window pointers",
+    file: "src/window.cpp", lines: "185-198",
+    desc: "The comment says 'close the OS window if there is just one window inside', but the condition only checks that the node has no parent and no children; it never checks <code>windows.size() == 1</code>. For a root tab group with several windows, the native window and dock node are scheduled for deletion while only the current <code>Window</code> is scheduled. The other windows stay alive with <code>dockNode</code> pointing to freed memory and are dereferenced next frame. <code>wnd->dockNode</code> is also dereferenced without a null check.",
+    code: `if (ctx->event.window == wnd->dockNode->nativeWindow
+    && !wnd->dockNode->parent
+    && wnd->dockNode->children.empty())
+{
+    ctx->docking.nativeWindowsToDelete.insert(wnd->dockNode->nativeWindow);
+    ctx->docking.windowsToDelete.insert(wnd);
+    ctx->docking.dockNodesToDelete.insert(wnd->dockNode);`,
+    fix: "Require <code>windows.size() == 1</code>, or hide/detach and schedule every window in the node before deleting the node/native window; validate <code>dockNode</code> first."
+  },
+  {
+    id: "HOR-009", sev: "high", cat: "Docking & windows",
+    title: "deferredDeleteObjects frees Window objects while currentWindow/focusedWindow still reference them",
+    file: "src/horus.cpp", lines: "538-562; src/window.cpp:259-265",
+    desc: "<code>windowEnd()</code> never clears <code>ctx->currentWindow</code>, and <code>deferredDeleteObjects()</code> deletes windows without clearing <code>ctx->currentWindow</code> or <code>ctx->docking.focusedWindow</code>. After a window is deleted in <code>present()</code>, the next frame can call <code>windowSetCapture()</code>, <code>windowIsMouseOver()</code>, docking or hierarchy code that dereferences the freed pointer.",
+    code: `for (auto& wnd : ctx->docking.windowsToDelete) {
+    ...
+    delete wnd;
+}
+// currentWindow / focusedWindow are never reset
+void windowSetCapture() {
+    ctx->settings.services.setCapture(ctx->currentWindow
+        ? ctx->currentWindow->dockNode->nativeWindow : 0);
+}`,
+    fix: "Before deleting each window, clear <code>currentWindow</code> and <code>focusedWindow</code> (and any other stored <code>Window*</code>) when equal to it; also clear <code>currentWindow</code> in <code>windowEnd()</code>."
+  },
+  {
+    id: "HOR-010", sev: "high", cat: "Docking & windows",
+    title: "windowSetFocus dereferences focusedWindow->dockNode after guarding against null",
+    file: "src/window.cpp", lines: "341-371",
+    desc: "The function checks <code>if (ctx->docking.focusedWindow->dockNode)</code> at line 353 but then unconditionally uses <code>focusedWindow->dockNode->nativeWindow</code> at lines 363 and 369. <code>DockNode::removeWindow()</code> sets <code>window->dockNode = nullptr</code> while the window can remain in <code>docking.windows</code>, so focusing a detached/hidden window crashes.",
+    code: `if (ctx->docking.focusedWindow->dockNode) { ... }
+...
+auto iter = ctx->docking.rootNativeWindowDockNodes.find(
+    ctx->docking.focusedWindow->dockNode->nativeWindow);`,
+    fix: "Cache <code>DockNode* node = wnd->dockNode</code> and return early if it is null; use the local pointer consistently."
+  },
+  {
+    id: "HOR-011", sev: "high", cat: "Widgets",
+    title: "messageBox with MessageBoxImage::Custom leaves imageElem null and dereferences it",
+    file: "src/messagebox_widget.cpp", lines: "17-35, 63",
+    desc: "<code>MessageBoxImage::Custom</code> is a documented enum value and the function takes a <code>customImg</code> argument, but the switch has no Custom case and <code>customImg</code> is never used. <code>imageElem</code> stays null and line 63 calls <code>imageElem->normalState()</code>, crashing immediately.",
+    code: `ThemeElement* imageElem = nullptr;
+switch (img) { ... case Warning: ...; default: break; }
+...
+image((HImage)imageElem->normalState().image, 0, HAlignType::Right, VAlignType::Top);`,
+    fix: "Handle <code>MessageBoxImage::Custom</code> using <code>customImg</code> (falling back to a theme image or skipping the image call), and null-check <code>imageElem</code> before dereferencing."
+  },
+  {
+    id: "HOR-012", sev: "high", cat: "Widgets",
+    title: "hierarchy leftIconCount is not clamped to hierarchyMaxLeftIcons, overflowing stack arrays",
+    file: "src/hierarchy_widget.cpp", lines: "373-393, 494-500",
+    desc: "<code>leftIconRects[hierarchyMaxLeftIcons]</code> and <code>leftIconShown[hierarchyMaxLeftIcons]</code> are sized for 8 icons, and <code>leftIconCount = min(item.leftIconCount, dataSource.leftIconCount)</code> has no upper clamp. A count above 8 reads past <code>item.leftIcons</code> and writes past both stack arrays (and the later loop repeats it).",
+    code: `Rect leftIconRects[hierarchyMaxLeftIcons];
+bool leftIconShown[hierarchyMaxLeftIcons];
+u32 leftIconCount = std::min(item.leftIconCount, dataSource.leftIconCount);
+for (u32 j = 0; j < leftIconCount; j++) {
+    const HierarchyLeftIcon& leftIcon = item.leftIcons[j];`,
+    fix: "Clamp with <code>std::min({ item.leftIconCount, dataSource.leftIconCount, (u32)hierarchyMaxLeftIcons })</code>."
+  },
+  {
+    id: "HOR-013", sev: "high", cat: "Widgets",
+    title: "List shift-range selection uses a stale anchor and writes past selectedItems",
+    file: "src/list_widget.cpp", lines: "134-146",
+    desc: "<code>anchor</code> is persisted in <code>ctx->listAnchors[listId]</code> and never validated against the current <code>itemCount</code>. If the list shrinks between frames, a Shift-click range uses the old anchor and the loop writes <code>selectedItems[j]</code> for <code>j</code> beyond the current itemCount/buffer.",
+    code: `u32 start = std::min((u32)anchor, i);
+u32 end = std::max((u32)anchor, i);
+for (u32 j = start; j <= end; j++)
+    selectedItems[j] = true;`,
+    fix: "Reset anchor when <code>anchor &lt; 0 || anchor &gt;= (i32)itemCount</code> and clamp <code>start</code>/<code>end</code> to <code>itemCount - 1</code>."
+  },
+  {
+    id: "HOR-014", sev: "high", cat: "Widgets",
+    title: "objectRefEditor dereferences default/omitted refValues and unvalidated refNames",
+    file: "src/object_ref_editor_widget.cpp", lines: "362-375",
+    desc: "<code>refValues</code> defaults to <code>nullptr</code>, but when a popup item is clicked line 368 unconditionally evaluates <code>refValues[i]</code> and assigns it. <code>refNames[i]</code> is also dereferenced when <code>refCount &gt; 0</code> without checking it is non-null. Passing a list of names without values, which the API permits by default, crashes on selection.",
+    code: `if (selectable(refNames[i], refValues && refValues[i] == *outObject ? ...))
+{
+    *outObject = refValues[i];`,
+    fix: "Validate both <code>refNames</code> and <code>refValues</code> when <code>refCount &gt; 0</code> (or skip/disable the dropdown when values are missing), and guard the assignment."
+  },
+  {
+    id: "HOR-015", sev: "high", cat: "Widgets",
+    title: "Button capture is never released when an unfocusable button is released outside its rect",
+    file: "src/button_widget.cpp", lines: "23, 405-411, 455-473",
+    desc: "On MouseDown a button sets <code>captureId</code>. The outside-widget branch only clears capture/pressed when <code>ctx->id == ctx->widget.focusedId</code>, but focus is set only when <code>allowFocus</code> is true. <code>button()</code> defaults to unfocusable, so pressing one, dragging out and releasing leaves <code>captureId</code> stuck and blocks hover/click on all other widgets.",
+    code: `if (ctx->event.type == InputEvent::Type::MouseUp) {
+    if (ctx->id == ctx->widget.focusedId) {
+        ctx->widget.pressed = false;
+        ctx->widget.clicked = false;
+        ctx->widget.captureId = 0;
+    }
+}`,
+    fix: "Use <code>ctx->id == ctx->widget.captureId</code> (or clear capture when the owning widget is the one that captured, regardless of focus) in the outside MouseUp/MouseDown branch."
+  },
+  {
+    id: "HOR-016", sev: "high", cat: "Core & utilities",
+    title: "themeAddImage has an integer overflow in allocation size and does not validate the pixel pointer",
+    file: "src/horus.cpp", lines: "1174-1179",
+    desc: "<code>timg->pixels.resize(imgData.width * imgData.height)</code> computes the pixel count in 32-bit before converting to <code>size_t</code>; large dimensions can wrap to a small allocation. The <code>memcpy</code> byte count is promoted to <code>size_t</code> and stays huge, causing a heap overflow. A null <code>imgData.pixels</code> with nonzero dimensions also crashes.",
+    code: `timg->pixels.resize(imgData.width * imgData.height);
+memcpy(timg->pixels.data(), imgData.pixels,
+    sizeof(Rgba32) * imgData.width * imgData.height);`,
+    fix: "Validate the pointer and check multiplication overflow, then compute <code>size_t pixelCount = (size_t)width * height</code> and use it for both resize and copy."
+  },
+  {
+    id: "HOR-017", sev: "high", cat: "Text input",
+    title: "Single-line Ctrl+V reads uninitialized/non-terminated clipboard buffer",
+    file: "src/text_input_state.cpp", lines: "496-502",
+    desc: "<code>char tmpStr[maxTextSize]</code> is uninitialized and the result of <code>clipboardGetText</code> is ignored. If the clipboard is empty (backend returns false without writing), <code>utf8To32</code> calls <code>strlen</code> on stack garbage. If clipboard text is at least <code>maxTextSize</code>, the SDL3 backend copies <code>maxTextSize</code> bytes without a NUL terminator, so <code>strlen</code> reads past the stack buffer.",
+    code: `char tmpStr[maxTextSize];
+Utf32String utf32Str;
+clipboardGetText(tmpStr, maxTextSize);
+if (ctx->settings.services.utf8To32(tmpStr, utf32Str))`,
+    fix: "Zero-initialize the buffer, check the boolean return, pass <code>sizeof(tmpStr) - 1</code>, force <code>tmpStr[sizeof(tmpStr) - 1] = 0</code>, and make the clipboard backend always terminate."
+  },
+  {
+    id: "HOR-018", sev: "high", cat: "Multiline editor",
+    title: "Multiline Ctrl+V has the same uninitialized/non-terminated clipboard buffer bug",
+    file: "src/multiline_text_input_state.cpp", lines: "2877-2885",
+    desc: "Same pattern with a 8192-byte stack buffer: <code>tmpStr</code> is uninitialized, <code>clipboardGetText</code>'s result is ignored, and a full-size clipboard leaves the buffer unterminated before <code>utf8To32</code> calls <code>strlen</code>.",
+    code: `static const u32 maxTextSize = 8192;
+char tmpStr[maxTextSize];
+Utf32String utf32Str;
+clipboardGetText(tmpStr, maxTextSize);
+if (ctx->settings.services.utf8To32(tmpStr, utf32Str))`,
+    fix: "Zero-initialize the buffer, check the return value, terminate at <code>sizeof(tmpStr) - 1</code>, and use <code>sizeof(tmpStr) - 1</code> as the limit."
+  },
+  {
+    id: "HOR-019", sev: "high", cat: "Text input",
+    title: "formatValue shrinks text without clamping caret/selection, making later erase/iterator use invalid",
+    file: "src/text_input_state.cpp", lines: "203-206, 216-255, 689-729",
+    desc: "<code>formatValue</code> erases filtered characters on Enter, but <code>selectionBegin</code>, <code>selectionEnd</code> and <code>caretPosition</code> are left unchanged. With NumericOnly/HexOnly inputs initialized with filtered content or with a selection spanning removed chars, the next Delete/Backspace/Ctrl+C/Ctrl+X calls <code>text.erase(begin()+startSel, ...)</code> or constructs iterators past <code>text.end()</code> (UB).",
+    code: `if (ev.key.code == KeyCode::Enter) {
+    formatValue(text);
+    textChanged = true;
+}
+...
+text.erase(text.begin() + startSel, text.begin() + endSel);`,
+    fix: "After <code>formatValue</code> clamp caret and both selection endpoints to <code>[0, text.size()]</code>, deactivate invalid selections, and defensively clamp in <code>deleteSelection</code>/<code>getSelection</code>."
+  },
+  {
+    id: "HOR-020", sev: "high", cat: "Multiline editor",
+    title: "Multiline external text sync rebuilds lines without clamping caret/selection indices",
+    file: "src/multiline_text_input_widget.cpp", lines: "140-178",
+    desc: "When the caller's text buffer changes externally (or undo/reset shrinks it), <code>lines</code> is rebuilt from scratch but <code>currentLine</code>, <code>caretColumn</code> and selection coordinates still refer to the old document. Later <code>lines[currentLine]</code>, <code>lines[startLine]</code>, <code>erase(begin()+col)</code> read/erase out of bounds.",
+    code: `if (currentTextHash != state.lastTextHash || state.lines.empty()) {
+    ...
+    state.lines.clear();
+    ... // rebuild lines
+    state.textChanged = true;
+}`,
+    fix: "After rebuilding <code>lines</code>, clamp <code>currentLine</code> and <code>caretColumn</code>, and either deselect or clamp/clear the selection coordinates and derived visual caches."
+  },
+  {
+    id: "HOR-021", sev: "high", cat: "Multiline editor",
+    title: "applyUndoSnapshot clamps caret but leaves selection coordinates stale",
+    file: "src/multiline_text_input_state.cpp", lines: "46-93",
+    desc: "After Ctrl+Z restores a shorter snapshot, only <code>currentLine</code> and <code>caretColumn</code> are clamped. <code>selectionActive</code> and <code>selectionStartLine/Column</code>, <code>selectionEndLine/Column</code> remain from the old document. Backspace/Delete calls <code>deleteSelection()</code> which indexes <code>lines[startLine]</code> and erases past the line end; Ctrl+C calls <code>getSelection()</code> with the same out-of-range iterators.",
+    code: `currentLine = std::max<i32>(0, std::min<i32>((i32)lines.size() - 1, s.caretLine));
+caretColumn = std::max<i32>(0, std::min<i32>((i32)lines[currentLine].size(), s.caretColumn));
+// selection state untouched`,
+    fix: "Deselect on undo/redo, or clamp normalized selection endpoints to the restored lines and clear <code>selectionActive</code> if either endpoint is invalid."
+  },
+  {
+    id: "HOR-022", sev: "high", cat: "Scroll view",
+    title: "VirtualScrollInfo returns UINT_MAX indices when totalItemCount is zero",
+    file: "src/scrollview_widget.cpp", lines: "824-835, 902-931",
+    desc: "When <code>totalItemCount == 0</code>, <code>totalItemCount - 1</code> underflows to <code>UINT_MAX</code>, then <code>max(0u, ...)</code> is cast to <code>i32</code> and becomes -1; <code>startIndex</code>/<code>endIndex</code> become <code>UINT_MAX</code> and <code>nextStep()</code> returns true. The canonical caller loop <code>for (i = startIndex; i &lt;= endIndex; ++i)</code> executes once with index 4294967295. Step 1 repeats the underflow.",
+    code: `if ((u32)firstVisible >= totalItemCount)
+    firstVisible = (i32)std::max(0u, totalItemCount - 1);
+startIndex = (u32)firstVisible;
+endIndex = (u32)firstVisible;`,
+    fix: "Return false immediately when <code>totalItemCount == 0</code> in both steps, and avoid unsigned subtraction when clamping."
+  },
+  {
+    id: "HOR-023", sev: "high", cat: "Scroll view",
+    title: "Legacy virtualListContentBegin never sets totalHeight and divides by itemHeight without validation",
+    file: "src/scrollview_widget.cpp", lines: "729-748",
+    desc: "<code>virtualListContentBegin(totalRowCount, itemHeight, scrollPos)</code> leaves <code>totalHeight</code> at 0 and never sets <code>svState.virtualSize.y</code>, so <code>virtualListContentEnd</code> resets the pen to the start and scrolling has no content height. <code>itemHeight &lt;= 0</code> divides by zero and converts inf/NaN to <code>i32</code> (UB).",
+    code: `f32 skipRows = scrollPos / itemHeight;
+...
+ctx->virtualListStack.back().totalHeight = ??? // never assigned
+...
+widgetSetPosition({ ..., ... + totalHeight });`,
+    fix: "Validate <code>itemHeight &gt; 0</code>, set <code>totalHeight = totalRowCount * itemHeight</code>, update the active scroll view's <code>virtualSize.y</code>, and guard an empty <code>virtualListStack</code>."
+  },
+  {
+    id: "HOR-024", sev: "high", cat: "Docking & windows",
+    title: "dockNodeSplit shallow-copies windows/children and updates only the first assignment",
+    file: "src/horus.cpp", lines: "1003-1036",
+    desc: "Two major problems in the public split API: (1) <code>nodeToSplit = dockNodeIdsMap[nodeId]</code> inserts null for an unknown id and is dereferenced at line 1017, plus the two new nodes leak; (2) <code>*newNode1 = *nodeToSplit</code> copies <code>windows</code>/<code>children</code> while <code>nodeToSplit</code> keeps its own copies, and moved windows still have <code>dockNode</code> pointing at the old node. The assignment remap loop also <code>break</code>s after the first matching entry.",
+    code: `DockNode* nodeToSplit = ctx->docking.dockNodeIdsMap[nodeId];
+...
+if (iterWindow->second == nodeToSplit->id) {
+    iterWindow->second = newNode1->id;
+    break;
+}
+*newNode1 = *nodeToSplit;`,
+    fix: "Use <code>find()</code> and return early on unknown ids, allocate only after validation, explicitly move windows/children and update every moved <code>wnd->dockNode</code> and every assignment entry."
+  },
+  {
+    id: "HOR-025", sev: "medium", cat: "Text input",
+    title: "Non-mouse events in the focused window are processed as mouse-move events and read the wrong union member",
+    file: "src/text_input_state.cpp", lines: "85-105",
+    desc: "The <code>else if (ev.window == focusedWindow)</code> branch only excludes MouseDown/MouseUp, so Key/Text/TextEditing/MouseWheel events enter it and read <code>ev.mouse.point.x</code> while another union member is active (UB). While holding the mouse button, any key/text event resets <code>mouseDown</code>, enables <code>selectingWithMouse</code>, and jumps the caret/selection based on garbage coordinates.",
+    code: `else if (ev.window == ctx->settings.services.getFocusedWindow()) {
+    auto chrPos = getCharIndexAtX(ev.mouse.point.x);
+    if (mouseDown) { mouseDown = false; ... }
+    if (selectingWithMouse) { selectionEnd = caretPosition = chrPos; ... }
+}`,
+    fix: "Restrict this branch to <code>ev.type == InputEvent::Type::MouseMove</code> (and explicitly handle other event types reading only their active union member)."
+  },
+  {
+    id: "HOR-026", sev: "medium", cat: "Text input",
+    title: "TextInputState Ctrl+C ignores utf32To8 failure and passes a null pointer to clipboardSetText",
+    file: "src/text_input_state.cpp", lines: "482-486",
+    desc: "<code>utf32To8(str, &amp;tmpStr)</code> can fail leaving <code>tmpStr == nullptr</code>; the code calls <code>clipboardSetText(tmpStr)</code> anyway. The Ctrl+X path checks the result, showing the intended contract.",
+    code: `char* tmpStr = 0;
+ctx->settings.services.utf32To8(str, &tmpStr);
+clipboardSetText(tmpStr);
+delete[] tmpStr;`,
+    fix: "Check the conversion return value and non-null pointer before setting the clipboard; always delete any allocated pointer."
+  },
+  {
+    id: "HOR-027", sev: "medium", cat: "Encoding",
+    title: "Single-line text input calls isdigit/isxdigit/islower/toupper/isspace with Unicode code points (UB)",
+    file: "src/text_input_state.cpp", lines: "292, 297, 697, 715, 721, 723",
+    desc: "<code>text</code> is a vector of 32-bit Unicode code points. C <code>ctype</code> functions are only defined for <code>EOF</code> or values representable as <code>unsigned char</code>; passing e.g. CJK code points is UB, can assert in debug CRT, or index a lookup table out of bounds in some libc implementations.",
+    code: `while (caretPosition > 0 && isspace(text[caretPosition - 1]))
+...
+if (!isdigit(*iter) ...
+if (!isxdigit(*iter)) ...
+if (islower(*iter)) *iter = toupper(*iter);`,
+    fix: "Use explicit ASCII helpers/ranges for whitespace, digits, hex digits and case conversion, or guard calls with <code>c &lt;= 0x7F</code>."
+  },
+  {
+    id: "HOR-028", sev: "medium", cat: "Multiline editor",
+    title: "Multiline input passes Unicode code points to isspace (UB)",
+    file: "src/multiline_text_input_state.cpp", lines: "1969-2030, 2149-2152, 2201-2204",
+    desc: "The multiline key/word navigation code calls <code>std::isspace</code> directly on <code>u32</code> code points, with the same undefined behavior for non-ASCII input as the single-line widget.",
+    code: `if (std::isspace((int)line[pos]))
+...
+while (caretColumn > 0 && isspace(lines[currentLine][caretColumn - 1]))`,
+    fix: "Replace with an ASCII whitespace helper (or only call ctype for values within the ASCII range)."
+  },
+  {
+    id: "HOR-029", sev: "medium", cat: "Encoding",
+    title: "utf8ByteOffsetToCharIndex can read past the string on truncated/malformed UTF-8",
+    file: "src/util.cpp", lines: "591-617",
+    desc: "The loop reads <code>text[bytePos]</code> before checking <code>bytePos &lt; byteOffset</code>, and advances by the lead byte's claimed sequence length without validating continuation bytes or remaining length. For a truncated lead byte such as <code>\"\\xE0\"</code> with <code>byteOffset = 4</code>, <code>bytePos</code> jumps past the NUL and the next iteration reads out of bounds.",
+    code: `while (text[bytePos] && bytePos < byteOffset) {
+    ...
+    if ((c & 0xF8) == 0xF0) seqLen = 4;
+    if (bytePos + seqLen > byteOffset) break;
+    bytePos += seqLen;
+}`,
+    fix: "Check bounds before reading, validate that all continuation bytes exist before the terminator/offset, and stop on malformed/truncated sequences."
+  },
+  {
+    id: "HOR-030", sev: "medium", cat: "Text input",
+    title: "Text insertion clamps out-of-range caret to text.size() - 1, underflowing on empty text",
+    file: "src/text_input_state.cpp", lines: "506-514, 557-564",
+    desc: "When <code>caretPosition &gt; text.size()</code>, paste sets <code>offs = text.size() - 1</code>; with empty text this underflows to <code>SIZE_MAX</code>. <code>insertTextAtCaret</code> only applies the same correction when <code>!text.empty()</code>, leaving <code>offs &gt; size</code> on an empty buffer and calling <code>insert(begin() + offs, ...)</code> past <code>end()</code> (UB). The correct target is <code>text.size()</code>.",
+    code: `int offs = caretPosition;
+if (caretPosition > text.size()) offs = text.size() - 1;
+...
+if (caretPosition > text.size() && !text.empty()) offs = text.size() - 1;`,
+    fix: "Clamp with <code>offs = std::clamp(caretPosition, 0, (i32)text.size())</code> before both insertions."
+  },
+  {
+    id: "HOR-031", sev: "medium", cat: "Text input",
+    title: "Focusing a text input by Tab does not start editing when textInput.id is zero",
+    file: "src/textinput_widget.cpp", lines: "204-215",
+    desc: "On focus change the code sets <code>isEditingThis = 0 != ctx->textInput.id</code> and only assigns the new id if that is already true. When no input was being edited (id == 0, including startup/after Enter/Esc), <code>isEditingThis</code> stays false, the caret is not drawn, text is not written back, and <code>frameBegin()</code> never calls <code>processEvent()</code> for this input.",
+    code: `if (ctx->focusChanged && ctx->id == ctx->widget.focusedId) {
+    ctx->textInput.editNow = true;
+    isEditingThis = 0 != ctx->textInput.id;
+    if (isEditingThis) ctx->textInput.id = ctx->id;
+}`,
+    fix: "On focus change to this widget set <code>ctx->textInput.id = ctx->id; isEditingThis = true;</code> (subject to active layer/visibility)."
+  },
+  {
+    id: "HOR-032", sev: "medium", cat: "Text input",
+    title: "Stale defaultText persists across text inputs because utf8To32(nullptr, ...) does not clear output",
+    file: "src/textinput_widget.cpp", lines: "237-238",
+    desc: "The UTF backend returns immediately for a null input without clearing the output string. Most inputs pass <code>defaultText == nullptr</code>; the shared <code>ctx->textInput.defaultText</code> therefore keeps the previous input's hint text, which is displayed (and affects password/default-text logic) in unrelated fields.",
+    code: `ctx->settings.services.utf8To32(text, ctx->textInput.text);
+ctx->settings.services.utf8To32(defaultText, ctx->textInput.defaultText);`,
+    fix: "Always <code>ctx->textInput.defaultText.clear()</code> first, or only call <code>utf8To32</code> when <code>defaultText</code> is non-null and clear otherwise."
+  },
+  {
+    id: "HOR-033", sev: "medium", cat: "Text input",
+    title: "Shared textInput state is clobbered by every input each frame and geometry is only refreshed on edit start",
+    file: "src/textinput_widget.cpp", lines: "125-126, 162, 227-238",
+    desc: "<code>ctx->textInput.themeElement</code> and <code>.font</code> are assigned unconditionally, so a later non-active input overwrites the font used by the active editor's <code>frameBegin()</code> event processing. <code>rect</code>/<code>clipRect</code>/<code>flags</code>/<code>maxTextLength</code> are updated only when <code>editNow</code> is true, so moving/resizing the window while editing leaves hit-testing and scrolling using stale geometry.",
+    code: `ctx->textInput.themeElement = bodyElem;
+ctx->textInput.font = useFont;
+...
+if (ctx->textInput.editNow) {
+    ctx->textInput.rect = ctx->widget.rect;
+    ctx->textInput.clipRect = clipRect;
+}`,
+    fix: "Only assign the shared font/element when <code>ctx->id == ctx->textInput.id</code>, and refresh active editor rect/clip/flags/limit every frame."
+  },
+  {
+    id: "HOR-034", sev: "medium", cat: "Text input",
+    title: "Password masking is skipped when defaultText aliases text",
+    file: "src/textinput_widget.cpp", lines: "419, 517",
+    desc: "The mask decision uses pointer inequality <code>password &amp;&amp; defaultText != textToDraw</code>. If a caller passes the same buffer for <code>text</code> and <code>defaultText</code>, masking is skipped and the plaintext password is drawn in both normal and selection paths.",
+    code: `if (password && defaultText != textToDraw) {
+    ... buildMaskedString(...);
+    textToDraw = hiddenPwdText;
+}`,
+    fix: "Decide masking from whether the actual field text is being drawn, not from pointer comparison; mask <code>text</code> unconditionally for password inputs and only keep the placeholder unmasked."
+  },
+  {
+    id: "HOR-035", sev: "medium", cat: "Multiline editor",
+    title: "Multiline undo/redo snapshots are off by one and Backspace/Delete are not undoable",
+    file: "src/multiline_text_input_state.cpp", lines: "24-43, 159, 2643-2725; src/text_undo.cpp:12-74",
+    desc: "Snapshots are pushed before every mutation, and <code>TextUndoStack::undo()</code> steps to the previous entry. The post-edit state is never stored, so Redo restores an older snapshot instead of the latest edit; after two edits Undo skips one logical state. Backspace/Delete never call <code>pushUndoSnapshot()</code> at all, so character/line deletion cannot be undone.",
+    code: `pushUndoSnapshot(); // pre-edit snapshot only
+lines[currentLine].erase(lines[currentLine].begin() + caretColumn - 1);
+// no snapshot before Backspace/Delete`,
+    fix: "Adopt a consistent snapshot model (store the resulting state after each edit, or maintain current-state semantics), and push undo state before every mutation including Backspace/Delete/line joins."
+  },
+  {
+    id: "HOR-036", sev: "medium", cat: "Multiline editor",
+    title: "Multiline Backspace/Delete do not decrement totalTextLength",
+    file: "src/multiline_text_input_state.cpp", lines: "2643-2725",
+    desc: "Every character/line deletion changes <code>lines</code> but leaves <code>totalTextLength</code> unchanged. Since input limits compare against <code>totalTextLength</code>, deleting text never restores typing capacity: after reaching <code>maxTextLength</code>, the editor keeps rejecting input even when the buffer is empty. Line joins also leave the removed newline counted.",
+    code: `lines[currentLine].erase(lines[currentLine].begin() + caretColumn - 1);
+caretColumn--;
+textChanged = true;
+markLineDirty(currentLine); // totalTextLength not changed`,
+    fix: "Decrement <code>totalTextLength</code> for each erased character and each removed newline (guarding against underflow), matching <code>deleteSelection</code>."
+  },
+  {
+    id: "HOR-037", sev: "medium", cat: "Multiline editor",
+    title: "Escape counting in calculateTextSegmentWidth is dead code; escaped delimiters are treated as real closers",
+    file: "src/multiline_text_input_state.cpp", lines: "744-767",
+    desc: "<code>escCount</code> is initialized to 0 and never incremented or updated; <code>escMatch</code> is computed but unused and the loop never breaks on mismatch. Consequently <code>escaped</code> is always false, so syntax highlighting/segment width treats an escaped delimiter inside a string as the range end.",
+    code: `size_t escCount = 0;
+...
+bool escMatch = true;
+for (...) { if (line[backIdx + k] != escKw[k]) { escMatch = false; break; } }
+...
+if (escCount % 2 != 0) escaped = true;`,
+    fix: "Increment <code>escCount</code> when a match is found and break on mismatch, mirroring the correct escape loop earlier in the file."
+  },
+  {
+    id: "HOR-038", sev: "medium", cat: "Multiline editor",
+    title: "Multiline syntax highlighting caches raw caller pointers across frames (dangling pointer dereference)",
+    file: "src/multiline_text_input_state.cpp", lines: "120-140, 1000-1008, 1084-1107, 1360-1391; src/multiline_text_input_state.h:120-124",
+    desc: "<code>lastRulesPtr</code>/<code>lastKeywordsPtr</code> cache caller-owned arrays. <code>computeVisualLines</code> may call <code>updateSyntaxHighlighting(lastRulesPtr, ...)</code> from event handling before the widget supplies this frame's arrays. If the caller passed temporary/stack arrays valid only for the draw call (the common immediate-mode pattern), next frame's event processing dereferences freed memory.",
+    code: `const struct RangeHighlight* lastRulesPtr = nullptr;
+const struct KeywordInfo* lastKeywordsPtr = nullptr;
+...
+else if (lastRulesPtr != nullptr || lastKeywordsPtr != nullptr)
+    updateSyntaxHighlighting(lastRulesPtr, lastRuleCount, lastKeywordsPtr, lastKeywordCount);`,
+    fix: "Store owned copies of rule/keyword data in the state, or avoid re-reading raw caller pointers outside the frame that supplied them."
+  },
+  {
+    id: "HOR-039", sev: "medium", cat: "Widgets",
+    title: "comboSlider uses pointer hashes for IDs, so indeterminate sliders collide and share state",
+    file: "src/comboslider_widget.cpp", lines: "100-105",
+    desc: "<code>genId(indeterminateStr ? (void*)indeterminateStr : (void*)\"comboSliderEmpty\")</code> hashes pointer addresses, not string contents. All calls with <code>value == nullptr</code> and no indeterminate text share the same literal pointer and therefore the same <code>fallbacks[id]</code>, value, and element IDs. Identical string literals can also be merged by the compiler and collide.",
+    code: `ctx->id = genId(indeterminateStr ? (void*)indeterminateStr : (void*)"comboSliderEmpty");
+fallback = &ctx->comboSlider.fallbacks[ctx->id];`,
+    fix: "Generate a stable ID from string contents plus layout/position identity, or provide an explicit id parameter."
+  },
+  {
+    id: "HOR-040", sev: "low", cat: "Widgets",
+    title: "comboSlider memset arguments are swapped, so the edit buffer is never cleared",
+    file: "src/comboslider_widget.cpp", lines: "219",
+    desc: "<code>memset(ptr, value, count)</code> is called with the size as the fill byte and 0 as the count, writing zero bytes. The following <code>stringFromF32</code> overwrites the prefix, but any stale tail from a longer previous value can remain.",
+    code: `memset(ctx->comboSlider.text, ctx->comboSlider.maxTextSize, 0);`,
+    fix: "Use <code>memset(ctx->comboSlider.text, 0, sizeof(ctx->comboSlider.text))</code>."
+  },
+  {
+    id: "HOR-041", sev: "medium", cat: "Widgets",
+    title: "objectRefEditor click handling ignores active layer and window hover state",
+    file: "src/object_ref_editor_widget.cpp", lines: "210-215, 290-303",
+    desc: "The target and clear buttons detect presses manually with only <code>targetRect.contains(mousePosition)</code> and MouseDown, without checking <code>ctx->isActiveLayer()</code>, <code>ctx->hoveringThisWindow</code>, or widget visibility. A popup/overlay covering the same coordinates can let clicks pass through and modify the editor underneath.",
+    code: `bool pressed = !ctx->widget.disabled
+    && targetRect.contains(ctx->mousePosition)
+    && ctx->event.type == MouseEvent::MouseDown ...;`,
+    fix: "Gate the manual press detection on <code>ctx->isActiveLayer()</code>, <code>ctx->hoveringThisWindow</code>, and <code>ctx->widget.visible</code>, or reuse the standard button behavior."
+  },
+  {
+    id: "HOR-042", sev: "medium", cat: "Widgets",
+    title: "Disabled menu early-return leaves widgetPushDisabled unbalanced",
+    file: "src/menu_widget.cpp", lines: "66, 187, 245",
+    desc: "<code>beginMenuInternal</code> calls <code>widgetPushDisabled(widgetGetDisabled())</code> before deciding whether the menu opens; closed/early-return paths return false without a matching <code>widgetPopDisabled()</code>. When menus are disabled, the nesting count stays elevated and disables all subsequent widgets for the rest of the frame.",
+    code: `widgetPushDisabled(widgetGetDisabled());
+...
+if (!opened) return false; // no widgetPopDisabled()`,
+    fix: "Pair the push/pop on every return path, or move the push below the menu-open decision."
+  },
+  {
+    id: "HOR-043", sev: "medium", cat: "Widgets",
+    title: "circularSlider treats clampValue's return as 'value modified'",
+    file: "src/circularslider_widget.cpp", lines: "92-93",
+    desc: "<code>clampValue</code> returns true only when clamping occurred. An in-range drag changes <code>*value</code> but returns false, so <code>wasModified</code> stays false; pushing outward while already at a limit returns true even though the value did not change. Callers receive inverted/incorrect change notifications.",
+    code: `*value += deltaValue * step * ...;
+wasModified = clampValue(*value, minVal, maxVal);`,
+    fix: "Record the old value, clamp separately, and set <code>wasModified = (*value != oldValue)</code>."
+  },
+  {
+    id: "HOR-044", sev: "medium", cat: "Widgets",
+    title: "circularSlider two-sided dot direction tests the pointer instead of the value",
+    file: "src/circularslider_widget.cpp", lines: "194",
+    desc: "<code>value ? sgn(*value) : 1.0f</code> always chooses the <code>value</code> branch because <code>value</code> is a non-null output pointer. When <code>*value == 0</code>, <code>sgn(0)</code> returns 0, so all accumulated dots collapse onto one angle instead of extending in a default direction.",
+    code: `angle += step * (value ? sgn(*value) : 1.0f);`,
+    fix: "Test the pointed value: <code>*value != 0.0f ? sgn(*value) : 1.0f</code>."
+  },
+  {
+    id: "HOR-045", sev: "medium", cat: "Widgets",
+    title: "circularSlider does not clamp its initial value; out-of-range values cause huge/undefined dot loops",
+    file: "src/circularslider_widget.cpp", lines: "151, 171-189",
+    desc: "Unlike <code>sliderInternal</code>, <code>circularSliderFloat</code> does not clamp <code>*value</code> on entry. <code>percent</code> can be far outside [0,1]; converting <code>dotCount * percent</code> to <code>i32</code> is UB when out of range and the draw loop can run an enormous number of iterations.",
+    code: `f32 percent = maxVal != minVal ? 1.0f - (maxVal - *value) / (maxVal - minVal) : 0.0f;
+...
+i32 activeDots = dotCount * percent;
+for (i32 i = 0; i <= activeDots; i++)`,
+    fix: "Clamp <code>*value</code> to <code>[minVal, maxVal]</code> at entry and clamp <code>percent</code>/<code>activeDots</code> to sane bounds."
+  },
+  {
+    id: "HOR-046", sev: "medium", cat: "Widgets",
+    title: "vecEditor cumulative modified flag rewrites untouched axes with rounded text",
+    file: "src/vector_editor_widget.cpp", lines: "100, 165-189",
+    desc: "<code>modified = textInput(...) || modified</code> is cumulative across axes. Once axis 0 changes, every later axis enters the <code>else if (modified &amp;&amp; ...)</code> branch and parses its formatted text (<code>%.&lt;precision&gt;g</code>) back into <code>*val</code>, truncating precision of components the user never edited.",
+    code: `modified = hui::textInput(...) || modified;
+...
+else if (modified && !indeterminateAxis) { *val = atof(strAxis); }`,
+    fix: "Use a per-axis changed flag; only parse/assign the axis that actually changed and accumulate the overall result separately."
+  },
+  {
+    id: "HOR-047", sev: "medium", cat: "Widgets",
+    title: "progress widget divides 0 by 0 and fmod by zero, producing NaN geometry",
+    file: "src/progress_widget.cpp", lines: "27-39, 43-47",
+    desc: "<code>isSubUnit</code> only handles <code>maxValue == 0</code> when <code>value &lt;= 1</code>. Calling <code>progress(2, 0)</code> clamps value to 0 while <code>isSubUnit</code> is false, then divides <code>0 / 0</code>. In indeterminate mode a zero-width widget divides by zero inside <code>fmodf</code>. NaN rects feed invalid float-to-int conversions in text formatting.",
+    code: `bool isSubUnit = value <= 1.0f && maxValue == 0.0f;
+f32 percentFilled = isSubUnit ? value : value / maxValue;
+...
+fmodf(..., ctx->widget.rect.width + percentValueWidth)`,
+    fix: "Treat <code>maxValue == 0</code> as percentage mode regardless of value (or guard the denominator), and guard <code>fmodf</code> denominator > 0."
+  },
+  {
+    id: "HOR-048", sev: "medium", cat: "Widgets",
+    title: "spinner checks stale ctx->widget.visible without ever setting it",
+    file: "src/spinner_widget.cpp", lines: "144-145",
+    desc: "<code>addWidget(diameter, false)</code> does not update <code>ctx->widget.visible</code>, and the spinner never calls buttonBehavior. It therefore returns early based on the previous widget's visibility. If the previous widget was clipped out, a visible spinner is skipped and never draws or requests repaint.",
+    code: `addWidget(diameter, false);
+if (!ctx->widget.visible) return;`,
+    fix: "Compute visibility from the spinner's own rect and the renderer clip rect (or remove the check) and ensure <code>forceRepaint()</code> is called when needed."
+  },
+  {
+    id: "HOR-049", sev: "medium", cat: "Widgets",
+    title: "popupBegin/helpers do not bounds-check popupIndex against popupStack.size()",
+    file: "src/popup_widget.cpp", lines: "19-42, 171, 259, 297, 323, 342",
+    desc: "<code>popupStack</code> is a fixed-size vector (maxPopupIndex = 256). <code>popupBegin</code> indexes <code>popupStack[popupIndex]</code> and increments it with no limit check; deep nesting writes out of bounds. Helpers also index <code>popupIndex - 1</code> without checking <code>popupIndex &gt; 0</code>.",
+    code: `auto& popup = ctx->popupStack[ctx->popupIndex];
+...
+ctx->popupIndex++;`,
+    fix: "Add bounds/underflow checks in <code>popupBegin</code>/<code>popupEnd</code> and helpers, or switch to a dynamic push/pop stack."
+  },
+  {
+    id: "HOR-050", sev: "medium", cat: "Widgets",
+    title: "Popup dragging mixes window-local and absolute screen mouse coordinates",
+    file: "src/popup_widget.cpp", lines: "195-229",
+    desc: "<code>lastMouseDownPoint</code> stores <code>ctx->mousePosition</code> (window-local), while the drag path reads <code>services.getAbsoluteMousePosition()</code>. On a native window not at (0,0), the drag threshold is immediately exceeded and <code>moveOffset += mousePos - lastMousePoint</code> adds a wrong coordinate delta, making centered popups jump on drag.",
+    code: `popup.lastMouseDownPoint = ctx->mousePosition;
+...
+Point mousePos = ctx->settings.services.getAbsoluteMousePosition();
+...
+popup.moveOffset += mousePos - popup.lastMousePoint;`,
+    fix: "Use window-local <code>ctx->mousePosition</code> consistently, or convert the absolute position into window-local coordinates before comparing."
+  },
+  {
+    id: "HOR-051", sev: "medium", cat: "Scroll view",
+    title: "scrollViewEnd adds the raw horizontal scroll offset to content width, inflating scrollMax for sentinel offsets",
+    file: "src/scrollview_widget.cpp", lines: "337",
+    desc: "Layout uses <code>min(scrollOffset.x, horizontal.scrollMax)</code> so callers can pass a large 'scroll to end' sentinel. <code>scrollViewEnd</code> computes measured content width by adding the unclamped <code>scrollViewState.horizontal.scrollOffset</code>; a sentinel such as 1e9 makes <code>scrollContentH</code> and <code>scrollMax</code> enormous so the view can scroll far past the real content.",
+    code: `f32 scrollContentH = ctx->maxContentWidth - rectNoBorders.x - internalPadding.x
+    + scrollViewState.horizontal.scrollOffset;`,
+    fix: "Store the applied/clamped offset from <code>scrollViewBegin</code> and use that in the measured content-width calculation."
+  },
+  {
+    id: "HOR-052", sev: "medium", cat: "Scroll view",
+    title: "scrollViewBegin discards the virtualSize.y parameter and never clears stale vertical virtual size",
+    file: "src/scrollview_widget.cpp", lines: "198-202",
+    desc: "Only <code>virtualSize.x</code> is assigned. The documented overloads pass <code>virtualHeight</code> into <code>virtualSize.y</code>, but it is ignored; reusing an id after a virtual list also leaves the previous vertical virtual size stuck because it is never reset here.",
+    code: `scrollViewState.virtualSize.x = virtualSize.x;
+// scrollViewState.virtualSize.y = virtualSize.y; // missing`,
+    fix: "Assign <code>scrollViewState.virtualSize.y = virtualSize.y</code> and let <code>virtualListContentBegin</code> reset it explicitly when measuring."
+  },
+  {
+    id: "HOR-053", sev: "medium", cat: "Scroll view",
+    title: "Vertical scrollbar visibility, wheel handling and drawing ignore virtualSize.y",
+    file: "src/scrollview_widget.cpp", lines: "350, 388, 398, 451",
+    desc: "<code>contentSizeForClamp = max(measured, virtualSize.y)</code> drives <code>scrollMax</code>, but <code>hasVerticalScrollbar</code>, wheel handling and scrollbar drawing all compare only measured <code>scrollContentSizeV</code>. Virtual content taller than the viewport can have a scrollMax yet show no scrollbar and ignore the mouse wheel.",
+    code: `f32 contentSizeForClamp = std::max(scrollContentSizeV, scrollViewState.virtualSize.y);
+...
+bool hasVerticalScrollbar = scrollContentSizeV > scrollAreaV;
+...
+if (scrollContentSizeV > scrollAreaV) { /* draw vertical bar */ }`,
+    fix: "Use <code>contentSizeForClamp &gt; scrollAreaV</code> consistently for scrollbar visibility, wheel input and drawing."
+  },
+  {
+    id: "HOR-054", sev: "medium", cat: "Scroll view",
+    title: "horizontal.wasVisible is updated only when a vertical scrollbar exists",
+    file: "src/scrollview_widget.cpp", lines: "439",
+    desc: "The assignment sits inside <code>if (hasVerticalScrollbar)</code>. A horizontally overflowing view without a vertical scrollbar never persists <code>horizontal.wasVisible</code>, so next frame's <code>willHaveHBar</code> reservation/clipping check flickers between frames.",
+    code: `if (hasVerticalScrollbar) {
+    ...
+    scrollViewState.horizontal.wasVisible = hasHorizontalScrollbar;
+}`,
+    fix: "Move the assignment outside the vertical-scrollbar branch, next to the horizontal visibility computation."
+  },
+  {
+    id: "HOR-055", sev: "low", cat: "Scroll view",
+    title: "scaleScrollViewHeight double-scales auto-computed height",
+    file: "src/scrollview_widget.cpp", lines: "179-192",
+    desc: "<code>layoutGetRemainingHeight()</code> already returns scaled physical pixels; when <code>height &lt;= 0</code> the code then multiplies by <code>ctx->scale</code> under <code>scaleScrollViewHeight</code>, applying the DPI scale twice.",
+    code: `if (height <= 0.0f) height = layoutGetRemainingHeight();
+...
+if (ctx->settings.scaleScrollViewHeight) height *= ctx->scale;`,
+    fix: "Track whether height was auto-computed and skip the extra scale for auto height (or normalize explicit heights before scaling)."
+  },
+  {
+    id: "HOR-056", sev: "low", cat: "Scroll view",
+    title: "Leftover debug printf with static counter in scrollViewEnd",
+    file: "src/scrollview_widget.cpp", lines: "367-379",
+    desc: "Library code prints <code>[TBL]</code> diagnostics to stdout for the first five NoPadding scroll views and uses a function-local static counter (unsynchronized across contexts/threads).",
+    code: `static int dbgOnce = 0;
+if (dbgOnce++ < 5) {
+    std::printf("[TBL] rect=... hbar=%d\\n", ...);
+}`,
+    fix: "Remove the debug block or route it through an opt-in debug logger."
+  },
+  {
+    id: "HOR-057", sev: "medium", cat: "Docking & windows",
+    title: "moveWindowTabAt uses getWindowIndex() == -1 as a vector index",
+    file: "src/docking.cpp", lines: "794-818",
+    desc: "If <code>window</code> is not present in this node's <code>windows</code> vector (stale drag window or direct call), <code>getWindowIndex</code> returns <code>(size_t)-1</code> and the function reads/writes <code>windows[SIZE_MAX]</code>. The loop also compares <code>int</code> against <code>size_t</code>.",
+    code: `auto wndIndex = getWindowIndex(window); // (size_t)-1 when absent
+...
+auto tmp = windows[wndIndex];
+windows[wndIndex] = windows[dockingTabSpaceIndex];`,
+    fix: "Return early when <code>wndIndex &gt;= windows.size()</code> and use <code>size_t</code> loop indices."
+  },
+  {
+    id: "HOR-058", sev: "medium", cat: "Docking & windows",
+    title: "Closing a native window leaks its root DockNode and leaves a stale dockNodeIdsMap entry",
+    file: "src/docking.cpp", lines: "4336-4349, 82-98",
+    desc: "On native window close, <code>removeWindowsAndDeleteChildrenRecursive()</code> schedules only windows and child nodes; the root node itself is never added to <code>dockNodesToDelete</code>. <code>deferredDeleteObjects</code> erases it from <code>rootNativeWindowDockNodes</code> but never deletes the object or removes its id from <code>dockNodeIdsMap</code>, leaking the node and leaving an id that resolves to live detached state.",
+    code: `windowHideTree(nodeIt->second);
+nodeIt->second->removeWindowsAndDeleteChildrenRecursive();
+ctx->docking.nativeWindowsToDelete.insert(ctx->event.window);
+// root node is never scheduled for deletion`,
+    fix: "Schedule the root node for deletion too (or make the recursive helper delete/schedule the node itself while removing it from <code>dockNodeIdsMap</code>)."
+  },
+  {
+    id: "HOR-059", sev: "medium", cat: "Docking & windows",
+    title: "nativeWindowDestroy and dockNodeRootDelete leak child nodes and leave dangling parent pointers",
+    file: "src/docking.cpp", lines: "1548-1562, 1592-1610",
+    desc: "Both functions insert only the root <code>DockNode</code> into <code>dockNodesToDelete</code>. Its children are never deleted or unregistered, and after deferred deletion their <code>parent</code> points to freed memory while <code>dockNodeIdsMap</code> still resolves their ids.",
+    code: `auto dockNode = iterWnd->second;
+if (dockNode) ctx->docking.dockNodesToDelete.insert(dockNode);
+// no recursive child/window cleanup`,
+    fix: "Recursively schedule/delete the whole dock subtree and erase every descendant id from <code>dockNodeIdsMap</code>."
+  },
+  {
+    id: "HOR-060", sev: "medium", cat: "Docking & windows",
+    title: "Dock splitter min-size resize loops advance the cursor using the next child's minSize",
+    file: "src/docking.cpp", lines: "3269-3277, 3336-3345, 3413-3421, 3481-3489",
+    desc: "In four copies of the min-size layout fallback, <code>++iter</code> happens before <code>crtY += (*iter)->minSize.y + spacing</code> (or <code>minSize.x</code>), so the next child is positioned using its own min size instead of the previous child's height/width. Clamping a splitter to minimum sizes overlaps or gaps children.",
+    code: `(*iter)->rect.y = crtY;
+(*iter)->rect.height = (*iter)->minSize.y;
+++iter;
+if (iter == iterLast) break;
+crtY += (*iter)->minSize.y + ctx->settings.dockNodeSpacing;`,
+    fix: "Capture <code>curMinSize</code> (or advance <code>crtY</code> using <code>(*iter)-&gt;minSize</code>) before incrementing the iterator, in all four loops."
+  },
+  {
+    id: "HOR-061", sev: "medium", cat: "Docking & windows",
+    title: "Docking into an empty root Type::None node does not remove the window from its source node",
+    file: "src/docking.cpp", lines: "1749-1757",
+    desc: "The special path for an empty root node pushes <code>wnd</code> into the target and reassigns <code>wnd->dockNode</code>, but leaves the pointer in the old <code>source->windows</code> vector. The window then has two owners; hiding/closing it through one node leaves a stale entry in the other.",
+    code: `target->windows.push_back(wnd);
+wnd->dockNode = target;
+target->type = DockNode::Type::Tabs;
+return true;`,
+    fix: "Remove <code>wnd</code> from <code>source</code> when <code>source != target</code> and apply the same empty-source cleanup as other docking paths."
+  },
+  {
+    id: "HOR-062", sev: "medium", cat: "Theme & atlas",
+    title: "themeDestroy clears the active theme even when destroying a different theme",
+    file: "src/horus.cpp", lines: "1599-1609",
+    desc: "<code>ctx->theme = nullptr</code> runs unconditionally after deleting any theme in <code>ctx-&gt;themes</code>. Destroying an unused theme nulls the active one, and the next widget dereferences <code>ctx-&gt;theme</code>. When the active theme is destroyed, cached element pointers in text input states are also not cleared (unlike <code>themeSet</code>).",
+    code: `delete *iter;
+ctx->themes.erase(iter);
+ctx->theme = nullptr;`,
+    fix: "Only null <code>ctx-&gt;theme</code> if the destroyed theme was active; then also clear cached text input theme element pointers."
+  },
+  {
+    id: "HOR-063", sev: "medium", cat: "Theme & atlas",
+    title: "widgetSetUserElementStyle inserts a null ThemeElement and dereferences it",
+    file: "src/horus.cpp", lines: "1428-1431",
+    desc: "Using <code>userElements[elementName]</code> inserts <code>nullptr</code> if the name does not exist, then immediately calls <code>-&gt;setStyle</code>. Unlike <code>themeSetUserWidgetElement</code>, no element is created and there is no null check.",
+    code: `ctx->theme->userElements[elementName]->setStyle(styleName);`,
+    fix: "Look up with <code>find</code> and return safely, or create a new <code>ThemeElement</code> before setting the style."
+  },
+  {
+    id: "HOR-064", sev: "medium", cat: "Renderer & fonts",
+    title: "clipRectRot computes wrong UVs for clipped rotated images",
+    file: "src/renderer.cpp", lines: "2781-2800",
+    desc: "For rotated images screen X maps to V and screen Y maps to U. The right/bottom clipping updates reuse the already-shrunk <code>uvRect.height</code>/<code>width</code> instead of original dimensions, making offsets and sizes multiplicative. Clipping any rotated atlas image/text produces wrong texels.",
+    code: `uvRect.x += uvRect.width * ty;
+uvRect.width -= uvRect.width * ty;
+uvRect.height -= uvRect.height * tx;
+...
+uvRect.y += uvRect.height * tx; // already shrunk above`,
+    fix: "Save <code>oldUvRect</code> and compute every offset/subtraction from the original dimensions using the rotated axis mapping."
+  },
+  {
+    id: "HOR-065", sev: "medium", cat: "Renderer & fonts",
+    title: "Zero-width or zero-height rectangles divide by zero in clip UV computation",
+    file: "src/renderer.cpp", lines: "2729-2745, 2789-2800",
+    desc: "<code>Rect::outside()</code> returns false for a zero-sized rect inside the clip rect, so <code>clipRectNoRot</code>/<code>clipRectRot</code> proceed to divide by <code>rect.width</code>/<code>rect.height == 0</code>, producing NaN/Inf UVs submitted to the renderer.",
+    code: `auto tx = (newRect.x - rect.x) / rect.width;
+auto ty = (newRect.y - rect.y) / rect.height;`,
+    fix: "Early-return false when <code>rect.width &lt;= 0 || rect.height &lt;= 0</code> in both clip functions."
+  },
+  {
+    id: "HOR-066", sev: "medium", cat: "Renderer & fonts",
+    title: "singleLineEllipsis counts glyphs during measurement but indexes raw text while drawing",
+    file: "src/renderer.cpp", lines: "1255-1356",
+    desc: "Unsupported glyphs are skipped during measurement and excluded from <code>fitCount</code>, but drawing iterates raw positions <code>text[0..fitCount-1]</code>. A fitting string containing an unsupported glyph is treated as truncated and shows an ellipsis, and drawing shows the wrong characters. The width check also occurs before adding the current advance, so the last glyph can overflow without triggering truncation.",
+    code: `if (!glyph && chr != '\\t') continue;
+...
+bool didTruncate = fitCount < lineEnd;
+...
+for (u32 j = 0; j < fitCount; ++j) { auto chr = text[j]; ... }`,
+    fix: "Track accepted raw character positions (fitEnd), compare <code>fitEnd &lt; lineEnd</code>, and check <code>currWidth + advance &gt; rect.width</code> before accepting each glyph including the last."
+  },
+  {
+    id: "HOR-067", sev: "medium", cat: "Renderer & fonts",
+    title: "Wrapped text line lengths count accepted glyphs but are used as raw character offsets",
+    file: "src/renderer.cpp", lines: "1509, 1720, 1810-1814",
+    desc: "Line records store a start offset plus a length that increments only for accepted glyphs, while <code>lineStart</code> advances over raw characters. Skipped/unsupported glyphs cause drawing to stop early and wrapped lines to start at the wrong index. In <code>noWordWrap</code> mode newlines are measured as spaces but drawn raw (skipped).",
+    code: `lines.push_back({ lineStart, currentLineChars, segmentWidth });
+...
+++currentLineChars;
+...
+for (u32 j = 0; j < len; ++j) { u32 idx = start + j; }`,
+    fix: "Store the raw character span end in LineInfo and skip glyphs only at draw time; explicitly convert/skip newline characters in noWordWrap drawing."
+  },
+  {
+    id: "HOR-068", sev: "medium", cat: "Renderer & fonts",
+    title: "cmdDrawTextAt/cmdDrawTextInBox call strlen on a possibly null text pointer",
+    file: "src/renderer.cpp", lines: "2894, 2915",
+    desc: "Both public draw helpers pass <code>text</code> straight to <code>strlen</code>. They are reachable from custom widgets, and <code>computeSizeOrDrawText(const char*)</code> already treats null as empty, so callers can reasonably pass null. That crashes immediately.",
+    code: `cmd.data.drawText.text = addUtf8TextToBuffer(text, (u32)strlen(text));`,
+    fix: "If <code>!text</code>, return without emitting a command or emit an empty string command."
+  },
+  {
+    id: "HOR-069", sev: "low", cat: "Renderer & fonts",
+    title: "cmdDrawImageTiled can infinite-loop for tiny positive tile dimensions",
+    file: "src/renderer.cpp", lines: "1017-1037",
+    desc: "The nested loops increment float coordinates by <code>imageWidth</code>/<code>imageHeight</code>. Once the tile size is smaller than the float ULP at the current coordinate (tiny scale or huge destination rect), <code>x += imageWidth</code> stops changing <code>x</code> and the loop never terminates.",
+    code: `for (f32 y = startY; y < destRect.bottom(); y += imageHeight)
+    for (f32 x = startX; x < destRect.right(); x += imageWidth)`,
+    fix: "Compute integer tile counts with <code>ceil(destSize / tileSize)</code> and loop over indices; guard non-finite or non-positive tile sizes."
+  },
+  {
+    id: "HOR-070", sev: "low", cat: "Renderer & fonts",
+    title: "Polyline anti-aliasing divides by zero on hairpin/backtracking segments",
+    file: "src/renderer.cpp", lines: "2455-2464, 2495-2507, 2534-2547, 2570-2579",
+    desc: "The near-collinear guard handles <code>a &lt; -0.9f</code> but not 180-degree reversals where the two segment directions are parallel (<code>sinAngle == 0</code>), yielding infinite extrude scales and inf/NaN vertex positions.",
+    code: `sinAngle = (d1.x * seg2.y - d1.y * seg2.x);
+extrudeScale2 = 1.0f / sinAngle;
+// only a < -0.9f is guarded`,
+    fix: "Guard <code>fabsf(sinAngle) &lt; epsilon</code> and fall back to unit/normalized extrusion; clamp extrude scales to finite values."
+  },
+  {
+    id: "HOR-071", sev: "low", cat: "Renderer & fonts",
+    title: "Renderer windowContexts map never removes entries for destroyed native windows",
+    file: "src/renderer.cpp", lines: "566-580; src/docking.cpp:4252, 3172",
+    desc: "Every new native window registers a <code>NativeWindowRenderContext</code> with text/point buffers and layer stacks. There is no erase API, so drag-indicator native windows (created/destroyed on each drag) and closed OS windows leave growing context entries forever.",
+    code: `if (iter == windowContexts.end()) {
+    windowContexts.insert({ wnd, NativeWindowRenderContext() });
+    ...
+}`,
+    fix: "Add a <code>windowContextRemove(HNativeWindow)</code> API and call it when native windows are destroyed, including the drag indicator window."
+  },
+  {
+    id: "HOR-072", sev: "medium", cat: "Renderer & fonts",
+    title: "Font::getKerning calls the backend with a null face after a failed load",
+    file: "src/font.cpp", lines: "88-105",
+    desc: "<code>load</code>/<code>loadFromMemory</code> can fail leaving <code>fontInfo.fontFace == 0</code>. <code>computeSizeOrDrawText</code> still calls <code>getKerning</code> (including for tab characters), and FreeType is called with a null face, crashing. Cached glyphs also remain after a failed <code>resetFaceSize</code>.",
+    code: `auto kern = ctx->settings.services.getFontKerning(
+    fontInfo.fontFace, leftGlyphCode, rightGlyphCode);`,
+    fix: "Return 0 from <code>getKerning</code> when <code>!fontInfo.fontFace</code> (or callback is null), and clear glyphs/metrics on failed load/resize."
+  },
+  {
+    id: "HOR-073", sev: "medium", cat: "Renderer & fonts",
+    title: "Font glyph image pixels are resized with a byte count instead of an Rgba32 pixel count",
+    file: "src/font.cpp", lines: "168-169, 175",
+    desc: "<code>img-&gt;pixels</code> is <code>std::vector&lt;Rgba32&gt;</code>. Passing <code>pixelWidth * pixelHeight * sizeof(Rgba32)</code> allocates 4x more elements (16 bytes per pixel instead of 4) for every rescaled glyph. The memcpy still copies only the intended byte count into the oversized buffer, wasting memory across all glyphs/fonts.",
+    code: `auto imgSize = (size_t)fontGlyph->pixelWidth * fontGlyph->pixelHeight * sizeof(Rgba32);
+img->pixels.resize(imgSize);`,
+    fix: "Resize to <code>pixelWidth * pixelHeight</code> elements and pass <code>pixelCount * sizeof(Rgba32)</code> as the memcpy byte size."
+  },
+  {
+    id: "HOR-074", sev: "medium", cat: "Renderer & fonts",
+    title: "Font::load does not clear fontData, so a memory-loaded font can never switch back to a file",
+    file: "src/font.cpp", lines: "15-28, 46-52",
+    desc: "If a Font was first loaded from memory, <code>load(filename, ...)</code> leaves <code>fontData/fontDataSize</code> set. Later <code>resetFaceSize</code> takes the <code>if (fontData)</code> branch and reloads the old memory bytes (possibly dangling) instead of the file.",
+    code: `void Font::load(...) { filename = ...; faceSize = ...; }
+// fontData / fontDataSize remain from previous loadFromMemory
+void Font::resetFaceSize(u32 s) { if (fontData) loadFromMemory(...); else load(...); }`,
+    fix: "Reset <code>fontData = nullptr; fontDataSize = 0;</code> in <code>Font::load</code>."
+  },
+  {
+    id: "HOR-075", sev: "medium", cat: "Renderer & fonts",
+    title: "Font::computeTextSize(GlyphCode*, size, maxWidth) ignores maxWidth",
+    file: "src/font.cpp", lines: "205-216",
+    desc: "The glyph-array overload accepts <code>maxWidth</code> but measures with <code>Rect(0, 0, FLT_MAX, FLT_MAX)</code> and never passes maxWidth, unlike the <code>const char*</code> overload. Callers requesting wrapped measurement get single-line/full-width sizes.",
+    code: `return ctx->renderer.computeSizeOrDrawText(text, size,
+    Rect(0, 0, FLT_MAX, FLT_MAX), HAlignType::Left, VAlignType::Top, false, this);`,
+    fix: "Use <code>Rect(0, 0, (f32)maxWidth, FLT_MAX)</code> and forward <code>maxWidth</code>."
+  },
+  {
+    id: "HOR-076", sev: "medium", cat: "Renderer & fonts",
+    title: "Heap-allocated glyph Image objects are leaked on font destruction",
+    file: "src/font.cpp", lines: "193-203; src/theme.cpp:266-275",
+    desc: "Every rasterized glyph gets a <code>new Image()</code> stored in <code>FontGlyph::image</code> and added to the atlas. <code>Font::deleteGlyphs()</code> frees <code>rgbaBuffer</code> and the <code>FontGlyph</code> but never deletes the <code>Image</code> (nor its pixels vector). None of the theme cleanup paths own these images.",
+    code: `for (auto& glyph : glyphs) {
+    delete[] glyph.second->rgbaBuffer;
+    delete glyph.second; // glyph.second->image leaked
+}`,
+    fix: "Delete <code>(Image*)glyph.second-&gt;image</code> in <code>deleteGlyphs()</code> before deleting the glyph, or register glyph images in <code>Theme::images</code> so they share ownership."
+  },
+  {
+    id: "HOR-077", sev: "medium", cat: "Theme & atlas",
+    title: "Theme destructor leaks all userElements",
+    file: "src/theme.cpp", lines: "27-31",
+    desc: "<code>Theme::~Theme()</code> calls <code>deleteImages()</code> and <code>deleteFonts()</code> only. Every <code>new ThemeElement()</code> stored in <code>userElements</code> (from <code>addUserElementImage</code>, <code>themeSetUserWidgetElement</code>, etc.) is leaked when the theme is destroyed.",
+    code: `Theme::~Theme() {
+    deleteImages();
+    deleteFonts();
+}`,
+    fix: "Iterate <code>userElements</code> and delete each <code>ThemeElement*</code>, then clear the map."
+  },
+  {
+    id: "HOR-078", sev: "medium", cat: "Theme & atlas",
+    title: "Glyph atlas image IDs omit font size/delimiter, causing collisions between variations",
+    file: "src/theme.cpp", lines: "261-282",
+    desc: "<code>__FONTGLYPH__ + code + fontVar-&gt;name</code> has no size or delimiter. Theme font creation deduplicates by name plus size/source, so two variations with the same name and different sizes are allowed; they generate equal image IDs. <code>Atlas::addImageInternal</code> silently drops duplicates, so both fonts share one glyph atlas rect/UV. Ambiguous concatenation also collides code <code>1</code>+name <code>23</code> with code <code>12</code>+name <code>3</code>.",
+    code: `ImageId imgId = hashString(("__FONTGLYPH__"
+    + std::to_string(fontGlyph->code) + std::string(fontVar->name)).c_str());`,
+    fix: "Include a delimiter and the font size/unique variation id in the key, and propagate duplicate-insert failures from <code>Atlas::addImage</code>."
+  },
+  {
+    id: "HOR-079", sev: "medium", cat: "Theme & atlas",
+    title: "Atlas::create memsets element count instead of byte count and ignores bgColor",
+    file: "src/atlas.cpp", lines: "24-33",
+    desc: "<code>atlasImageData.size()</code> is a count of <code>Rgba32</code> elements, but it is passed as the byte length to <code>memset</code>, clearing only one quarter of the buffer. On rebuilds with the same or smaller size, old atlas pixels remain in the rest. <code>bgColor</code> is stored but never used to fill the image.",
+    code: `atlasImageData.resize((size_t)width * height);
+memset(atlasImageData.data(), 0, atlasImageData.size());`,
+    fix: "Use <code>std::fill(atlasImageData.begin(), atlasImageData.end(), bgColor)</code> or account for <code>sizeof(Rgba32)</code>."
+  },
+  {
+    id: "HOR-080", sev: "low", cat: "Theme & atlas",
+    title: "Atlas::addImageInternal returns true when insertion fails and only asserts non-null data",
+    file: "src/atlas.cpp", lines: "40-58",
+    desc: "Duplicate image ids are dropped by <code>images.insert</code>, but the function still returns true. <code>HUI_ASSERT(imageData)</code> disappears in release builds; a null data pointer with valid dimensions later causes a null dereference during <code>Atlas::pack</code>.",
+    code: `HUI_ASSERT(imageData);
+...
+images.insert(std::make_pair(imgId, image));
+return true;`,
+    fix: "Return false when <code>imageData</code> is null with nonzero dimensions, and return <code>images.insert(...).second</code>."
+  },
+  {
+    id: "HOR-081", sev: "low", cat: "Theme & atlas",
+    title: "Atlas::addWhiteImage is declared but never defined",
+    file: "src/atlas.h", lines: "25",
+    desc: "The header declares <code>void addWhiteImage(u32 size)</code>, but there is no definition in <code>atlas.cpp</code> or elsewhere (only <code>Theme::addWhiteImage</code> exists). Any call resolves to an undefined external symbol at link time.",
+    code: `void addWhiteImage(u32 size); // no definition`,
+    fix: "Implement the method in <code>atlas.cpp</code> or remove the declaration."
+  },
+  {
+    id: "HOR-082", sev: "medium", cat: "Widgets",
+    title: "image() dereferences HImage without null validation",
+    file: "src/image_widget.cpp", lines: "9-22",
+    desc: "<code>HImage</code> is an opaque pointer and can legitimately be null (for example <code>themeGetImage</code> returns nullptr for a missing image). <code>image()</code> casts and immediately reads <code>imgPtr-&gt;width/height</code>, crashing. The renderer image commands also dereference image pointers without checks.",
+    code: `Image* imgPtr = (Image*)img;
+...
+height = imgPtr->height * ctx->scale;
+...
+f32 newWidth = imgPtr->width * ctx->scale;`,
+    fix: "Return false early when <code>imgPtr == nullptr</code>, and add defensive null checks in renderer image command helpers."
+  },
+  {
+    id: "HOR-083", sev: "medium", cat: "Theme & atlas",
+    title: "Runtime theme parameter setters leave stale cached parameter values",
+    file: "src/horus.cpp", lines: "1643-1684; src/types.h:365-407",
+    desc: "<code>themeSetWidgetElementParameter</code> and <code>themeSetUserWidgetElementParameter</code> write into <code>Style::parameters</code>, but <code>getParameter</code>/<code>getColorParameter</code> return previously parsed values cached in <code>cachedFloatParameters</code>/<code>cachedColorParameters</code> without invalidation. Updated colors/paddings are ignored for the lifetime of the context.",
+    code: `((Theme*)theme)->elements[(int)elementId].styles[styleName].parameters[paramName] = paramValue;
+// cachedFloatParameters / cachedColorParameters still hold old values`,
+    fix: "Erase the affected key from the style caches (or clear the caches) whenever parameters are mutated."
+  },
+  {
+    id: "HOR-084", sev: "medium", cat: "Core & utilities",
+    title: "widgetPushStyle/widgetPopStyle never update widgetCurrentStyle, so nested pushes restore 'default'",
+    file: "src/horus.cpp", lines: "1387-1409",
+    desc: "<code>widgetSetStyle</code> changes theme elements but never updates <code>ctx-&gt;widgetCurrentStyle[widgetType]</code>. That map is inserted as 'default' once and never changed. A second nested <code>widgetPushStyle</code> saves 'default' instead of the current style; <code>widgetPopStyle</code> then restores the wrong style, and direct style changes are also lost on pop.",
+    code: `ctx->widgetStyleStack.push_back({ widgetType, ctx->widgetCurrentStyle[widgetType] });
+widgetSetStyle(widgetType, styleName);
+...
+widgetSetStyle(top.first, top.second.c_str());`,
+    fix: "Have <code>widgetSetStyle</code> update <code>widgetCurrentStyle[widgetType]</code> upon success so push/pop tracks the actual current style."
+  },
+  {
+    id: "HOR-085", sev: "medium", cat: "Core & utilities",
+    title: "colorFromTextStr reads uninitialized components on parse failure and uses %d for u32",
+    file: "src/horus.cpp", lines: "2315-2323",
+    desc: "<code>r,g,b,a</code> are uninitialized and the sscanf return value is ignored, so a malformed theme/color string yields garbage colors instead of the documented fallback (UB). <code>%d</code> expects <code>int*</code>, but <code>u32*</code> is passed, which is a format-type mismatch (UB).",
+    code: `u32 r, g, b, a;
+sscanf_s(colorText.c_str(), "%d %d %d %d", &r, &g, &b, &a);
+return Color((f32)r / 255.0f, ...);`,
+    fix: "Initialize all components (e.g. 255) and check <code>sscanf(...) == 4</code> (or parse with <code>%u</code> into unsigned ints), returning <code>Color::white</code> on failure."
+  },
+  {
+    id: "HOR-086", sev: "low", cat: "Core & utilities",
+    title: "themeGetWidgetElementInfo omits textShadow and leaves output fields uninitialized",
+    file: "src/horus.cpp", lines: "1611-1641",
+    desc: "Both element-info getters never copy <code>elemState.textShadow</code> into <code>outInfo</code>, even though <code>themeSetWidgetElement</code> supports it. <code>themeGetWidgetElementInfo</code> also does not zero-initialize <code>outInfo</code> (unlike the user-element variant), so omitted fields are indeterminate.",
+    code: `outInfo.border = elemState.border;
+...
+outInfo.height = elemState.height;
+// no outInfo.textShadow = elemState.textShadow;`,
+    fix: "Zero-initialize <code>outInfo</code> and copy <code>textShadow</code> in both getters."
+  },
+  {
+    id: "HOR-087", sev: "low", cat: "Core & utilities",
+    title: "Color::getRgba/getArgb convert negative or NaN floats to u8 (UB)",
+    file: "src/horus.cpp", lines: "13-37",
+    desc: "The clamp only handles values above 1. Tint subtract operations or color math can produce negative components, and NaN passes the ternary unchanged. Converting a float outside [0,255] or NaN to <code>u8</code> is UB.",
+    code: `color[0] = (r > 1.0f ? 1.0f : r) * 255;`,
+    fix: "Clamp both sides (and NaN), e.g. <code>v = !(v &gt; 0.0f) ? 0.0f : (v &gt; 1.0f ? 1.0f : v)</code>, then convert."
+  },
+  {
+    id: "HOR-088", sev: "low", cat: "Core & utilities",
+    title: "Point::isOnLine returns wrong results for vertical and horizontal lines",
+    file: "include/horus.h", lines: "1073-1090",
+    desc: "Replacing zero direction components with 1 breaks the ratio test. For vertical line (0,0)-(0,10), point (0,5) returns false while off-line (0.5,5) returns true; horizontal lines fail symmetrically.",
+    code: `if (u1 == 0.0f) u1 = 1.0f;
+if (u2 == 0.0f) u2 = 1.0f;
+u1 = (x - lineA.x) / u1;
+u2 = (y - lineA.y) / u2;
+return fabsf(u1 - u2) <= tolerance;`,
+    fix: "Use perpendicular cross-product distance: <code>fabsf((p-A) x (B-A)) &lt;= tolerance * |B-A|</code>, with a degenerate-line point equality check."
+  },
+  {
+    id: "HOR-089", sev: "medium", cat: "Core & utilities",
+    title: "Explicit ## / ### widget IDs are discarded when the visible label is empty",
+    file: "src/context.cpp", lines: "23-50",
+    desc: "For labels like <code>##btnGrp1</code>, <code>idStart == textPtr</code>, so <code>widgetLabel</code> becomes empty even though <code>id</code> was hashed from the explicit id. Line 46 then overwrites the valid id with <code>genIdFromPosition(\"fromPos\")</code>, breaking stable widget identity across layout/scroll/window movement.",
+    code: `widgetLabel.assign(textPtr, idStart ? idStart : textPtr + strlen(textPtr));
+if (widgetLabel == "" || id == 0)
+    id = genIdFromPosition("fromPos");`,
+    fix: "Only fall back to position-derived id when <code>id == 0</code>: <code>if (id == 0) id = genIdFromPosition(\"fromPos\");</code>."
+  },
+  {
+    id: "HOR-090", sev: "medium", cat: "Core & utilities",
+    title: "sampleSplineSegment has no validation of segmentSize (float-to-u32 UB, unbounded allocation)",
+    file: "src/util.cpp", lines: "358-379",
+    desc: "<code>segmentSize</code> is a public spline parameter. Zero yields inf/NaN passed to <code>ceilf</code> and converted to <code>u32</code> (UB); tiny positive/negative values can produce huge step counts and unbounded vector growth/memory exhaustion.",
+    code: `u32 steps = (u32)ceilf(length / segmentSize);
+if (steps < 2) steps = 2;
+for (u32 k = 0; k < steps; k++) out.push_back(...);`,
+    fix: "Validate <code>std::isfinite(segmentSize) &amp;&amp; segmentSize &gt; 0</code>, clamp <code>steps</code> to a sane maximum, and fall back or return early on bad input."
+  },
+  {
+    id: "HOR-091", sev: "medium", cat: "Core & utilities",
+    title: "MemoryStream::readData overflow check can wrap; beginRead accepts null data",
+    file: "src/types.cpp", lines: "60-68, 80-92",
+    desc: "<code>currentOffset + dataSize &gt; data.size()</code> can wrap <code>size_t</code> (for example <code>currentOffset = 1</code>, <code>dataSize = SIZE_MAX</code>), passing the check and copying <code>SIZE_MAX</code> bytes out of bounds. <code>beginRead</code> also computes <code>data + dataSize</code> without validating <code>data</code>, which is null-pointer arithmetic/crash if size &gt; 0.",
+    code: `if (currentOffset + dataSize > data.size()) return false;
+std::memcpy(outData, &data[currentOffset], dataSize);`,
+    fix: "Use <code>if (!outData || currentOffset &gt; data.size() || dataSize &gt; data.size() - currentOffset)</code> and validate data/dataSize in <code>beginRead</code>."
+  },
+  {
+    id: "HOR-092", sev: "medium", cat: "Core & utilities",
+    title: "InputEvent and DrawCommand copy assignment read every inactive union member (UB)",
+    file: "include/horus.h", lines: "1758-1773; src/types.h:194-222",
+    desc: "Both copy assignments read all union fields (<code>mouse</code>, <code>key</code>, <code>text</code>, <code>drop</code>; and all draw command payloads) regardless of the active tag. Reading inactive union members is UB and copies indeterminate bytes; these copies happen for every queued event and every draw command vector reallocation.",
+    code: `type = other.type;
+mouse = other.mouse;
+key = other.key;
+text = other.text;
+drop = other.drop; // only one member is active`,
+    fix: "Copy only the active member selected by <code>type</code> (or use a tagged variant / safe storage copy with explicit active-member construction)."
+  },
+  {
+    id: "HOR-093", sev: "medium", cat: "Inspector & color picker",
+    title: "Inspector ranged Vec2D/Vec3D/Vec4D properties ignore min/max clamps",
+    file: "src/inspector_widget.cpp", lines: "301-342",
+    desc: "Ranged vector properties use <code>inspectorNumericTextInput(..., ranged=true, minValue, maxValue)</code>, but the clamp block handles only scalar types and the <code>default:</code> case does nothing for vectors. Parsed components are written back unclamped, silently violating property bounds.",
+    code: `switch (type) {
+case U32: ... case F64: ...
+default: break; // Vec2D/Vec3D/Vec4D never clamped
+}`,
+    fix: "Clamp each parsed vector component against <code>minValue</code>/<code>maxValue</code> before writing back."
+  },
+  {
+    id: "HOR-094", sev: "medium", cat: "Inspector & color picker",
+    title: "Inspector String property falls back to 64-byte writes when textSize is zero",
+    file: "src/inspector_widget.cpp", lines: "183-185, 530-532, 714-719",
+    desc: "<code>InspectorPropertyInfo::textSize</code> defaults to 0, and the code treats 0 as 64 for paste, textInput and reset. A caller with a smaller buffer who leaves textSize default gets up to 64 bytes written past its end.",
+    code: `snprintf((char*)prop.value, prop.textSize > 0 ? prop.textSize : 64, "%s", text);`,
+    fix: "Require/validate <code>textSize</code> for String properties (skip or assert when 0) instead of assuming a 64-byte buffer."
+  },
+  {
+    id: "HOR-095", sev: "low", cat: "Inspector & color picker",
+    title: "Color picker converts out-of-range HDR channels to integers (UB)",
+    file: "src/color_picker_popup.cpp", lines: "145-149, 240-246, 329-335, 496-502, 677-683",
+    desc: "With <code>ColorPickerFlags::Hdr</code>, HSV/RGB channels can be negative or above 1 and sliders are unclamped. Converting those floats to <code>u32</code>/<code>i32</code> in the integer RGB conversion is undefined behavior, corrupting displayed integer channels.",
+    code: `i32 crtIntR = (u32)(crtColor.r * 255.0f);
+...
+crtIntR = crtColor.r * 255;`,
+    fix: "Clamp channels to valid integer range and round with <code>lround(clamp(c, 0, 1) * 255)</code> (or define an explicit HDR integer range)."
+  },
+  {
+    id: "HOR-096", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Animation editor push mode with extendEndTime allows keys before startTime",
+    file: "src/animation_editor_widget.cpp", lines: "2090-2158",
+    desc: "The clamp-against-start/end loop is skipped entirely when <code>state-&gt;extendEndTime</code> is true. <code>animationEditorPushChannel</code> shifts keys by the drag delta without a lower bound, so a negative push moves keys earlier than <code>state.startTime</code>, outside the timeline range.",
+    code: `if (!state->extendEndTime && pushDelta != 0.0f) { /* clamp against start/end */ }
+...
+if (pushDelta != 0.0f)
+    for (...) animationEditorPushChannel(..., pushDelta, true, ...);`,
+    fix: "Always clamp negative push deltas against <code>startTime</code>; only skip the upper clamp past <code>endTime</code> when <code>extendEndTime</code> is true."
+  },
+  {
+    id: "HOR-097", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Sequencer push mode with extendEndTime allows segments before startTime",
+    file: "src/sequencer_widget.cpp", lines: "657-739",
+    desc: "Both the snap-overflow check and delta clamp are bypassed when <code>state.extendEndTime</code> is true. Negative pushes shift dragged/pushed segments left with no lower bound while <code>startTime</code> is never extended, so segments acquire times before the timeline start.",
+    code: `if (state.extendEndTime || sequencerPushOverflow(...) <= 0.0001f) ...
+if (!state.extendEndTime && delta != 0.0f) { /* clamp */ }
+sequencerPushTrack(track, dragItems, trackIndex, delta, true, minStart, maxEnd);`,
+    fix: "Always enforce negative overflow against <code>startTime</code>; only allow positive overflow past <code>endTime</code> when extending, and reject snap candidates violating <code>startTime</code>."
+  },
+  {
+    id: "HOR-098", sev: "medium", cat: "Timeline & flowgraph",
+    title: "flowgraph runtime.resizeNode is not validated against nodes.size() and is dereferenced unchecked",
+    file: "src/flowgraph_widget.cpp", lines: "949-960, 1600-1624",
+    desc: "<code>editingNode</code> and <code>dragNode</code> are bounds-checked each frame, but <code>resizeNode</code> is not. If the caller removes/clears nodes during an active GroupResize drag, <code>state-&gt;nodes[runtime.resizeNode]</code> at lines 1609/1617 reads/writes out of bounds.",
+    code: `else if (runtime.dragType == DragType::GroupResize && runtime.resizeNode >= 0) {
+    const Point& position = state->nodes[runtime.resizeNode].position;
+    ...
+    state->nodes[runtime.resizeNode].groupSize = ...;`,
+    fix: "Validate/reset <code>resizeNode</code> against <code>state-&gt;nodes.size()</code> at frame start and guard the GroupResize branch before indexing."
+  },
+  {
+    id: "HOR-099", sev: "medium", cat: "Profiler",
+    title: "Perf profiler reads/writes ctx->frameCount and settings from worker threads without synchronization",
+    file: "src/perf_profiler_widget.cpp", lines: "151, 170, 180, 186; src/horus.cpp:516",
+    desc: "The profiler marker API is explicitly usable from arbitrary/worker threads and takes <code>capture.mutex</code> for capture state, but <code>ctx-&gt;frameCount</code> is a plain <code>u32</code> incremented on the main thread without the mutex. Worker-thread reads of <code>ctx-&gt;frameCount</code> and <code>ctx-&gt;settings</code> are C++ data races (UB).",
+    code: `capture.currentContextFrame = ctx ? ctx->frameCount : 0;
+...
+if (capture.frameOpen && capture.autoFrame && ctx && capture.currentContextFrame != ctx->frameCount)`,
+    fix: "Make <code>frameCount</code> atomic (or only touch it on the main thread) and snapshot/protect profiler settings for worker-thread access."
+  },
+  {
+    id: "HOR-100", sev: "low", cat: "Profiler",
+    title: "Paused perf profiler skips and permanently drops frames captured while paused",
+    file: "src/perf_profiler_widget.cpp", lines: "808-822",
+    desc: "<code>lastFrameNumber</code> advances to the newest captured frame even while <code>paused</code> is true, while frames are not appended to <code>state-&gt;frames</code>. After resume, every frame captured during the pause has <code>number &lt;= lastFrameNumber</code> and is skipped forever.",
+    code: `if (!state->paused) { /* append frames newer than lastFrameNumber */ }
+state->lastFrameNumber = std::max(state->lastFrameNumber, latestFrameNumber);`,
+    fix: "Only advance <code>lastFrameNumber</code> from frames actually consumed, or explicitly document/implement dropping paused frames with a separate marker."
+  },
+  {
+    id: "HOR-101", sev: "medium", cat: "Tables & overlay",
+    title: "Table column-resize hit loop does not break, allowing multiple columns to be resized at once",
+    file: "src/table_widget.cpp", lines: "1069-1140",
+    desc: "When separator hit rects overlap (narrow columns or wide resize handles), the loop continues after handling a separator. Multiple guide lines are drawn and MouseDown can call <code>startColumnResize</code> repeatedly, with the last visited column overwriting the intended target. The <code>tableBegin</code> hit-test path correctly breaks.",
+    code: `if (ctx->event.type == InputEvent::Type::MouseDown && ...) {
+    startColumnResize(state, i, absorb);
+} // no break; loop continues to next separator`,
+    fix: "Break out of the separator loop after starting a resize (and handle hover in the same single-match manner as <code>tableBegin</code>)."
+  },
+  {
+    id: "HOR-102", sev: "low", cat: "Tables & overlay",
+    title: "Table BordersOuter draws inner vertical separators in the header but not the body",
+    file: "src/table_widget.cpp", lines: "393-442, 974-1021",
+    desc: "The header vertical-border condition includes <code>TableFlags::BordersOuter</code> and draws per-column lines for <code>i &gt; 0</code>, while the body condition excludes <code>BordersOuter</code>. A table configured with only BordersOuter shows column lines in header cells and none in the body.",
+    code: `// header
+if (has(flags, BordersInner) || has(flags, Borders) || has(flags, BordersV) || has(flags, BordersOuter))
+// body condition omits BordersOuter`,
+    fix: "Remove <code>BordersOuter</code> from the header's per-column condition (or add it consistently to both if that is the intended outer-border behavior)."
+  },
+  {
+    id: "HOR-103", sev: "low", cat: "Tables & overlay",
+    title: "Overlay toolbar callbacks can reallocate the element vector while references are still in use",
+    file: "src/overlay_toolbar_widget.cpp", lines: "533-541, 1370-1373",
+    desc: "During dropdown element iteration <code>e</code> is a pointer into <code>toolbar-&gt;elements</code>, and <code>e-&gt;onSelect</code> is invoked mid-loop. In <code>overlayToolbarEnd</code>, <code>e.onClick()</code> runs while iterating by reference. If a callback adds a toolbar element (immediate-mode reentrancy), <code>push_back</code> reallocates the vector and dangling <code>e</code>/iterators are dereferenced immediately afterward (e.g. <code>e.tooltip</code>).",
+    code: `if (clicked && e.onClick)
+    e.onClick();
+if (!toolbar->dragging && !e.tooltip.empty())
+    tooltip(e.tooltip.c_str());`,
+    fix: "Defer callbacks until after iteration or snapshot the needed data/indexes before invoking them; avoid holding references into mutable vectors across callbacks."
+  },
+  {
+    id: "HOR-104", sev: "low", cat: "Tables & overlay",
+    title: "Overlay toolbar pendingDrag is never cleared on focus loss or hidden toolbar",
+    file: "src/overlay_toolbar_widget.cpp", lines: "1409-1480, 1656-1660",
+    desc: "<code>pendingDrag</code> is only cleared by a MouseUp delivered while the same visible toolbar is rendered. If focus is lost or the toolbar disappears, it stays set: the next mouse move can turn it into a drag without a held button, and <code>overlayToolbarContainsPoint</code> returns true everywhere while it remains set, blocking viewport hit-testing.",
+    code: `else if (ctx->overlayToolbars.pendingDrag && ctx->overlayToolbars.activeToolbarId == toolbar && !toolbar->dragging) { ... }
+// overlayToolbarContainsPoint: if (toolbar.visible && (toolbar.dragging || pendingDrag)) return true;`,
+    fix: "Clear <code>pendingDrag</code> on <code>WindowLostFocus</code> and when the active toolbar is not visible; require a mouse-down state before promoting it to a drag."
+  },
+  {
+    id: "HOR-105", sev: "low", cat: "Plotting",
+    title: "Plot3D near-plane clipping discards whole triangles instead of clipping them",
+    file: "src/plot3d_widget.cpp", lines: "316-356",
+    desc: "If any triangle vertex is behind the near plane, the function returns without drawing the triangle. Nearby surfaces/bars/meshes therefore pop out entirely instead of being clipped like line segments (<code>plot3dProjectSegment</code> handles near-plane clipping properly).",
+    code: `if (ca.z <= camera.nearPlane || cb.z <= camera.nearPlane || cc.z <= camera.nearPlane)
+    return;`,
+    fix: "Clip the triangle polygon against the near plane and fan-triangulate the clipped result, mirroring the segment clipping logic."
+  },
+  {
+    id: "HOR-106", sev: "low", cat: "Plotting",
+    title: "Plot3D camera drag is not cancelled when the window loses focus",
+    file: "src/plot3d_widget.cpp", lines: "1246-1273",
+    desc: "There is no WindowLostFocus handling. If capture/mouse-up is lost during orbit or pan, <code>dragMode</code> stays non-None and later mouse moves continue rotating/panning with no button held, with capture still set.",
+    code: `if (state.dragMode != DragMode::None) {
+    if (event.type == MouseUp) { ... endCapture(); }
+    else if (event.type == MouseMove) { ... }
+}`,
+    fix: "On <code>InputEvent::Type::WindowLostFocus</code>, reset <code>dragMode</code> to None, clear state, and release OS capture."
+  },
+  {
+    id: "HOR-107", sev: "low", cat: "Plotting",
+    title: "Plot widget panning state is not cleared on window focus loss",
+    file: "src/plot_widget.cpp", lines: "1384-1418",
+    desc: "Same stuck-drag issue as Plot3D: the <code>dragging</code> branch handles only MouseUp/MouseMove. Losing focus during a pan leaves <code>dragging == true</code> and capture set; subsequent mouse movement pans without a button held.",
+    code: `if (state.dragging) {
+    if (event.type == MouseUp && ...) { state.dragging = false; endCapture(); }
+    else if (event.type == MouseMove) { /* pan */ }
+}`,
+    fix: "Handle <code>WindowLostFocus</code> by clearing <code>dragging</code>, calling <code>endCapture()</code>, and consuming the event."
+  },
+  {
+    id: "HOR-108", sev: "low", cat: "Widgets",
+    title: "labelMultiline returns pressed instead of clicked",
+    file: "src/label_widget.cpp", lines: "127-134",
+    desc: "The header documents the return as true when clicked, matching <code>labelInternal</code>. <code>labelMultiline</code> returns <code>ctx-&gt;widget.pressed</code>, so it reports true on mouse down and false on the actual click/release.",
+    code: `buttonBehavior();
+...
+return ctx->widget.pressed;`,
+    fix: "Return <code>ctx-&gt;widget.clicked</code>."
+  },
+  {
+    id: "HOR-109", sev: "low", cat: "Widgets",
+    title: "Negative label width is cast to u32 (UB / huge wrap width)",
+    file: "src/label_widget.cpp", lines: "87-91",
+    desc: "In a narrow layout <code>layout.width - padding * 2</code> can be negative. Casting a negative float to <code>u32</code> is UB and typically becomes a huge width, disabling wrapping and producing incorrect text layout.",
+    code: `f32 width = ctx->layout.width - padding.x * 2.0f * ctx->scale;
+... computeTextSize(..., (u32)round(width));`,
+    fix: "Clamp <code>width = std::max(width, 0.0f)</code> before rounding/casting."
+  },
+  {
+    id: "HOR-110", sev: "low", cat: "Widgets",
+    title: "Slider vertical centering mixes scaled widget height with unscaled image height",
+    file: "src/slider_widget.cpp", lines: "88, 154, 179, 193",
+    desc: "<code>rect.height</code> is already in scaled physical pixels while <code>image-&gt;height</code> is unscaled; multiplying the whole difference by <code>ctx-&gt;scale</code> misplaces knob/rail images at DPI scale != 1 (e.g. at 2x, offset is doubled and shifted too far down).",
+    code: `ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->height) / 2.0f * ctx->scale`,
+    fix: "Scale the image height inside the expression: <code>(rect.height - image-&gt;height * ctx-&gt;scale) * 0.5f</code>."
+  },
+  {
+    id: "HOR-111", sev: "low", cat: "Widgets",
+    title: "dateTimePickerPopup inner state and popup IDs are not scoped to pickerId",
+    file: "src/datetime_picker_widget.cpp", lines: "494, 501, 514, 537",
+    desc: "Outer <code>pickerState</code> is keyed by <code>pickerId</code>, but the popup content uses the fixed id <code>##dtInner</code> and popup id <code>##dtPopup</code> under the caller's id stack. Multiple popups at the same stack depth share <code>DateTimePickerState</code> (viewYear/viewMonth) and popup identity, so navigating one changes the other.",
+    code: `dateTimePickerChildStateId("##dtInner");
+...
+dateTimePicker("##dtInner", ...);`,
+    fix: "Push <code>pickerId</code> around the popup content and/or store the inner calendar state inside <code>pickerState</code>; derive unique popup ids from <code>pickerId</code>."
+  },
+  {
+    id: "HOR-112", sev: "low", cat: "Widgets",
+    title: "Tree widget truncates 64-bit WidgetId to u32 for node state and child IDs",
+    file: "src/tree_widget.cpp", lines: "21, 29, 54, 96",
+    desc: "<code>WidgetId</code> is <code>u64</code>, but <code>nodeId = ctx-&gt;id</code> stores only 32 bits in <code>widgetBools[nodeId]</code> and <code>genId(nodeId)</code>. Nodes whose ids differ only in the upper 32 bits collide; child ids can also collide.",
+    code: `u32 nodeId = ctx->id;
+auto& wvs = ctx->widgetBools[nodeId];
+...
+ctx->id = genId(nodeId);`,
+    fix: "Keep <code>WidgetId</code> (u64) as the key and use a 64-bit-capable id derivation helper instead of truncating to u32."
+  },
+  {
+    id: "HOR-113", sev: "medium", cat: "Widgets",
+    title: "messageBox ignores its width parameter and hardcodes 500",
+    file: "src/messagebox_widget.cpp", lines: "37",
+    desc: "The function exposes a <code>u32 width</code> parameter (default 400), but passes the literal <code>500</code> to <code>popupBegin</code>. Callers cannot control the message box width.",
+    code: `hui::popupBegin(title, (f32)500, PopupFlags::FadeBackground | PopupFlags::Centered | PopupFlags::Modal);`,
+    fix: "Pass <code>(f32)width</code> and sanitize/clamp zero or unreasonable widths."
+  }
+];
+
+const FIXED_NOTES = {
+  "HOR-001": "Both conversions now copy at most maxLen - 1 bytes and write the terminator in range; zero-length output buffers are guarded.",
+  "HOR-002": "Added a numeric-format validator and replaced sprintf with bounded snprintf using sizeof.",
+  "HOR-003": "Removed the no-argument format copy and validate the float format before using it.",
+  "HOR-004": "Unpacked images are skipped, packed rects are bounds-checked before copying, and invalid rects are reset.",
+  "HOR-005": "Glyph buffer is nulled after delete, rasterize failure is handled, and resize uses the correct pixel count.",
+  "HOR-006": "Stipple count and entries are validated; generation and drawing share one validated useStipple flag.",
+  "HOR-007": "Self-tab dock reorders the existing entry instead of inserting a duplicate; insertion index is clamped.",
+  "HOR-008": "WindowClose hides and schedules all tab windows in the root node before deleting the node and native window.",
+  "HOR-009": "currentWindow/focusedWindow are cleared before window deletion and capture helpers null-check dockNode.",
+  "HOR-010": "windowSetFocus caches dockNode and returns early when detached; windowBegin has a dockNode guard.",
+  "HOR-011": "MessageBoxImage::Custom now uses customImg, image access is null-checked, and caller width is honored.",
+  "HOR-012": "leftIconCount is clamped to hierarchyMaxLeftIcons.",
+  "HOR-013": "Stale list anchor is reset and shift-range endpoints are clamped to itemCount.",
+  "HOR-014": "Dropdown entries require non-null refNames and refValues before selection.",
+  "HOR-015": "Outside MouseUp/MouseDown now clears capture when the widget owns captureId.",
+  "HOR-016": "Pixel pointer is validated and pixel count uses size_t for both resize and memcpy.",
+  "HOR-017": "Clipboard buffer is zero-initialized, return value checked, and terminator forced in range.",
+  "HOR-018": "Multiline paste uses the same zero-init, return-value check, and forced NUL termination.",
+  "HOR-019": "Caret and selection are clamped after formatValue and defensively inside selection helpers.",
+  "HOR-020": "Caret and selection are clamped after rebuilding lines from external text.",
+  "HOR-021": "Undo/redo restores deselect and clamp all caret/selection coordinates.",
+  "HOR-022": "VirtualScrollInfo returns false immediately for an empty list.",
+  "HOR-023": "itemHeight is validated, totalHeight/virtualSize.y are set, and stack underflow is guarded.",
+  "HOR-024": "Split validates the node id, moves node contents and back-pointers, and updates every dock assignment.",
+  "HOR-026": "Ctrl+C checks utf32To8 success before setting the clipboard in single-line and multiline inputs.",
+  "HOR-030": "Paste and insertTextAtCaret clamp the insertion offset to [0, text.size()].",
+  "HOR-032": "utf8To32 clears its output even when the input pointer is null.",
+  "HOR-057": "Tab move validates the window index before vector access and uses size_t iteration.",
+  "HOR-073": "Glyph pixel resize uses pixel count while memcpy uses byte count.",
+  "HOR-113": "Message box uses the caller width (falling back to 400 when zero)."
+};
+
+const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+const state = { sev: "all", status: "all", cat: "all", q: "", sort: "severity" };
+
+const els = {
+  stats: document.getElementById("stats"),
+  issues: document.getElementById("issues"),
+  empty: document.getElementById("empty"),
+  count: document.getElementById("result-count"),
+  search: document.getElementById("search"),
+  sevFilters: document.getElementById("severity-filters"),
+  statusFilters: document.getElementById("status-filters"),
+  catFilter: document.getElementById("category-filter"),
+  sortSelect: document.getElementById("sort-select"),
+  topBtn: document.getElementById("top-btn")
+};
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function renderStats() {
+  const openCounts = { critical: 0, high: 0, medium: 0, low: 0 };
+  let fixedCount = 0;
+  ISSUES.forEach(i => {
+    if (FIXED_NOTES[i.id]) {
+      fixedCount++;
+    } else {
+      openCounts[i.sev]++;
+    }
+  });
+  const openCount = ISSUES.length - fixedCount;
+  const cards = [
+    ["total", "Total", ISSUES.length],
+    ["fixed", "Fixed", fixedCount],
+    ["open", "Open", openCount],
+    ["critical", "Critical open", openCounts.critical],
+    ["high", "High open", openCounts.high],
+    ["medium", "Medium open", openCounts.medium],
+    ["low", "Low open", openCounts.low]
+  ];
+  els.stats.innerHTML = cards.map(([cls, lbl, num]) =>
+    `<div class="stat ${cls}"><div class="num">${num}</div><div class="lbl">${lbl}</div></div>`
+  ).join("");
+}
+
+function populateCategories() {
+  const cats = [...new Set(ISSUES.map(i => i.cat))].sort((a, b) => a.localeCompare(b));
+  els.catFilter.innerHTML = `<option value="all">All categories (${cats.length})</option>` +
+    cats.map(c => `<option value="${esc(c)}">${esc(c)} (${ISSUES.filter(i => i.cat === c).length})</option>`).join("");
+}
+
+function filteredIssues() {
+  const q = state.q.trim().toLowerCase();
+  let list = ISSUES.filter(i => {
+    const isFixed = !!FIXED_NOTES[i.id];
+    if (state.sev !== "all" && i.sev !== state.sev) return false;
+    if (state.status === "fixed" && !isFixed) return false;
+    if (state.status === "open" && isFixed) return false;
+    if (state.cat !== "all" && i.cat !== state.cat) return false;
+    if (!q) return true;
+    const hay = [i.id, i.title, i.file, i.lines, i.desc, i.fix, i.cat, i.sev, isFixed ? "fixed" : "open", FIXED_NOTES[i.id] || ""].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+  const statusRank = i => FIXED_NOTES[i.id] ? 1 : 0;
+  if (state.sort === "severity") {
+    list.sort((a, b) => (SEV_ORDER[a.sev] - SEV_ORDER[b.sev]) || (statusRank(a) - statusRank(b)) || a.id.localeCompare(b.id));
+  } else if (state.sort === "file") {
+    list.sort((a, b) => a.file.localeCompare(b.file) || a.lines.localeCompare(b.lines) || a.id.localeCompare(b.id));
+  } else {
+    list.sort((a, b) => a.id.localeCompare(b.id));
+  }
+  return list;
+}
+
+function render() {
+  const list = filteredIssues();
+  const total = ISSUES.length;
+  const fixed = list.filter(i => FIXED_NOTES[i.id]).length;
+  els.count.innerHTML = `Showing <strong>${list.length}</strong> of ${total} issues · <strong>${list.length - fixed}</strong> open · <strong>${fixed}</strong> fixed`;
+  els.empty.hidden = list.length !== 0;
+  els.issues.innerHTML = list.map(i => {
+    const isFixed = !!FIXED_NOTES[i.id];
+    return `
+    <article class="issue ${i.sev} ${isFixed ? "fixed" : ""}" data-id="${i.id}">
+      <div class="issue-head">
+        <span class="issue-id">${esc(i.id)}</span>
+        <span class="badge ${i.sev}">${esc(i.sev)}</span>
+        <span class="cat-tag">${esc(i.cat)}</span>
+        <span class="status-chip ${isFixed ? "fixed" : "open"}">${isFixed ? "Fixed" : "Open"}</span>
+      </div>
+      <h2>${esc(i.title)}</h2>
+      <p class="loc">${esc(i.file)}<span class="sep">·</span>${esc(i.lines)}</p>
+      <p class="desc">${i.desc}</p>
+      ${isFixed ? `<p class="fixed-note"><strong>Fixed:</strong> ${esc(FIXED_NOTES[i.id])}</p>` : ""}
+      <details>
+        <summary>Evidence &amp; fix</summary>
+        <div class="detail-body">
+          <pre>${esc(i.code)}</pre>
+          <div class="fix-label">Suggested fix</div>
+          <p class="fix">${i.fix}</p>
+        </div>
+      </details>
+    </article>
+  `;
+  }).join("");
+}
+
+els.search.addEventListener("input", e => { state.q = e.target.value; render(); });
+els.sevFilters.addEventListener("click", e => {
+  const btn = e.target.closest(".filter-btn");
+  if (!btn) return;
+  state.sev = btn.dataset.sev;
+  els.sevFilters.querySelectorAll(".filter-btn").forEach(b => b.classList.toggle("active", b === btn));
+  render();
+});
+els.statusFilters.addEventListener("click", e => {
+  const btn = e.target.closest(".filter-btn");
+  if (!btn) return;
+  state.status = btn.dataset.status;
+  els.statusFilters.querySelectorAll(".filter-btn").forEach(b => b.classList.toggle("active", b === btn));
+  render();
+});
+els.catFilter.addEventListener("change", e => { state.cat = e.target.value; render(); });
+els.sortSelect.addEventListener("change", e => { state.sort = e.target.value; render(); });
+window.addEventListener("scroll", () => els.topBtn.classList.toggle("show", window.scrollY > 600), { passive: true });
+els.topBtn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+renderStats();
+populateCategories();
+render();
+</script>
+</body>
+</html>

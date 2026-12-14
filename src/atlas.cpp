@@ -105,6 +105,10 @@ bool Atlas::pack()
 	{
 		auto& image = imgPair.second;
 
+		// images that failed to pack have no rect and must not touch the atlas
+		if (image.rect.width <= 0.0f || image.rect.height <= 0.0f || !image.imageData)
+			continue;
+
 		// bring back the original rect
 		image.rect.x += spacing;
 		image.rect.y += spacing;
@@ -113,6 +117,20 @@ bool Atlas::pack()
 
 		// if packed width != from image width, it was rotated CW
 		image.rotated = (u32)image.rect.width != image.width;
+
+		u32 dstX = (u32)image.rect.x;
+		u32 dstY = (u32)image.rect.y;
+		bool fits = image.rotated
+			? (dstX + image.height <= width && dstY + image.width <= height)
+			: (dstX + image.width <= width && dstY + image.height <= height);
+
+		if (!fits)
+		{
+			image.rect.set(0, 0, 0, 0);
+			image.uvRect.set(0, 0, 0, 0);
+			image.rotated = false;
+			continue;
+		}
 
 		image.uvRect.set(
 			(f32)image.rect.x / (f32)width,
@@ -147,8 +165,7 @@ bool Atlas::pack()
 			{
 				for (u32 x = 0; x < image.width; x++)
 				{
-					u32 destIndex =
-						image.rect.x + y + (image.rect.y + x) * width;
+					u32 destIndex = dstX + y + (dstY + x) * width;
 					u32 srcIndex = y * image.width + (image.width - 1) - x;
 					atlasImageData[destIndex] = imgData[srcIndex];
 				}
@@ -160,8 +177,7 @@ bool Atlas::pack()
 			{
 				for (u32 x = 0; x < image.width; x++)
 				{
-					u32 destIndex =
-						image.rect.x + x + (image.rect.y + y) * width;
+					u32 destIndex = dstX + x + (dstY + y) * width;
 					u32 srcIndex = x + y * image.width;
 					atlasImageData[destIndex] = imgData[srcIndex];
 				}

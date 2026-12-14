@@ -148,9 +148,20 @@ FontGlyph* Font::cacheGlyph(GlyphCode glyphCode)
 	FontGlyph* fontGlyph = resizeFaceMode ? iter->second : new FontGlyph();
 
 	if (resizeFaceMode)
+	{
 		delete[] fontGlyph->rgbaBuffer;
+		fontGlyph->rgbaBuffer = nullptr;
+	}
 
 	auto ret = ctx->settings.services.rasterizeFontGlyph(fontInfo.fontFace, glyphCode, *fontGlyph);
+
+	if (!ret)
+	{
+		if (!resizeFaceMode)
+			delete fontGlyph;
+
+		return nullptr;
+	}
 
 	// if we do not currently resizing the font glyphs
 	if (!resizeFaceMode)
@@ -165,14 +176,14 @@ FontGlyph* Font::cacheGlyph(GlyphCode glyphCode)
 		if (img)
 		{
 			img->pixels.clear();
-			auto imgSize = (size_t)fontGlyph->pixelWidth * fontGlyph->pixelHeight * sizeof(Rgba32);
-			img->pixels.resize(imgSize);
+			size_t pixelCount = (size_t)fontGlyph->pixelWidth * fontGlyph->pixelHeight;
+			img->pixels.resize(pixelCount);
 			img->width = fontGlyph->pixelWidth;
 			img->height = fontGlyph->pixelHeight;
-			
-			if (imgSize)
+
+			if (pixelCount && fontGlyph->rgbaBuffer)
 			{
-				memcpy(&img->pixels[0], fontGlyph->rgbaBuffer, imgSize);
+				memcpy(img->pixels.data(), fontGlyph->rgbaBuffer, pixelCount * sizeof(Rgba32));
 			}
 		}
 	}

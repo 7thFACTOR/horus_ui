@@ -184,19 +184,29 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 
 	if (ctx->event.type == InputEvent::Type::WindowClose)
 	{
-		// close the OS window if there is just one window inside
-		if (ctx->event.window == wnd->dockNode->nativeWindow
+		// close the OS window and every tab inside its root dock node
+		if (wnd->dockNode
+			&& ctx->event.window == wnd->dockNode->nativeWindow
 			&& !wnd->dockNode->parent
 			&& wnd->dockNode->children.empty())
 		{
-			windowHideInternal(wnd);
+			auto windows = wnd->dockNode->windows;
+
+			for (auto window : windows)
+			{
+				windowHideInternal(window);
+				ctx->docking.windowsToDelete.insert(window);
+			}
+
 			ctx->docking.nativeWindowsToDelete.insert(wnd->dockNode->nativeWindow);
-			ctx->docking.windowsToDelete.insert(wnd);
 			ctx->docking.dockNodesToDelete.insert(wnd->dockNode);
 
 			return false;
 		}
 	}
+
+	if (!wnd->dockNode)
+		return false;
 
 	if (wnd->dockNode->type == DockNode::Type::Tabs 
 		&& wnd->dockNode->selectedTabIndex != wnd->dockNode->getWindowIndex(wnd)
@@ -349,24 +359,27 @@ void windowSetFocus(const char* windowId)
 
 	ctx->docking.focusedWindow = wndIter->second;
 
-	// bring the focused window's tab to the front when it is docked
-	if (ctx->docking.focusedWindow->dockNode)
-	{
-		size_t windowIndex = ctx->docking.focusedWindow->dockNode->getWindowIndex(ctx->docking.focusedWindow);
+	// the window can be detached from its dock node while it is being hidden
+	DockNode* dockNode = ctx->docking.focusedWindow->dockNode;
 
-		if (windowIndex != (size_t)-1)
-			ctx->docking.focusedWindow->dockNode->selectedTabIndex = windowIndex;
-	}
+	if (!dockNode)
+		return;
+
+	// bring the focused window's tab to the front when it is docked
+	size_t windowIndex = dockNode->getWindowIndex(ctx->docking.focusedWindow);
+
+	if (windowIndex != (size_t)-1)
+		dockNode->selectedTabIndex = windowIndex;
 
 	// change the title of the native window to the window tab title, but only if the native window was created automatically by the docking system, do not change title of a native window created by the user
 
-	auto iter = ctx->docking.rootNativeWindowDockNodes.find(ctx->docking.focusedWindow->dockNode->nativeWindow);
+	auto iter = ctx->docking.rootNativeWindowDockNodes.find(dockNode->nativeWindow);
 
 	if (iter != ctx->docking.rootNativeWindowDockNodes.end())
 	{
 		if (iter->second->createdByDockingSystem)
 		{
-			ctx->settings.services.setWindowTitle(ctx->docking.focusedWindow->dockNode->nativeWindow, ctx->docking.focusedWindow->title.c_str());
+			ctx->settings.services.setWindowTitle(dockNode->nativeWindow, ctx->docking.focusedWindow->title.c_str());
 		}
 	}
 }
@@ -413,7 +426,7 @@ void windowUndock(const char* windowId, const Point& windowPos)
 
 bool windowIsMouseOver()
 {
-	if (ctx->currentWindow)
+	if (ctx->currentWindow && ctx->currentWindow->dockNode)
 	{
 		return ctx->currentWindow->dockNode->nativeWindow == ctx->lastHoveredNativeWindow;
 	}
@@ -423,7 +436,10 @@ bool windowIsMouseOver()
 
 void windowSetCapture()
 {
-	ctx->settings.services.setCapture(ctx->currentWindow ? ctx->currentWindow->dockNode->nativeWindow : 0);
+	ctx->settings.services.setCapture(
+		ctx->currentWindow && ctx->currentWindow->dockNode
+			? ctx->currentWindow->dockNode->nativeWindow
+			: 0);
 }
 
 void windowReleaseCapture()

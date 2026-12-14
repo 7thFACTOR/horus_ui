@@ -75,6 +75,9 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 
 	i32& anchor = ctx->listAnchors[listId];
 
+	if (anchor < 0 || anchor >= (i32)itemCount)
+		anchor = -1;
+
 	if (ctx->isActiveLayer() && listRect.contains(ctx->mousePosition))
 	{
 		if (ctx->event.type == InputEvent::Type::Key && ctx->event.key.down)
@@ -140,8 +143,8 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 						for (u32 j = 0; j < itemCount; j++) selectedItems[j] = false;
 					}
 
-					u32 start = std::min((u32)anchor, i);
-					u32 end = std::max((u32)anchor, i);
+					u32 start = std::min(std::min((u32)anchor, i), itemCount - 1);
+					u32 end = std::min(std::max((u32)anchor, i), itemCount - 1);
 
 					for (u32 j = start; j <= end; j++) selectedItems[j] = true;
 				}

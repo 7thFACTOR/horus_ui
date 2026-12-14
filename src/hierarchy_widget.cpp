@@ -370,7 +370,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 		f32 x = rowRect.x;
 
 		// left gutter icons, hidden ones appear while the row is hovered
-		u32 leftIconCount = std::min(item.leftIconCount, dataSource.leftIconCount);
+		u32 leftIconCount = std::min(item.leftIconCount, std::min(dataSource.leftIconCount, (u32)hierarchyMaxLeftIcons));
 		Rect leftIconRects[hierarchyMaxLeftIcons];
 		bool leftIconShown[hierarchyMaxLeftIcons];
 

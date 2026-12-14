@@ -9,6 +9,57 @@ namespace hui
 {
 static const char* comboSliderEditInputId = "comboSliderEditText";
 
+// accepts a single safe numeric conversion so caller supplied formats cannot
+// consume arbitrary varargs or overflow the output buffer
+static bool comboSliderFormatIsSafe(const char* format)
+{
+	if (!format)
+		return false;
+
+	u32 conversions = 0;
+
+	for (const char* p = format; *p; ++p)
+	{
+		if (*p != '%')
+			continue;
+
+		++p;
+
+		if (*p == '%')
+			continue;
+
+		while (*p && strchr("-+ #0'", *p)) ++p;
+
+		if (*p == '*')
+			return false;
+
+		while (*p >= '0' && *p <= '9') ++p;
+
+		if (*p == '.')
+		{
+			++p;
+
+			if (*p == '*')
+				return false;
+
+			while (*p >= '0' && *p <= '9') ++p;
+		}
+
+		if (*p == 'l')
+			++p;
+
+		if (*p && strchr("hlLjzt", *p))
+			return false;
+
+		if (!*p || !strchr("eEfFgGaA", *p))
+			return false;
+
+		++conversions;
+	}
+
+	return conversions == 1;
+}
+
 static void comboSliderElementBehavior(WidgetId elementId, const Rect& rect, ComboSliderElementState& state)
 {
 	state.hovered = rect.contains(ctx->mousePosition)
@@ -269,6 +320,8 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			&& strpbrk(typedText, "0123456789") != nullptr
 			&& (typedValue < minVal || typedValue > maxVal);
 		Color outOfRangeColor = comboSliderOutOfRangeTextColor();
+
+		ctx->textInputCenterText = true;
 
 		textInput(comboSliderEditInputId, ctx->comboSlider.text, ComboSliderState::maxTextSize,
 			TextInputFlags::NumericOnly | TextInputFlags::AutoSelectAll,
@@ -557,13 +610,13 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		{
 			stringFromF32(*value, outStr, ComboSliderState::maxTextSize, decimalPlaces);
 
-			if (!formatStr)
+			if (!comboSliderFormatIsSafe(formatStr))
 			{
 				str = outStr;
 			}
 			else
 			{
-				sprintf(outStrFormatted, formatStr, *value);
+				snprintf(outStrFormatted, sizeof(outStrFormatted), formatStr, *value);
 				str = outStrFormatted;
 			}
 

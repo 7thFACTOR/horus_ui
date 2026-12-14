@@ -43,7 +43,7 @@
 	</p>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">themeSet</span>(<span class="prm">HTheme</span> theme)</code></div>
-		<p class="brief">Set the current theme.</p>
+		<p class="brief">Set the current theme. Its fonts are rescaled to the current global UI scale.</p>
 		<ul class="params"><li><span class="pname">theme</span> the theme to be set as current</li></ul>
 	</div>
 	<div class="member">
@@ -119,7 +119,7 @@
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">themeBuild</span>(<span class="prm">HTheme</span> theme)</code></div>
-		<p class="brief">Build a theme after its images were added, packing the theme's image atlas.</p>
+		<p class="brief">Build a theme after its images were added, rescaling its fonts to the current UI scale and packing the theme&rsquo;s image atlas.</p>
 		<ul class="params"><li><span class="pname">theme</span> the theme to be built</li></ul>
 	</div>
 	<div class="member">

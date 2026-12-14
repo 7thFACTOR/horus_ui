@@ -454,18 +454,23 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 
 		if (ctx->event.type == InputEvent::Type::MouseDown)
 		{
-			if (ctx->id == ctx->widget.focusedId)
+			if (ctx->id == ctx->widget.focusedId || ctx->id == ctx->widget.captureId)
 			{
 				ctx->widget.pressed = false;
-				ctx->widget.focused = false;
-				ctx->widget.focusedId = 0;
+
+				if (ctx->id == ctx->widget.focusedId)
+				{
+					ctx->widget.focused = false;
+					ctx->widget.focusedId = 0;
+				}
+
 				ctx->widget.captureId = 0;
 			}
 		}
 
 		if (ctx->event.type == InputEvent::Type::MouseUp)
 		{
-			if (ctx->id == ctx->widget.focusedId)
+			if (ctx->id == ctx->widget.focusedId || ctx->id == ctx->widget.captureId)
 			{
 				ctx->widget.pressed = false;
 				ctx->widget.clicked = false;

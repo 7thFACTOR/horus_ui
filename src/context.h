@@ -72,6 +72,7 @@ struct Context
 	WidgetId id = 42;
 	WidgetState widget;
 	TextInputState textInput;
+	bool textInputCenterText = false;
 	std::unordered_map<WidgetId, MultilineTextInputState> textMultilineInput;
 	WidgetId activeMultilineInputId = 0;
 	std::vector<TextLineState> textLines;

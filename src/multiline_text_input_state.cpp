@@ -63,9 +63,11 @@ void MultilineTextInputState::applyUndoSnapshot(const TextUndoStack::State& s)
 
 	lines.push_back(cur);
 
-	// clamp caret
+	// clamp caret and drop the selection, snapshots do not store selection state
 	currentLine = std::max<i32>(0, std::min<i32>((i32)lines.size() - 1, s.caretLine));
 	caretColumn = std::max<i32>(0, std::min<i32>((i32)lines[currentLine].size(), s.caretColumn));
+	deselect();
+	clampCaretAndSelection();
 
 	// recompute caches
 	visualLines.clear();
@@ -113,6 +115,21 @@ void MultilineTextInputState::deselect()
 	selectionEndLine = selectionEndColumn = 0;
 	// explicit deselect breaks typing coalescing
 	undoTypingActive = false;
+}
+
+void MultilineTextInputState::clampCaretAndSelection()
+{
+	if (lines.empty())
+		lines.push_back(Utf32String());
+
+	i32 lastLine = (i32)lines.size() - 1;
+	currentLine = std::max(0, std::min(currentLine, lastLine));
+	caretColumn = std::max(0, std::min(caretColumn, (i32)lines[currentLine].size()));
+
+	selectionStartLine = std::max(0, std::min(selectionStartLine, lastLine));
+	selectionEndLine = std::max(0, std::min(selectionEndLine, lastLine));
+	selectionStartColumn = std::max(0, std::min(selectionStartColumn, (i32)lines[selectionStartLine].size()));
+	selectionEndColumn = std::max(0, std::min(selectionEndColumn, (i32)lines[selectionEndLine].size()));
 }
 
 void MultilineTextInputState::deleteSelection()
@@ -2868,24 +2885,29 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 		if (!str.empty())
 		{
 			char* tmpStr = nullptr;
-		
-			ctx->settings.services.utf32To8(str, &tmpStr);
-			clipboardSetText(tmpStr);
-			delete[] tmpStr;
+
+			if (ctx->settings.services.utf32To8(str, &tmpStr))
+			{
+				clipboardSetText(tmpStr);
+				delete[] tmpStr;
+			}
 		}
 	}
 	else if (ev.key.code == KeyCode::V && has(ev.key.modifiers, KeyModifiers::Control))
 	{
 		static const u32 maxTextSize = 8192;
-		char tmpStr[maxTextSize];
+		char tmpStr[maxTextSize] = {};
 		Utf32String utf32Str;
 
-		clipboardGetText(tmpStr, maxTextSize);
-
-		if (ctx->settings.services.utf8To32(tmpStr, utf32Str))
+		if (clipboardGetText(tmpStr, maxTextSize - 1))
 		{
-			insertTextAtCaret(utf32Str);
-			textChanged = true;
+			tmpStr[maxTextSize - 1] = 0;
+
+			if (ctx->settings.services.utf8To32(tmpStr, utf32Str))
+			{
+				insertTextAtCaret(utf32Str);
+				textChanged = true;
+			}
 		}
 	}
 	else if (ev.key.code == KeyCode::X && has(ev.key.modifiers, KeyModifiers::Control))
