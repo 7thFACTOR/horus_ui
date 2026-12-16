@@ -209,11 +209,14 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		// activate on press as well, so the first click works when another tab or
 		// window currently has focus and the release is consumed by the focus change
 		bool pressed = !ctx->widget.disabled
+			&& ctx->widget.visible
+			&& ctx->isActiveLayer()
+			&& ctx->hoveringThisWindow
 			&& targetRect.contains(ctx->mousePosition)
 			&& ctx->event.type == InputEvent::Type::MouseDown
 			&& ctx->event.mouse.button == MouseButton::Left;
 
-		returnValue = clicked || pressed;
+		returnValue = returnValue || clicked || pressed;
 		tooltip("Select reference");
 	}
 	else
@@ -253,7 +256,7 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		if (widgetIsClicked())
 			forceRepaint();
 
-		returnValue = ctx->widget.clicked;
+		returnValue = returnValue || ctx->widget.clicked;
 		tooltip("Select reference");
 	}
 
@@ -289,6 +292,9 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			// same as the target button: the first click should clear the
 			// reference even if it also moved focus to this dock window
 			bool pressed = !ctx->widget.disabled
+				&& ctx->widget.visible
+				&& ctx->isActiveLayer()
+				&& ctx->hoveringThisWindow
 				&& clearRect.contains(ctx->mousePosition)
 				&& ctx->event.type == InputEvent::Type::MouseDown
 				&& ctx->event.mouse.button == MouseButton::Left;

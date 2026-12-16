@@ -523,21 +523,24 @@ static void drawToolbarDropdownPopup(OverlayToolbar* toolbar, OverlayToolbarElem
 	paddingPush(PaddingType::ScrollView, Point());
 	tintPush(Color::white);
 
+	const char** items = e->items;
+	u32 itemCount = e->itemCount;
+	i32* selectedIndex = e->selectedIndex;
+	void (*onSelect)(i32) = e->onSelect;
 	bool selectedNewItem = false;
-	i32 selected = e->selectedIndex ? *e->selectedIndex : -1;
+	i32 selected = selectedIndex ? *selectedIndex : -1;
+	i32 newSelectedIndex = -1;
 
-	for (u32 i = 0; i < e->itemCount; i++)
+	for (u32 i = 0; i < itemCount; i++)
 	{
 		auto selectedFlag = ((i32)i == selected) ? SelectableFlags::Selected : SelectableFlags::Normal;
 
-		if (selectable(e->items[i] ? e->items[i] : "", selectedFlag))
+		if (selectable(items[i] ? items[i] : "", selectedFlag))
 		{
-			if (e->selectedIndex)
-				*e->selectedIndex = (i32)i;
+			if (selectedIndex)
+				*selectedIndex = (i32)i;
 
-			if (e->onSelect)
-				e->onSelect((i32)i);
-
+			newSelectedIndex = (i32)i;
 			selectedNewItem = true;
 		}
 	}
@@ -564,6 +567,9 @@ static void drawToolbarDropdownPopup(OverlayToolbar* toolbar, OverlayToolbarElem
 	}
 	else
 		toolbar->openDropdownRect = Rect();
+
+	if (selectedNewItem && onSelect)
+		onSelect(newSelectedIndex);
 }
 
 static void drawToolbarScrollArrows(OverlayToolbar* toolbar)
@@ -685,7 +691,8 @@ static bool toolbarMouseOverInteractiveElement(OverlayToolbar* toolbar)
 	return false;
 }
 
-static bool processToolbarElement(OverlayToolbar* toolbar, OverlayToolbarElement* e)
+static bool processToolbarElement(OverlayToolbar* toolbar, OverlayToolbarElement* e,
+	void (**outOnToggle)(bool), bool* outToggleValue)
 {
 	std::string idStr = toolbar->id + "##" + e->id;
 	ctx->id = genId(idStr.c_str());
@@ -708,8 +715,12 @@ static bool processToolbarElement(OverlayToolbar* toolbar, OverlayToolbarElement
 	if (e->type == OverlayToolbarElementType::Toggle && ctx->widget.clicked && e->toggleValue)
 	{
 		*e->toggleValue = !*e->toggleValue;
-		if (e->onToggle)
-			e->onToggle(*e->toggleValue);
+
+		if (outOnToggle)
+			*outOnToggle = e->onToggle;
+		if (outToggleValue)
+			*outToggleValue = *e->toggleValue;
+
 		forceRepaint();
 	}
 
@@ -909,6 +920,18 @@ static ToolbarDockResult computeToolbarDock(OverlayToolbar* toolbar, OverlayDock
 	return result;
 }
 
+static void cancelOverlayToolbarPendingDrag()
+{
+	ctx->overlayToolbars.pendingDrag = false;
+	ctx->overlayToolbars.activeToolbarId = 0;
+
+	if (ctx->widget.captureId == ctx->overlayToolbars.dragCaptureId)
+	{
+		ctx->widget.captureId = 0;
+		windowReleaseCapture();
+	}
+}
+
 void overlayToolbarsBegin(const Rect& viewportRect)
 {
 	if (!ctx)
@@ -917,12 +940,32 @@ void overlayToolbarsBegin(const Rect& viewportRect)
 	ctx->overlayToolbars.viewportRect = viewportRect;
 	ctx->overlayToolbars.overlayActive = true;
 	ctx->overlayToolbars.dragCaptureId = genId("##overlayToolbarDrag");
+
+	if (ctx->event.type == InputEvent::Type::WindowLostFocus)
+		cancelOverlayToolbarPendingDrag();
 }
 
 void overlayToolbarsEnd()
 {
 	if (!ctx || !ctx->overlayToolbars.overlayActive)
 		return;
+
+	if (ctx->overlayToolbars.pendingDrag)
+	{
+		OverlayToolbar* pendingToolbar = nullptr;
+
+		for (auto& t : ctx->overlayToolbars.toolbars)
+		{
+			if ((WidgetId)&t == ctx->overlayToolbars.activeToolbarId)
+			{
+				pendingToolbar = &t;
+				break;
+			}
+		}
+
+		if (!pendingToolbar || !pendingToolbar->visible)
+			cancelOverlayToolbarPendingDrag();
+	}
 
 	if (ctx->overlayToolbars.activeToolbarId)
 	{
@@ -958,7 +1001,15 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 	ctx->overlayToolbars.currentToolbar = toolbar;
 
 	if (!toolbar->visible)
+	{
+		toolbar->dragging = false;
+		toolbar->showDockPreview = false;
+
+		if (ctx->overlayToolbars.activeToolbarId == (WidgetId)toolbar)
+			cancelOverlayToolbarPendingDrag();
+
 		return false;
+	}
 
 	// Clear elements for immediate mode - rebuild every frame
 	toolbar->elements.clear();
@@ -1332,6 +1383,15 @@ void overlayToolbarEnd()
 	ctx->renderer.pushClipRect(toolbar->rect, true);
 
 	OverlayToolbarElement* openDropdownElement = nullptr;
+	std::vector<void (*)()> pendingClicks;
+
+	struct PendingToolbarToggle
+	{
+		void (*callback)(bool) = nullptr;
+		bool value = false;
+	};
+
+	std::vector<PendingToolbarToggle> pendingToggles;
 
 	if (toolbar->collapsed)
 	{
@@ -1345,8 +1405,13 @@ void overlayToolbarEnd()
 				continue;
 
 			bool clicked = false;
+			void (*onToggle)(bool) = nullptr;
+			bool toggleValue = false;
 			if (!toolbar->dragging && (e.type == OverlayToolbarElementType::Button || e.type == OverlayToolbarElementType::Toggle || e.type == OverlayToolbarElementType::Dropdown))
-				clicked = processToolbarElement(toolbar, &e);
+				clicked = processToolbarElement(toolbar, &e, &onToggle, &toggleValue);
+
+			if (onToggle)
+				pendingToggles.push_back({ onToggle, toggleValue });
 
 			if (!toolbar->dragging && e.type == OverlayToolbarElementType::Dropdown && toolbar->openDropdownId == e.id)
 				openDropdownElement = &e;
@@ -1368,7 +1433,7 @@ void overlayToolbarEnd()
 			}
 
 			if (clicked && e.onClick)
-				e.onClick();
+				pendingClicks.push_back(e.onClick);
 			if (!toolbar->dragging && !e.tooltip.empty())
 				tooltip(e.tooltip.c_str());
 		}
@@ -1423,7 +1488,17 @@ void overlayToolbarEnd()
 		}
 		else if (ctx->overlayToolbars.pendingDrag && ctx->overlayToolbars.activeToolbarId == (WidgetId)toolbar && !toolbar->dragging)
 		{
-			if (ctx->overlayToolbars.pendingDragStartMouse.getDistance(ctx->mousePosition) >= st.dragStartDistance * ctx->scale)
+			bool mouseDown = ctx->event.type == InputEvent::Type::MouseDown
+				|| !ctx->settings.services.isMouseButtonDownNow
+				|| ctx->settings.services.isMouseButtonDownNow(MouseButton::Left);
+
+			if (ctx->event.type == InputEvent::Type::MouseUp
+				|| ctx->event.type == InputEvent::Type::WindowLostFocus
+				|| !mouseDown)
+			{
+				cancelOverlayToolbarPendingDrag();
+			}
+			else if (ctx->overlayToolbars.pendingDragStartMouse.getDistance(ctx->mousePosition) >= st.dragStartDistance * ctx->scale)
 			{
 				toolbar->dragging = true;
 				toolbar->dockZone = OverlayDockZone::Floating;
@@ -1472,12 +1547,6 @@ void overlayToolbarEnd()
 				ctx->overlayToolbars.pendingDrag = false;
 				forceRepaint();
 			}
-			else if (ctx->event.type == InputEvent::Type::MouseUp)
-			{
-				ctx->overlayToolbars.pendingDrag = false;
-				ctx->overlayToolbars.activeToolbarId = 0;
-				ctx->widget.captureId = 0;
-			}
 		}
 	}
 
@@ -1486,6 +1555,12 @@ void overlayToolbarEnd()
 	// the dropdown popup must be drawn after the toolbar clip is popped
 	if (openDropdownElement)
 		drawToolbarDropdownPopup(toolbar, openDropdownElement);
+
+	for (auto onClick : pendingClicks)
+		onClick();
+
+	for (auto& toggle : pendingToggles)
+		toggle.callback(toggle.value);
 
 	ctx->overlayToolbars.currentToolbar = nullptr;
 }
@@ -1655,7 +1730,10 @@ bool overlayToolbarContainsPoint(const Point& viewportPoint)
 
 	for (auto& toolbar : ctx->overlayToolbars.toolbars)
 	{
-		if (toolbar.visible && (toolbar.dragging || ctx->overlayToolbars.pendingDrag))
+		bool pendingDragOnToolbar = ctx->overlayToolbars.pendingDrag
+			&& ctx->overlayToolbars.activeToolbarId == (WidgetId)&toolbar;
+
+		if (toolbar.visible && (toolbar.dragging || pendingDragOnToolbar))
 			return true;
 	}
 

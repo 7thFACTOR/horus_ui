@@ -391,7 +391,7 @@ static void finishRow(TableState& state)
 
 		// draw vertical separators between columns (only if BordersV or compatible flags are set)
 		if (has(state.flags, TableFlags::BordersInner) || has(state.flags, TableFlags::Borders) ||
-			has(state.flags, TableFlags::BordersOuter) || has(state.flags, TableFlags::BordersV))
+			has(state.flags, TableFlags::BordersV))
 		{
 			f32 currentX = state.headerRect.x;
 			bool innerOnly = has(state.flags, TableFlags::BordersInner) && !has(state.flags, TableFlags::Borders) && !has(state.flags, TableFlags::BordersOuter);
@@ -1137,6 +1137,8 @@ void tableEnd()
 
 				if (ctx->event.type == InputEvent::Type::MouseDown && ctx->event.mouse.button == MouseButton::Left)
 					startColumnResize(state, i, absorb);
+
+				break;
 			}
 		}
 	}

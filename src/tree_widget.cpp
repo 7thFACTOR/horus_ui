@@ -18,7 +18,7 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 	const auto& padding = widgetGetPadding();
 
 	ctx->setLabelAndId(label);
-	u32 nodeId = ctx->id;
+	WidgetId nodeId = ctx->id;
 
 	if (expandedVar)
 	{

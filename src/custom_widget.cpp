@@ -4,6 +4,7 @@
 #include "util.h"
 #include "font.h"
 #define _USE_MATH_DEFINES
+#include <algorithm>
 #include <math.h>
 
 namespace hui
@@ -300,7 +301,8 @@ void renderDrawRectangle(const Rect& rc)
 	const LineStyle original = ctx->renderer.currentLineStyle;
 	const LineStyle& style = original;
 
-	if (!style.useStipple || style.stipplePatternCount == 0)
+	if (!style.useStipple || style.stipplePatternCount == 0
+		|| style.stipplePatternCount > LineStyle::stipplePatternMaxCount)
 		return;
 
 	f32 patternTotal = 0.0f;
@@ -354,7 +356,28 @@ void renderDrawSpline(SplineControlPoint* points, u32 count, SplineType type, f3
 
 void renderDrawArrow(const Point& a, const Point& b, f32 tipLength, f32 tipWidth, bool drawBodyLine)
 {
-	//TODO
+	Point delta = b - a;
+	f32 length = delta.getLength();
+
+	if (length <= 0.00001f)
+		return;
+
+	Point direction = delta / length;
+	Point normal = { -direction.y, direction.x };
+	f32 clampedTipLength = std::clamp(tipLength, 0.0f, length);
+	f32 halfWidth = std::max(tipWidth, 0.0f) * 0.5f;
+	Point base = b - direction * clampedTipLength;
+
+	if (drawBodyLine)
+		ctx->renderer.cmdDrawLine(a, base);
+
+	ctx->renderer.cmdDrawSolidTriangle(
+		b,
+		base + normal * halfWidth,
+		base - normal * halfWidth,
+		ctx->renderer.currentColor,
+		ctx->renderer.currentColor,
+		ctx->renderer.currentColor);
 }
 
 void renderDrawSolidTriangle(

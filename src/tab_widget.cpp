@@ -110,7 +110,9 @@ TabIndex tabGroupEnd()
 		&& ctx->docking.drawingWindowTabs
 		&& ctx->docking.currentDockNode)
 	{
-		if (ctx->tabGroupWidgetRect.contains(ctx->mousePosition))
+		if (ctx->tabGroupWidgetRect.contains(ctx->mousePosition)
+			&& ctx->selectedTabIndex < ctx->docking.currentDockNode->windows.size()
+			&& ctx->docking.currentDockNode->windows[ctx->selectedTabIndex])
 		{
 			windowSetFocus(ctx->docking.currentDockNode->windows[ctx->selectedTabIndex]->id.c_str());
 		}
@@ -131,7 +133,7 @@ f32 tabMeasureWidth(const char* label, HImage img)
 	FontTextSize fsize = tabElemState.font->computeTextSize(uniStr);
 	Image* image = (Image*)img;
 	f32 imageWidth = image ? image->rect.width : 0.0f;
-	f32 textAndImageWidth = (fsize.width + imageWidth * 2.0f + ctx->settings.dockTabImageTextSpacing) * ctx->scale;
+	f32 textAndImageWidth = fsize.width + (imageWidth * 2.0f + ctx->settings.dockTabImageTextSpacing) * ctx->scale;
 
 	return textAndImageWidth + (tabElemState.border + tabPaddingX) * 2.0f * ctx->scale;
 }
@@ -173,7 +175,7 @@ void tab(const char* label, HImage img)
 		imageWidth = image->rect.width;
 	}
 
-	f32 textAndImageWidth = (fsize.width + imageWidth * 2.0f /* some space after text as image width */ + ctx->settings.dockTabImageTextSpacing) * ctx->scale;
+	f32 textAndImageWidth = fsize.width + (imageWidth * 2.0f /* some space after text as image width */ + ctx->settings.dockTabImageTextSpacing) * ctx->scale;
 	
 	width = textAndImageWidth + (tabElemState->border + tabPaddingX) * 2.0f * ctx->scale;
 

@@ -404,7 +404,7 @@ static void animationEditorComputeAutoValueRange(const AnimationEditorState& sta
 
 	for (auto& channel : state.channels)
 	{
-		if (!channel.enabled)
+		if (!animationEditorChannelHasVisibleComponent(channel))
 			continue;
 
 		i32 components = animationEditorComponentCount(channel.type);
@@ -415,13 +415,17 @@ static void animationEditorComputeAutoValueRange(const AnimationEditorState& sta
 
 			for (i32 i = 0; i < components; i++)
 			{
+				if (!animationEditorComponentVisible(channel, i) || !animationEditorKeyHasComponent(key, i))
+					continue;
+
 				computedMin = std::min(computedMin, key.value[i]);
 				computedMax = std::max(computedMax, key.value[i]);
 				hasValues = true;
 			}
 
-			// include the visible tangent handles so they fit in the canvas too
-			if (!key.selected && key.selectedComponents == 0)
+			// include the tangent handle points too so the curves and their
+			// handles fit in the view
+			if (channel.type == AnimationEditorKeyType::Bool || channel.type == AnimationEditorKeyType::Int)
 				continue;
 
 			for (i32 i = 0; i < components; i++)
@@ -431,9 +435,11 @@ static void animationEditorComputeAutoValueRange(const AnimationEditorState& sta
 
 				f32 inTangent = animationEditorKeyTangent(channel, keyIndex, i, false);
 				f32 outTangent = animationEditorKeyTangent(channel, keyIndex, i, true);
+				f32 inValue = key.value[i] - inTangent * handleTime;
+				f32 outValue = key.value[i] + outTangent * handleTime;
 
-				computedMin = std::min(computedMin, key.value[i] - inTangent * handleTime);
-				computedMax = std::max(computedMax, key.value[i] + outTangent * handleTime);
+				computedMin = std::min(computedMin, std::min(inValue, outValue));
+				computedMax = std::max(computedMax, std::max(inValue, outValue));
 				hasValues = true;
 			}
 		}
@@ -1523,18 +1529,35 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	auto beginCapture = [&]()
 	{
 		focusAnimationEditor();
+		runtime.dragButton = event.mouse.button;
 		ctx->widget.captureId = animationEditorId;
 		windowSetCapture();
 	};
 
 	auto endCapture = [&]()
 	{
-		ctx->widget.captureId = 0;
-		windowReleaseCapture();
+		if (ctx->widget.captureId == animationEditorId)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
 	};
 
 	if (!disabled)
 	{
+		if (event.type == InputEvent::Type::WindowLostFocus)
+		{
+			runtime.dragType = AnimationEditorWidgetState::DragType::None;
+			runtime.dragChannel = -1;
+			runtime.dragKey = -1;
+			runtime.dragComponent = -1;
+			runtime.pushAppliedDelta = 0.0f;
+			runtime.dragItems.clear();
+			runtime.rippleItems.clear();
+			endCapture();
+			consumed = true;
+		}
+
 		if (!consumed && mouseInAnimationEditor && event.type == InputEvent::Type::MouseWheel)
 		{
 			if (canvasRect.contains(mouse) || rulerRect.contains(mouse))
@@ -2099,8 +2122,9 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 					f32 pushDelta = requestedDelta - runtime.pushAppliedDelta;
 
-					// clamp the delta so the pushed keys stay in the time range
-					if (!state->extendEndTime && pushDelta != 0.0f)
+					// clamp the delta so the pushed keys stay in the time range;
+					// extending the end only relaxes the upper bound
+					if (pushDelta != 0.0f && (!state->extendEndTime || pushDelta < 0.0f))
 					{
 						for (i32 iteration = 0; iteration < 4; iteration++)
 						{
@@ -2279,7 +2303,8 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			}
 		}
 
-		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != AnimationEditorWidgetState::DragType::None)
+		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != AnimationEditorWidgetState::DragType::None
+			&& event.mouse.button == runtime.dragButton)
 		{
 			if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys)
 			{
@@ -2349,10 +2374,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			{
 			case KeyCode::Delete:
 			case KeyCode::Backspace:
-				if (animationEditorDeleteSelectedKeys(*state) > 0)
-					changed = true;
+				if (runtime.dragType == AnimationEditorWidgetState::DragType::None)
+				{
+					if (animationEditorDeleteSelectedKeys(*state) > 0)
+						changed = true;
 
-				consumed = true;
+					consumed = true;
+				}
 				break;
 
 			case KeyCode::A:
@@ -2367,6 +2395,9 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			case KeyCode::ArrowLeft:
 			case KeyCode::ArrowRight:
 			{
+				if (runtime.dragType != AnimationEditorWidgetState::DragType::None)
+					break;
+
 				f32 step = 1.0f / state->frameRate;
 				f32 delta = event.key.code == KeyCode::ArrowLeft ? -step : step;
 

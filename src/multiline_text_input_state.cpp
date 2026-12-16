@@ -4,10 +4,14 @@
 #include "context.h"
 #include "theme.h"
 #include <algorithm>
-#include <cctype>
 
 namespace hui
 {
+static bool asciiIsSpace(u32 c)
+{
+	return c == ' ' || (c >= '\t' && c <= '\r');
+}
+
 MultilineTextInputState::MultilineTextInputState()
 {
 	lines.push_back(Utf32String()); // start with one empty line
@@ -21,7 +25,7 @@ MultilineTextInputState::MultilineTextInputState()
 	undoTypingNextColumn = -1;
 }
 
-void MultilineTextInputState::pushUndoSnapshot()
+void MultilineTextInputState::pushUndoSnapshot(bool replaceCurrent)
 {
 	TextUndoStack::State snap;
 	Utf32String joined;
@@ -40,7 +44,11 @@ void MultilineTextInputState::pushUndoSnapshot()
 	snap.text = std::move(joined);
 	snap.caretLine = currentLine;
 	snap.caretColumn = caretColumn;
-	undoStack.push(std::move(snap));
+
+	if (replaceCurrent)
+		undoStack.replaceCurrent(std::move(snap));
+	else
+		undoStack.push(std::move(snap));
 }
 
 void MultilineTextInputState::applyUndoSnapshot(const TextUndoStack::State& s)
@@ -66,6 +74,7 @@ void MultilineTextInputState::applyUndoSnapshot(const TextUndoStack::State& s)
 	// clamp caret and drop the selection, snapshots do not store selection state
 	currentLine = std::max<i32>(0, std::min<i32>((i32)lines.size() - 1, s.caretLine));
 	caretColumn = std::max<i32>(0, std::min<i32>((i32)lines[currentLine].size(), s.caretColumn));
+	undoTypingActive = false;
 	deselect();
 	clampCaretAndSelection();
 
@@ -132,13 +141,13 @@ void MultilineTextInputState::clampCaretAndSelection()
 	selectionEndColumn = std::max(0, std::min(selectionEndColumn, (i32)lines[selectionEndLine].size()));
 }
 
-void MultilineTextInputState::deleteSelection()
+bool MultilineTextInputState::deleteSelection()
 {
 	// deletion of a selection is a non-typing operation: break any typing coalescing
 	undoTypingActive = false;
 
 	if (!selectionActive)
-		return;
+		return false;
 
 	// normalize selection
 	i32 startLine = selectionStartLine;
@@ -167,13 +176,16 @@ void MultilineTextInputState::deleteSelection()
 			deletedCount += lines[i].size();
 	}
 
+	if (deletedCount == 0)
+	{
+		deselect();
+		return false;
+	}
+
 	if (deletedCount > totalTextLength)
 		totalTextLength = 0;
 	else
 		totalTextLength -= deletedCount;
-
-	// push snapshot BEFORE modifying so undo restores previous content
-	pushUndoSnapshot();
 
 	if (startLine == endLine)
 	{
@@ -224,6 +236,7 @@ void MultilineTextInputState::deleteSelection()
 	caretVisualLineIndex = (size_t)-1;
 	deselect();
 	textChanged = true;
+	return true;
 }
 
 Utf32String MultilineTextInputState::getSelection()
@@ -278,8 +291,6 @@ Utf32String MultilineTextInputState::getSelection()
 
 void MultilineTextInputState::clearText()
 {
-	// push snapshot before clearing
-	pushUndoSnapshot();
 	undoTypingActive = false;
 
 	lines.clear();
@@ -291,6 +302,7 @@ void MultilineTextInputState::clearText()
 	textChanged = true;
 	totalTextLength = 0;
 	markLineDirty(0);
+	pushUndoSnapshot();
 }
 
 void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
@@ -298,18 +310,32 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 	bool hadSelection = selectionActive;
 
 	if (selectionActive)
-		deleteSelection();
+		hadSelection = deleteSelection();
 
-	// do not push duplicate snapshot if a selection will be deleted:
-	// deleteSelection() itself pushes a snapshot.
 	caretVisualLineIndex = (size_t)-1;
 	markLineDirty(currentLine);
 
 	if (newText.empty())
+	{
+		if (hadSelection)
+		{
+			undoTypingActive = false;
+			pushUndoSnapshot();
+		}
+
 		return;
+	}
 
 	if (totalTextLength >= maxTextLength)
+	{
+		if (hadSelection)
+		{
+			undoTypingActive = false;
+			pushUndoSnapshot();
+		}
+
 		return;
+	}
 
 	// decide whether this is a single-character typing insert that can be coalesced.
 	bool isSingleCharTyping = (!hadSelection && newText.size() == 1 &&
@@ -317,26 +343,15 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 
 	i32 startLineBefore = currentLine;
 	i32 startColBefore = caretColumn;
+	bool continuingTyping = isSingleCharTyping
+		&& undoTypingActive
+		&& undoTypingLine == startLineBefore
+		&& startColBefore == undoTypingNextColumn;
 
-	if (isSingleCharTyping)
-	{
-		// if this is the start of a typing sequence OR caret/line differs from sequence expectation -> push snapshot
-		if (!undoTypingActive || undoTypingLine != startLineBefore || startColBefore != undoTypingNextColumn)
-		{
-			pushUndoSnapshot();
-			undoTypingActive = true;
-			undoTypingLine = startLineBefore;
-		}
-	}
-	else
-	{
-		// non-typing operations: push snapshot (unless a selection will be deleted by deleteSelection())
-		if (!hadSelection)
-			pushUndoSnapshot();
-
-		// break typing coalescing on non-typing insertion
+	if (!isSingleCharTyping)
 		undoTypingActive = false;
-	}
+
+	bool insertedAny = false;
 
 	// handle newlines in pasted text and character insertion
 	for (u32 ch : newText)
@@ -428,6 +443,7 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 
 			// account for inserted newline + indentation in total length
 			totalTextLength += 1 + actualIndent;
+			insertedAny = true;
 		}
 		else if (ch == '\t')
 		{
@@ -444,6 +460,7 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 					lines[currentLine].insert(lines[currentLine].begin() + caretColumn, ' ');
 					caretColumn++;
 					totalTextLength++;
+					insertedAny = true;
 				}
 			}
 			else
@@ -451,6 +468,7 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 				lines[currentLine].insert(lines[currentLine].begin() + caretColumn, '\t');
 				caretColumn++;
 				totalTextLength++;
+				insertedAny = true;
 			}
 		}
 		else
@@ -458,13 +476,31 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 			lines[currentLine].insert(lines[currentLine].begin() + caretColumn, ch);
 			caretColumn++;
 			totalTextLength++;
+			insertedAny = true;
 		}
 	}
 
-	// after insertion, if it was a single-char typing sequence, contextUpdate the expected next column
-	if (isSingleCharTyping && undoTypingActive && undoTypingLine == startLineBefore)
+	// snapshots store the post-edit state so undo/redo can move through real states.
+	// continuous single-char typing updates the current snapshot instead of adding entries.
+	if (isSingleCharTyping && insertedAny)
 	{
-		undoTypingNextColumn = caretColumn;
+		if (continuingTyping)
+		{
+			undoTypingNextColumn = caretColumn;
+			pushUndoSnapshot(true);
+		}
+		else
+		{
+			undoTypingActive = true;
+			undoTypingLine = startLineBefore;
+			undoTypingNextColumn = caretColumn;
+			pushUndoSnapshot();
+		}
+	}
+	else if (hadSelection || insertedAny)
+	{
+		undoTypingActive = false;
+		pushUndoSnapshot();
 	}
 
 	// prevent stale pointers: visualLines holds pointers into lineVisuals, clear and force recompute
@@ -567,7 +603,8 @@ Point MultilineTextInputState::getCaretScreenPosition()
 	if (relCaret > vl->length)
 		relCaret = vl->length;
 
-	f32 xOffset = calculateTextSegmentWidth(font, lines[currentLine], vl->startColumn, relCaret, vl->logicalLineIndex);
+	i32 logicalLine = std::clamp(vl->logicalLineIndex, 0, (i32)lines.size() - 1);
+	f32 xOffset = calculateTextSegmentWidth(font, lines[logicalLine], vl->startColumn, relCaret, vl->logicalLineIndex);
 
 	return Point(
 		clipRect.x + xOffset - scrollOffsetX,
@@ -777,6 +814,11 @@ f32 MultilineTextInputState::calculateTextSegmentWidth(Font* font, const Utf32St
 										break;
 									}
 								}
+
+								if (escMatch)
+									escCount++;
+								else
+									break;
 							}
 
 							if (escCount % 2 != 0)
@@ -881,7 +923,7 @@ f32 MultilineTextInputState::calculateTextSegmentWidth(Font* font, const Utf32St
 							// boundary check unless keyword is a symbol
 							bool bound = true;
 							
-							if (keywords32[k].info && keywords32[k].info->type == KeywordInfo::Type::Delimiter)
+							if (keywords32[k].type == KeywordInfo::Type::Delimiter)
 							{
 								bound = true;
 							}
@@ -1086,7 +1128,8 @@ i32 MultilineTextInputState::getCharIndexAtPoint(const Point& pt)
 			// check if click is past half width of char?
 			// ignoring half-width check for simplicity to match previous style
 			caretColumn = vl->startColumn + relCol;
-			
+			caretVisualLineIndex = (size_t)visualLineIdx;
+
 			return caretColumn;
 		}
 	}
@@ -1111,17 +1154,9 @@ void MultilineTextInputState::computeVisualLines(Font* font, f32 availableWidth,
 	}
 
 	// ensure syntax rule caches are up-to-date when caller passed rules/keywds.
-	// calculateSegments relies on rules32/keywords32 populated by updateSyntaxHighlighting.
+	// calculateSegments relies on owned rules32/keywords32 populated by updateSyntaxHighlighting.
 	if (rules != nullptr || keywords != nullptr)
-	{
 		updateSyntaxHighlighting(rules, ruleCount, keywords, keywordCount);
-	}
-	else if (lastRulesPtr != nullptr || lastKeywordsPtr != nullptr)
-	{
-		// no new rules provided by caller � make sure cached rules/states are current
-		// so calculateSegments has correct initialState for multi-line ranges.
-		updateSyntaxHighlighting(lastRulesPtr, lastRuleCount, lastKeywordsPtr, lastKeywordCount);
-	}
 
 	bool widthChanged = std::abs(lastLayoutWidth - availableWidth) > 0.1f;
 	
@@ -1364,40 +1399,29 @@ void MultilineTextInputState::computeVisualLines(Font* font, f32 availableWidth,
 
 void MultilineTextInputState::updateSyntaxHighlighting(const RangeHighlight* rules, u32 count, const KeywordInfo* keywords, u32 keywordCount)
 {
-	// o(1) fast-path check: if pointers and counts match and text is clean and nothing is dirty, skip everything
+	u64 newHash = computeRulesHash(rules, count, keywords, keywordCount);
+
+	// o(1) fast-path check: if rule contents match and text is clean and nothing is dirty, skip everything
 	if (!textChanged
-		&& rules == lastRulesPtr
-		&& count == lastRuleCount
-		&& keywords == lastKeywordsPtr
-		&& keywordCount == lastKeywordCount
+		&& newHash == lastRulesHash
 		&& lineStates.size() == lines.size()
 		&& firstDirtyLine == -1) // <- ensure we don't skip when there is dirty work
 		return;
 
-	u64 newHash = computeRulesHash(rules, count, keywords, keywordCount);
 	u64 prevHash = lastRulesHash; // save previous hash to decide incremental vs full
-
-	// contextUpdate pointers/counters used for future fast-path checks (but don't use lastRulesHash yet)
-	lastRulesPtr = rules;
-	lastRuleCount = count;
-	lastKeywordsPtr = keywords;
-	lastKeywordCount = keywordCount;
 
 	if (lineStates.size() != lines.size())
 		lineStates.resize(lines.size(), -1);
 
-	// convert rules/keywords to UTF-32
+	// convert rules/keywords to UTF-32 and copy the data we need; caller arrays may be temporary
 	rules32.resize(count);
 	
 	for (u32 i = 0; i < count; i++)
 	{
 		ctx->settings.services.utf8To32(rules[i].beginKeyword, rules32[i].begin);
 		ctx->settings.services.utf8To32(rules[i].endKeyword, rules32[i].end);
-		
-		if (rules[i].escapeKeyword)
-			ctx->settings.services.utf8To32(rules[i].escapeKeyword, rules32[i].escape);
-		
-		rules32[i].info = &rules[i];
+		ctx->settings.services.utf8To32(rules[i].escapeKeyword, rules32[i].escape);
+		rules32[i].color = rules[i].color;
 	}
 
 	keywords32.resize(keywordCount);
@@ -1405,7 +1429,8 @@ void MultilineTextInputState::updateSyntaxHighlighting(const RangeHighlight* rul
 	for (u32 i = 0; i < keywordCount; i++)
 	{
 		ctx->settings.services.utf8To32(keywords[i].keyword, keywords32[i].keyword);
-		keywords32[i].info = &keywords[i];
+		keywords32[i].color = keywords[i].color;
+		keywords32[i].type = keywords[i].type;
 	}
 
 	// if there are no lines, commit hash and return
@@ -1634,7 +1659,7 @@ void MultilineTextInputState::calculateSegments(const Utf32String& line, i32 ini
 			if (endKw.empty())
 			{
 				currentState = -1;
-				appendSegment((i32)line.size(), rules32[oldState].info->color);
+				appendSegment((i32)line.size(), rules32[oldState].color);
 				break;
 			}
 
@@ -1685,7 +1710,7 @@ void MultilineTextInputState::calculateSegments(const Utf32String& line, i32 ini
 
 			if (match)
 			{
-				appendSegment((i32)c + (i32)endKw.size(), rules32[currentState].info->color);
+				appendSegment((i32)c + (i32)endKw.size(), rules32[currentState].color);
 				c += endKw.size();
 				currentState = -1;
 			}
@@ -1707,7 +1732,7 @@ void MultilineTextInputState::calculateSegments(const Utf32String& line, i32 ini
 					bool bound = true;
 					
 					// if this keyword is marked as a symbol, skip boundary checks
-					if (keywords32[k].info && keywords32[k].info->type == KeywordInfo::Type::Delimiter)
+					if (keywords32[k].type == KeywordInfo::Type::Delimiter)
 					{
 						bound = true;
 					}
@@ -1743,7 +1768,7 @@ void MultilineTextInputState::calculateSegments(const Utf32String& line, i32 ini
 						if (match)
 						{
 							appendSegment((i32)c, defaultColor);
-							appendSegment((i32)c + (i32)kw.size(), keywords32[k].info->color);
+							appendSegment((i32)c + (i32)kw.size(), keywords32[k].color);
 							c += kw.size();
 							keywordMatched = true;
 							break;
@@ -1799,7 +1824,7 @@ void MultilineTextInputState::calculateSegments(const Utf32String& line, i32 ini
 	Color tailColor = defaultColor;
 	
 	if (currentState != -1)
-		tailColor = rules32[currentState].info->color;
+		tailColor = rules32[currentState].color;
 
 	appendSegment((i32)line.size(), tailColor);
 }
@@ -1822,6 +1847,11 @@ static u64 computeRulesHash(const RangeHighlight* rules, u32 count, const Keywor
 				h *= 0x100000001b3ULL; // fnv prime
 			}
 		};
+
+	h ^= (u64)count;
+	h *= 0x100000001b3ULL;
+	h ^= (u64)keywordCount;
+	h *= 0x100000001b3ULL;
 
 	for (u32 i = 0; i < count; ++i)
 	{
@@ -1866,6 +1896,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		if (!rect.contains(ev.mouse.point))
 		{
 			id = 0;
+			ctx->activeMultilineInputId = 0;
 			composing = false;
 			compositionText.clear();
 			ctx->settings.services.stopTextInput();
@@ -1887,6 +1918,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 
 		mouseDown = true;
 		getCharIndexAtPoint(ev.mouse.point);
+		selectionActive = false;
 		mouseDownSelectionStartLine = currentLine;
 		mouseDownSelectionStartColumn = caretColumn;
 		mouseMoved = false;
@@ -1913,7 +1945,8 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		mouseDown = false;
 		selectingWithMouse = false;
 	}
-	else if (ev.window == ctx->settings.services.getFocusedWindow())
+	else if (ev.type == InputEvent::Type::MouseMove
+		&& ev.window == ctx->settings.services.getFocusedWindow())
 	{
 		// don't update selection while mouse is over a scrollbar
 		bool overScrollbar = scrollbarRectV.contains(ev.mouse.point)
@@ -1983,18 +2016,18 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 				{
 					// if caret is on whitespace, try to move right to first non-space,
 					// otherwise use current position or left char.
-					if (std::isspace((int)line[pos]))
+					if (asciiIsSpace(line[pos]))
 						idx = pos;
 					else
 						idx = pos;
 				}
 
 				// if we landed on whitespace, skip to next non-space to the right
-				while (idx < n && std::isspace((int)line[idx]))
+				while (idx < n && asciiIsSpace(line[idx]))
 					idx++;
 
 				// if still whitespace / at end, try to find a word to the left
-				if (idx >= n || std::isspace((int)line[idx]))
+				if (idx >= n || asciiIsSpace(line[idx]))
 				{
 					if (pos == 0)
 					{
@@ -2007,12 +2040,12 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 						
 						while (true)
 						{
-							if (!std::isspace((int)line[lidx])) break;
+							if (!asciiIsSpace(line[lidx])) break;
 							if (lidx == 0) break;
 							--lidx;
 						}
 
-						if (std::isspace((int)line[lidx]))
+						if (asciiIsSpace(line[lidx]))
 						{
 							selectionStartColumn = selectionEndColumn = (i32)pos;
 						}
@@ -2021,11 +2054,11 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 							// expand around lidx
 							size_t start = lidx;
 							
-							while (start > 0 && !std::isspace((int)line[start - 1])) start--;
+							while (start > 0 && !asciiIsSpace(line[start - 1])) start--;
 
 							size_t end = lidx;
 							
-							while (end + 1 < n && !std::isspace((int)line[end + 1]))
+							while (end + 1 < n && !asciiIsSpace(line[end + 1]))
 								end++;
 							
 							selectionStartColumn = (i32)start;
@@ -2039,12 +2072,12 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 					// idx is at a non-space character inside a word -> expand to word boundaries
 					size_t start = idx;
 
-					while (start > 0 && !std::isspace((int)line[start - 1]))
+					while (start > 0 && !asciiIsSpace(line[start - 1]))
 						start--;
 					
 					size_t end = idx;
 					
-					while (end + 1 < n && !std::isspace((int)line[end + 1]))
+					while (end + 1 < n && !asciiIsSpace(line[end + 1]))
 						end++;
 					
 					selectionStartColumn = (i32)start;
@@ -2163,10 +2196,10 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			}
 			else
 			{
-				while (caretColumn > 0 && isspace(lines[currentLine][caretColumn - 1]))
+				while (caretColumn > 0 && asciiIsSpace(lines[currentLine][caretColumn - 1]))
 					caretColumn--;
 				
-				while (caretColumn > 0 && !isspace(lines[currentLine][caretColumn - 1]))
+				while (caretColumn > 0 && !asciiIsSpace(lines[currentLine][caretColumn - 1]))
 					caretColumn--;
 			}
 		}
@@ -2215,10 +2248,10 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			}
 			else
 			{
-				while (caretColumn < lines[currentLine].size() && !isspace(lines[currentLine][caretColumn]))
+				while (caretColumn < lines[currentLine].size() && !asciiIsSpace(lines[currentLine][caretColumn]))
 					caretColumn++;
 				
-				while (caretColumn < lines[currentLine].size() && isspace(lines[currentLine][caretColumn]))
+				while (caretColumn < lines[currentLine].size() && asciiIsSpace(lines[currentLine][caretColumn]))
 					caretColumn++;
 			}
 		}
@@ -2439,10 +2472,14 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 		{
 			i32 totalAdded = 0;
 			i32 totalRemoved = 0;
+			size_t currentLength = totalTextLength;
+			i32 startLineAdded = 0;
+			i32 endLineAdded = 0;
+			i32 startLineRemoved = 0;
+			i32 endLineRemoved = 0;
 
-			// break typing coalescing and snapshot once for whole operation
+			// break typing coalescing; snapshot once for the whole operation
 			undoTypingActive = false;
-			pushUndoSnapshot();
 
 			for (i32 L = startLine; L <= endLine; ++L)
 			{
@@ -2450,10 +2487,21 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 
 				if (!shiftDown)
 				{
-					// indent: insert indentStr at beginning of line
-					line.insert(line.begin(), indentStr.begin(), indentStr.end());
-					totalAdded += indentLen;
-					markLineDirty(L);
+					// indent: insert indentStr at beginning of line if capacity allows
+					if (currentLength + (size_t)indentLen <= (size_t)maxTextLength)
+					{
+						line.insert(line.begin(), indentStr.begin(), indentStr.end());
+						currentLength += indentLen;
+						totalAdded += indentLen;
+
+						if (L == startLine)
+							startLineAdded = indentLen;
+
+						if (L == endLine)
+							endLineAdded = indentLen;
+
+						markLineDirty(L);
+					}
 				}
 				else
 				{
@@ -2482,37 +2530,40 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 					if (removed > 0)
 					{
 						line.erase(line.begin(), line.begin() + removed);
+						currentLength = (size_t)removed > currentLength ? 0 : currentLength - removed;
 						totalRemoved += removed;
+
+						if (L == startLine)
+							startLineRemoved = removed;
+
+						if (L == endLine)
+							endLineRemoved = removed;
+
 						markLineDirty(L);
 					}
 				}
 			}
 
-			// adjust totalTextLength
-			if (totalAdded > 0) totalTextLength = std::min(totalTextLength + (size_t)totalAdded, (size_t)maxTextLength);
-
-			if (totalRemoved > 0) totalTextLength = (totalRemoved > (i32)totalTextLength) ? 0 : totalTextLength - totalRemoved;
+			totalTextLength = currentLength;
 
 			// contextUpdate selection and caret columns: shift start/end columns on first/last lines
 			if (!shiftDown)
 			{
 				// indenting increases columns on start and end lines
 				if (startLine >= 0 && startLine < (i32)lines.size())
-					selectionStartColumn = startCol + indentLen;
+					selectionStartColumn = startCol + startLineAdded;
 				
 				if (endLine >= 0 && endLine < (i32)lines.size())
-					selectionEndColumn = endCol + indentLen;
+					selectionEndColumn = endCol + endLineAdded;
 			}
 			else
 			{
 				// unindent decreases columns on start and end lines (clamp to 0)
-				// need to recompute how many chars were removed from start/end lines specifically.
-				// simplify: clamp by indentLen (safe and consistent)
 				if (startLine >= 0 && startLine < (i32)lines.size())
-					selectionStartColumn = std::max<i32>(0, startCol - indentLen);
+					selectionStartColumn = std::max<i32>(0, startCol - startLineRemoved);
 				
 				if (endLine >= 0 && endLine < (i32)lines.size())
-					selectionEndColumn = std::max<i32>(0, endCol - indentLen);
+					selectionEndColumn = std::max<i32>(0, endCol - endLineRemoved);
 			}
 
 			// place caret at end of selection
@@ -2530,7 +2581,10 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			caretVisualLineIndex = (size_t)-1;
 			firstDirtyLine = 0;
 			forceLayoutUpdate = true;
-			textChanged = true;
+			textChanged = totalAdded > 0 || totalRemoved > 0;
+
+			if (totalAdded > 0 || totalRemoved > 0)
+				pushUndoSnapshot();
 		}
 		else
 		{
@@ -2555,7 +2609,6 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			{
 				// shift+Tab single-line unindent: remove up to indentLen chars from start of current line
 				undoTypingActive = false;
-				pushUndoSnapshot();
 
 				auto& line = lines[currentLine];
 				i32 removed = 0;
@@ -2615,6 +2668,7 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 					firstDirtyLine = 0;
 					forceLayoutUpdate = true;
 					textChanged = true;
+					pushUndoSnapshot();
 				}
 			}
 		}
@@ -2659,16 +2713,23 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 	}
 	else if (ev.key.code == KeyCode::Backspace)
 	{
+		bool didEdit = false;
+
 		if (selectionActive)
 		{
-			deleteSelection();
+			didEdit = deleteSelection();
 		}
 		else if (caretColumn > 0)
 		{
 			lines[currentLine].erase(lines[currentLine].begin() + caretColumn - 1);
 			caretColumn--;
+
+			if (totalTextLength > 0)
+				totalTextLength--;
+
 			textChanged = true;
 			markLineDirty(currentLine);
+			didEdit = true;
 		}
 		else if (currentLine > 0)
 		{
@@ -2676,8 +2737,14 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			lines[currentLine - 1].insert(lines[currentLine - 1].end(), lines[currentLine].begin(), lines[currentLine].end());
 			lines.erase(lines.begin() + currentLine);
 			currentLine--;
+
+			// joining lines removes the newline separator
+			if (totalTextLength > 0)
+				totalTextLength--;
+
 			textChanged = true;
 			markLineDirty(currentLine);
+			didEdit = true;
 
 			visualLines.clear();
 			lineVisuals.resize(lines.size());
@@ -2688,6 +2755,12 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			caretVisualLineIndex = (size_t)-1;
 			firstDirtyLine = 0;
 			forceLayoutUpdate = true;
+		}
+
+		if (didEdit)
+		{
+			undoTypingActive = false;
+			pushUndoSnapshot();
 		}
 
 		if (textChanged)
@@ -2702,22 +2775,35 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 	}
 	else if (ev.key.code == KeyCode::Delete)
 	{
+		bool didEdit = false;
+
 		if (selectionActive)
 		{
-			deleteSelection();
+			didEdit = deleteSelection();
 		}
 		else if (caretColumn < lines[currentLine].size())
 		{
 			lines[currentLine].erase(lines[currentLine].begin() + caretColumn);
+
+			if (totalTextLength > 0)
+				totalTextLength--;
+
 			textChanged = true;
 			markLineDirty(currentLine);
+			didEdit = true;
 		}
 		else if (currentLine < lines.size() - 1)
 		{
 			lines[currentLine].insert(lines[currentLine].end(), lines[currentLine + 1].begin(), lines[currentLine + 1].end());
 			lines.erase(lines.begin() + currentLine + 1);
+
+			// joining lines removes the newline separator
+			if (totalTextLength > 0)
+				totalTextLength--;
+
 			textChanged = true;
 			markLineDirty(currentLine);
+			didEdit = true;
 
 			visualLines.clear();
 			lineVisuals.resize(lines.size());
@@ -2728,6 +2814,12 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			caretVisualLineIndex = (size_t)-1;
 			firstDirtyLine = 0;
 			forceLayoutUpdate = true;
+		}
+
+		if (didEdit)
+		{
+			undoTypingActive = false;
+			pushUndoSnapshot();
 		}
 
 		if (textChanged)
@@ -2917,6 +3009,9 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 		if (selectionActive && !str.empty())
 		{
 			deleteSelection();
+			undoTypingActive = false;
+			pushUndoSnapshot();
+			textChanged = true;
 
 			char* str8 = nullptr;
 			
@@ -2924,7 +3019,6 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			{
 				clipboardSetText(str8);
 				delete[] str8;
-				textChanged = true;
 			}
 		}
 	}

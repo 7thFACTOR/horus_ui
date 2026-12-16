@@ -49,6 +49,34 @@ void TextUndoStack::push(State&& state)
 	}
 }
 
+void TextUndoStack::replaceCurrent(const State& state)
+{
+	if (m_history.empty() || m_pos == npos)
+	{
+		push(state);
+		return;
+	}
+
+	if (m_pos + 1 < m_history.size())
+		m_history.erase(m_history.begin() + (m_pos + 1), m_history.end());
+
+	m_history[m_pos] = state;
+}
+
+void TextUndoStack::replaceCurrent(State&& state)
+{
+	if (m_history.empty() || m_pos == npos)
+	{
+		push(std::move(state));
+		return;
+	}
+
+	if (m_pos + 1 < m_history.size())
+		m_history.erase(m_history.begin() + (m_pos + 1), m_history.end());
+
+	m_history[m_pos] = std::move(state);
+}
+
 bool TextUndoStack::canUndo() const noexcept
 {
 	return m_history.size() > 0 && m_pos != npos && m_pos > 0;

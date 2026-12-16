@@ -20,7 +20,7 @@ static bool utf8To32(const char* utf8Str, Utf32String& outUtf32Str)
 			std::back_inserter(outUtf32Str));
 	}
 
-	catch (utf8::invalid_utf8 ex)
+	catch (const utf8::exception&)
 	{
 		return false;
 	}
@@ -40,7 +40,7 @@ static bool utf32To8(const Utf32String& utf32Str, char** outUtf8Str)
 			std::back_inserter(chars));
 	}
 
-	catch (utf8::invalid_utf8 ex)
+	catch (const utf8::exception&)
 	{
 		return false;
 	}
@@ -70,7 +70,7 @@ static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str,
 			std::back_inserter(chars));
 	}
 
-	catch (utf8::invalid_utf8 ex)
+	catch (const utf8::exception&)
 	{
 		if (maxUtf8StrLen > 0)
 			((char*)outUtf8Str)[0] = 0;
@@ -83,7 +83,7 @@ static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str,
 		if (maxUtf8StrLen > 0)
 			((char*)outUtf8Str)[0] = 0;
 
-		return false;
+		return true;
 	}
 
 	size_t copyCount = maxUtf8StrLen > 0
@@ -118,7 +118,7 @@ static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char
 			std::back_inserter(chars));
 	}
 
-	catch (utf8::invalid_utf8 ex)
+	catch (const utf8::exception&)
 	{
 		if (maxOutUtf8StrSize > 0)
 			((char*)outUtf8Str)[0] = 0;
@@ -131,7 +131,7 @@ static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char
 		if (maxOutUtf8StrSize > 0)
 			((char*)outUtf8Str)[0] = 0;
 
-		return false;
+		return true;
 	}
 
 	size_t copyCount = maxOutUtf8StrSize > 0

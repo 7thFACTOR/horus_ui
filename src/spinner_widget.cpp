@@ -113,6 +113,7 @@ void spinner(SpinnerStyle style, f32 size, f32 speed)
 	if (ctx->widget.hasNextHeight)
 	{
 		diameter = ctx->widget.nextHeight;
+		ctx->widget.hasNextHeight = false;
 	}
 	else
 	{
@@ -141,8 +142,13 @@ void spinner(SpinnerStyle style, f32 size, f32 speed)
 
 	addWidget(diameter, false);
 
-	if (!ctx->widget.visible)
+	ctx->widget.visible = true;
+
+	if (ctx->widget.rect.outside(ctx->renderer.getClipRect()))
+	{
+		ctx->widget.visible = false;
 		return;
+	}
 
 	forceRepaint();
 

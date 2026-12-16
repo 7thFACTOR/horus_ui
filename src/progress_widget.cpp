@@ -24,26 +24,29 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 		showText && useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 	buttonBehavior();
 
-	const bool isSubUnit = value <= 1.0f && maxValue == 0.0f;
+	const bool isSubUnit = maxValue <= 0.0f;
 	const bool isIndeterminate = value < 0;
 
-	if (isSubUnit)
+	if (!isIndeterminate)
 	{
-		value = std::min(value, 1.0f);
-	}
-	else
-	{
-		value = std::min(value, maxValue);
+		if (isSubUnit)
+			value = std::clamp(value, 0.0f, 1.0f);
+		else
+			value = std::clamp(value, 0.0f, maxValue);
 	}
 
 	f32 percentFilled = isSubUnit ? value : value / maxValue;
+	percentFilled = std::clamp(percentFilled, 0.0f, 1.0f);
 	f32 percentValueWidth = percentFilled * ctx->widget.rect.width;
 	f32 animPosX = 0;
 
 	if (isIndeterminate)
 	{
 		percentValueWidth = ctx->widget.rect.width / 6;
-		animPosX = fmodf(ctx->totalTime * fabsf(value) * 1500.0f + ctx->widget.rect.width + percentValueWidth, ctx->widget.rect.width + percentValueWidth) - percentValueWidth;
+		f32 animSpan = ctx->widget.rect.width + percentValueWidth;
+
+		if (animSpan > 0.0f)
+			animPosX = fmodf(ctx->totalTime * fabsf(value) * 1500.0f + animSpan, animSpan) - percentValueWidth;
 	}
 
 	auto backElemState = &backElem.normalState();

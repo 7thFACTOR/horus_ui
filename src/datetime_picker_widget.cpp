@@ -196,21 +196,7 @@ static void dateTimePickerHeader(DateTimePickerState& state)
 		dateTimeShiftViewMonth(state, 1);
 }
 
-static void dateTimeDrawSelectedDayOutline(const DateTime& dateTime, i32 year, i32 month, i32 day)
-{
-	if (dateTime.year != year || dateTime.month != month || dateTime.day != day || !ctx->widget.visible)
-		return;
-
-	auto& accentElem = ctx->theme->getElement(WidgetElementId::SliderKnob);
-	Color accentColor = accentElem.normalState().color;
-	LineStyle oldLineStyle = ctx->renderer.currentLineStyle;
-
-	ctx->renderer.cmdSetLineStyle(LineStyle(accentColor, ctx->scale));
-	ctx->renderer.cmdDrawRectangle(widgetGetRect());
-	ctx->renderer.cmdSetLineStyle(oldLineStyle);
-}
-
-static bool dateTimePickerDay(const char* label, bool selected, const Color& accentColor)
+static bool dateTimePickerDay(const char* label, bool selected)
 {
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::LabelBody);
 	auto& bodyState = bodyElem.normalState();
@@ -242,18 +228,18 @@ static bool dateTimePickerDay(const char* label, bool selected, const Color& acc
 
 		if (ctx->widget.pressed)
 			backgroundState = &selectableElem.pressedState();
-		else if (ctx->widget.hovered)
+		else if (ctx->widget.hovered || selected)
 			backgroundState = &selectableElem.hoveredState();
 
-		if (ctx->widget.hovered || ctx->widget.pressed)
+		if (ctx->widget.hovered || ctx->widget.pressed || selected)
 		{
 			ctx->renderer.cmdSetColor(tintApply(backgroundState->color, TintColorType::Body));
 			ctx->renderer.cmdDrawImageBordered(backgroundState->image, backgroundState->border, ctx->widget.rect, ctx->scale);
 		}
 
-		Color textColor = selected
-			? accentColor
-			: (ctx->widget.hovered || ctx->widget.pressed ? backgroundState->textColor : bodyState.textColor);
+		Color textColor = ctx->widget.hovered || ctx->widget.pressed || selected
+			? backgroundState->textColor
+			: bodyState.textColor;
 
 		ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
 		ctx->renderer.cmdSetFont(useFont);
@@ -284,8 +270,6 @@ static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& stat
 	// the calendar starts on Monday
 	i32 firstDayOffset = (dateTimeDayOfWeek(state.viewYear, state.viewMonth, 1) + 6) % 7;
 	i32 daysInMonth = dateTimeDaysInMonth(state.viewYear, state.viewMonth);
-	auto& accentElem = ctx->theme->getElement(WidgetElementId::SliderKnob);
-	Color accentColor = accentElem.normalState().color;
 
 	for (i32 row = 0; row < 6; row++)
 	{
@@ -313,7 +297,7 @@ static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& stat
 
 			snprintf(cellLabel, sizeof(cellLabel), "%d##dtDay%d", day, cellIndex);
 
-			bool clicked = dateTimePickerDay(cellLabel, selected, accentColor);
+			bool clicked = dateTimePickerDay(cellLabel, selected);
 
 			if (clicked)
 			{
@@ -322,8 +306,6 @@ static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& stat
 				dateTime.day = day;
 				changed = true;
 			}
-
-			dateTimeDrawSelectedDayOutline(dateTime, state.viewYear, state.viewMonth, day);
 		}
 
 		sameLineGroupEnd();
@@ -426,6 +408,8 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 
 	ctx->setLabelAndId(id);
 	auto pickerId = ctx->id;
+	char popupId[64];
+	snprintf(popupId, sizeof(popupId), "##dtPopup_%llu", (unsigned long long)pickerId);
 	auto& pickerState = ctx->dateTimePickerStates[pickerId];
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ButtonBody);
 	auto& btnBodyNormalState = btnBodyElem.normalState();
@@ -491,14 +475,17 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 		popupOpen = true;
 		pickerState.popupValue = displayValue;
 
+		idPush(popupId);
 		auto& innerState = ctx->dateTimePickerStates[dateTimePickerChildStateId("##dtInner")];
+		idPop();
 		innerState.viewYear = displayValue.year;
 		innerState.viewMonth = displayValue.month;
 	}
 
 	if (popupOpen)
 	{
-		popupBegin("##dtPopup", ctx->settings.dateTimePickerPopupWidth, PopupFlags::BelowLastWidget);
+		popupBegin(popupId, ctx->settings.dateTimePickerPopupWidth, PopupFlags::BelowLastWidget);
+		idPush(popupId);
 
 		bool hasApplyButtons = has(flags, DateTimePickerFlags::PopupApplyButtons);
 		bool mustClose = popupMustClose()
@@ -537,6 +524,7 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 			dateTimePicker("##dtInner", inOutDateTime, flags);
 		}
 
+		idPop();
 		space();
 		popupEnd();
 	}

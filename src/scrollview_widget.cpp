@@ -176,7 +176,9 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 
 	ctx->id = genId(id);
 
-	if (height <= 0.0f)
+	bool autoHeight = height <= 0.0f;
+
+	if (autoHeight)
 	{
 		// use remaining height in layout
 		height = layoutGetRemainingHeight();
@@ -188,17 +190,15 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 		}
 	}
 
-	if (ctx->settings.scaleScrollViewHeight)
+	// layoutGetRemainingHeight already returns physical pixels
+	if (ctx->settings.scaleScrollViewHeight && !autoHeight)
 		height *= ctx->scale;
 
 	auto& scrollViewState = ctx->scrollViewState[ctx->id];
 	scrollViewState.height = height;
 	scrollViewState.disabled = widgetGetDisabled();
 
-	// do NOT override the vertical virtual size here.
-	// let beginVirtualListContent(...) set the total virtual height when used.
-	// preserve any provided horizontal virtual size, but leave virtualSize.y as-is (0 = auto).
-	scrollViewState.virtualSize.x = virtualSize.x;
+	scrollViewState.virtualSize = virtualSize;
 
 	scrollViewState.id = ctx->id;
 	scrollViewState.flags = flags;
@@ -293,6 +293,8 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 		useOffset.y = std::min(useOffset.y, scrollViewState.vertical.scrollMax);
 	}
 
+	scrollViewState.appliedScrollOffset = useOffset;
+
 	ctx->maxContentWidthStack.push_back(ctx->maxContentWidth);
 	ctx->maxContentWidth = 0.0f;
 
@@ -334,7 +336,7 @@ Point scrollViewEnd()
 	auto scrollViewScrollBarElemStateH = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarH).normalState();
 	auto& scrollViewScrollBarElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarV).normalState();
 
-	f32 scrollContentH = ctx->maxContentWidth - rectNoBorders.x - internalPadding.x + scrollViewState.horizontal.scrollOffset;
+	f32 scrollContentH = ctx->maxContentWidth - rectNoBorders.x - internalPadding.x + scrollViewState.appliedScrollOffset.x;
 
 	if (scrollViewState.virtualSize.x > scrollContentH)
 		scrollContentH = scrollViewState.virtualSize.x;
@@ -355,7 +357,7 @@ Point scrollViewEnd()
 
 	f32 availableWidth = rectNoBorders.width - padding.x * 2.0f;
 
-	if (scrollContentSizeV > rectNoBorders.height)
+	if (contentSizeForClamp > rectNoBorders.height)
 	{
 		availableWidth -= scrollViewScrollBarElemStateV.width * ctx->scale;
 	}
@@ -364,20 +366,6 @@ Point scrollViewEnd()
 		!has(scrollViewState.flags, ScrollViewFlags::NoHorizontalScroll)
 		&& ((scrollViewState.virtualSize.x > 0 && scrollViewState.virtualSize.x > availableWidth) || scrollContentH > availableWidth);
 
-	if (has(scrollViewState.flags, ScrollViewFlags::NoPadding))
-	{
-		static int dbgOnce = 0;
-		if (dbgOnce++ < 5)
-		{
-			auto dbgClip = ctx->renderer.getClipRect();
-			std::printf("[TBL] rect=[%.1f,%.1f %.1fx%.1f] clip=[%.1f,%.1f %.1fx%.1f] contentH=%.1f availW=%.1f vbarW=%.1f hbar=%d\n",
-				rectNoBorders.x, rectNoBorders.y, rectNoBorders.width, rectNoBorders.height,
-				dbgClip.x, dbgClip.y, dbgClip.width, dbgClip.height,
-				scrollContentH, availableWidth, scrollViewScrollBarElemStateV.width * ctx->scale,
-				hasHorizontalScrollbar);
-		}
-	}
-
 	f32 scrollAreaV = rectNoBorders.height;
 
 	if (hasHorizontalScrollbar)
@@ -385,8 +373,9 @@ Point scrollViewEnd()
 		scrollAreaV -= scrollViewScrollBarElemStateH.height * ctx->scale;
 	}
 
-	bool hasVerticalScrollbar = scrollContentSizeV > scrollAreaV;
+	bool hasVerticalScrollbar = contentSizeForClamp > scrollAreaV;
 	scrollViewState.vertical.wasVisible = hasVerticalScrollbar;
+	scrollViewState.horizontal.wasVisible = hasHorizontalScrollbar;
 
 	if (hasVerticalScrollbar)
 	{
@@ -436,8 +425,6 @@ Point scrollViewEnd()
             }
         }
 
-		scrollViewState.horizontal.wasVisible = hasHorizontalScrollbar; // persist visibility for next frame reservation
-
 		// auto scroll to the focused widget if curent widget changed
 		if (ctx->focusChanged && ctx->widget.focusedId == ctx->id)
 		{
@@ -448,7 +435,7 @@ Point scrollViewEnd()
 		}
 
 		// draw scrollbar if content is bigger than scroll view
-		if (scrollContentSizeV > scrollAreaV)
+		if (hasVerticalScrollbar)
 		{
 			auto scrollViewScrollBarElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarV).normalState();
 			auto scrollViewScrollThumbElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollThumbV).normalState();
@@ -581,7 +568,7 @@ Point scrollViewEnd()
 		f32 scrollBarWidth = rectNoBorders.width - scrollViewScrollBarElemStateH.border * ctx->scale * 2.0f;
 		f32 scrollBarWidthFull = rectNoBorders.width;
 
-		if (scrollContentSizeV > rectNoBorders.height)
+		if (hasVerticalScrollbar)
 		{
 			auto& scrollViewScrollThumbElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollThumbV).normalState();
 			scrollBarWidth -= scrollViewScrollBarElemStateV.width * ctx->scale;

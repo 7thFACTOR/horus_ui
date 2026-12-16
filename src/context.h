@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <mutex>
 #include "types.h"
@@ -23,6 +24,8 @@ struct PerfProfilerCaptureState
 	bool frameOpen = false;
 	bool autoFrame = false;
 	u32 currentContextFrame = 0;
+	u32 maxFinishedFrames = 240;
+	u32 maxBlocksPerFrame = 50000;
 	u32 nextFrameNumber = 1;
 	f64 frameStartTime = 0.0;
 	PerfProfilerFrame currentFrame;
@@ -45,7 +48,7 @@ struct Context
 
 	// Global general state
 	f32 totalTime = 0;
-	u32 frameCount = 0;
+	std::atomic<u32> frameCount = 0;
 	std::chrono::high_resolution_clock::time_point frameStartTime;
 	bool frameTimeRecorded = false;
 	f32 lastFrameTimeMs = 0.0f;
@@ -197,7 +200,7 @@ struct Context
 	Rect tabGroupWidgetRect;
 
 	// Custom file dialog
-	std::unordered_map<WidgetId, CustomFileDialogState> customFileDialogs;
+	std::unordered_map<WidgetId, CustomFileDialogState*> customFileDialogs;
 
 	// Animation editor
 	std::unordered_map<WidgetId, AnimationEditorWidgetState> animationEditorStates;

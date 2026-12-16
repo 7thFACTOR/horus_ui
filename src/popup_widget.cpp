@@ -16,8 +16,12 @@ void popupBegin(
 	widgetPushDisabled(widgetGetDisabled());
 	ctx->id = genId(id);
 
+	if (ctx->popupIndex >= ctx->popupStack.size())
+		ctx->popupStack.resize(ctx->popupIndex + 1);
+
 	auto& popup = ctx->popupStack[ctx->popupIndex];
 
+	popup.savedWidgetRect = ctx->widget.rect;
 	popup.lastUsedFrame = ctx->frameCount;
 	popup.flags = flags;
 
@@ -39,15 +43,19 @@ void popupBegin(
 		has(flags, PopupFlags::IsMenu) || parentOnUpperLayer
 			? DrawCmdLayerType::Overlay
 			: DrawCmdLayerType::Foreground);
+	popup.drawCmdStart = ctx->renderer.currentDrawCmdLayer
+		? ctx->renderer.currentDrawCmdLayer->size()
+		: 0;
 	ctx->popupIndex++;
 
-	// not active, first show, do not render anything, next frame
+	// not active, first show: measure this frame but discard only the popup
+	// draw commands so the rest of the ui keeps rendering without a blank frame
 	if (!popup.active)
 	{
-		skipFrame();
 		popup.active = true;
 		popup.height = 0;
 		popup.widgetElementId = widgetElementId;
+		popup.discardDrawCommands = true;
 	}
 
 	if (has(flags, PopupFlags::BelowLastWidget))
@@ -168,6 +176,9 @@ void popupBegin(
 
 void popupEnd()
 {
+	if (ctx->popupIndex == 0)
+		return;
+
 	auto& popup = ctx->popupStack[ctx->popupIndex - 1];
 
 	if (ctx->sameLine.wasEnabled)
@@ -199,7 +210,7 @@ void popupEnd()
 		// popup drag by mouse
 		if (popup.startedToDrag || popup.draggingPopup)
 		{
-			auto mousePos = ctx->settings.services.getAbsoluteMousePosition();
+			Point mousePos = ctx->mousePosition;
 
 			if (popup.startedToDrag
 				&& popup.lastMouseDownPoint.getDistance(mousePos) >= ctx->settings.movePopupMaxDistanceTrigger
@@ -240,11 +251,25 @@ void popupEnd()
 	auto& bodyElemState = popupElem.normalState();
 	f32 bodyPaddingY = popupElem.currentStyle->getParameter("paddingY", 0.0f) * ctx->scale;
 	popup.height = (ctx->position.y - ctx->layout.savedPosition.y) + bodyElemState.border * 2.0f * ctx->scale + bodyPaddingY * 2.0f;
-	
+
+	// discard the first-frame popup commands while the popup layer is still active
+	if (popup.discardDrawCommands && ctx->renderer.currentDrawCmdLayer)
+	{
+		if (ctx->renderer.currentDrawCmdLayer->size() > popup.drawCmdStart)
+		{
+			ctx->renderer.currentDrawCmdLayer->erase(
+				ctx->renderer.currentDrawCmdLayer->begin() + (ptrdiff_t)popup.drawCmdStart,
+				ctx->renderer.currentDrawCmdLayer->end());
+		}
+
+		popup.discardDrawCommands = false;
+	}
+
 	ctx->position = ctx->layout.savedPosition;
 	ctx->renderer.popClipRect();
 	ctx->renderer.popWindowDrawCmdLayer();
 	widgetPopPosition();
+	ctx->widget.rect = popup.savedWidgetRect;
 	layoutPop();
 
 	if (popup.layerIncremented)
@@ -256,11 +281,14 @@ void popupEnd()
 
 void popupClose()
 {
+	if (ctx->popupIndex == 0)
+		return;
+
 	auto& popup = ctx->popupStack[(size_t)ctx->popupIndex - 1];
 
 	popup.active = false;
 
-	if (!has(popup.flags, PopupFlags::SameLayer))
+	if (popup.layerIncremented)
 		layerDecrementWindowMaxLayerIndex();
 
 	if (!has(popup.flags, PopupFlags::SameLayer))
@@ -282,13 +310,12 @@ void popupClose()
 		windowReleaseCapture();
 	}
 
-	skipFrame();
 	forceRepaint();
 }
 
 bool popupClickedOutside()
 {
-	if (ctx->event.type != InputEvent::Type::MouseDown)
+	if (ctx->event.type != InputEvent::Type::MouseDown || ctx->popupIndex == 0)
 		return false;
 
 	if (ctx->layout.type == LayoutType::Generic
@@ -317,6 +344,9 @@ bool popupClickedOutside()
 
 bool popupMouseOutside()
 {
+	if (ctx->popupIndex == 0)
+		return false;
+
 	if (ctx->layout.type == LayoutType::Generic
 		&& ctx->isActiveLayer())
 	{
@@ -339,6 +369,9 @@ bool popupMouseOutside()
 
 bool popupPressedEscape()
 {
+	if (ctx->popupIndex == 0)
+		return false;
+
 	auto& popup = ctx->popupStack[ctx->popupIndex - 1];
 
 	if (popup.alreadyClosedWithEscape)

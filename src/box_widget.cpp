@@ -58,7 +58,15 @@ void boxBeginUserElement(
 	WidgetStateType state,
 	f32 customHeight)
 {
-	auto elem = ctx->theme->userElements[userElementName];
+	ThemeElement* elem = nullptr;
+
+	if (userElementName)
+	{
+		auto iter = ctx->theme->userElements.find(userElementName);
+
+		if (iter != ctx->theme->userElements.end())
+			elem = iter->second;
+	}
 
 	if (!elem)
 		elem = &ctx->theme->getElement(WidgetElementId::TextInputBody);

@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <deque>
+#include <cstdlib>
 #include "horus.h"
 
 #ifdef _LINUX
@@ -198,25 +199,65 @@ struct DrawCommand
 
 	DrawCommand& operator = (const DrawCommand& other)
 	{
+		if (this == &other)
+			return *this;
+
 		type = other.type;
-		data.drawRect = other.data.drawRect;
-		data.drawQuad = other.data.drawQuad;
-		data.drawLine = other.data.drawLine;
-		data.drawPolyLine = other.data.drawPolyLine;
-		data.drawText = other.data.drawText;
-		data.drawImageBordered = other.data.drawImageBordered;
-		data.drawQuad4Colors = other.data.drawQuad4Colors;
-		data.drawTriangle = other.data.drawTriangle;
-		data.clipRect = other.data.clipRect;
-		data.clipToParent = other.data.clipToParent;
-		data.popClipRect = other.data.popClipRect;
-		data.setTexture = other.data.setTexture;
-		data.color = other.data.color;
-		data.font = other.data.font;
-		data.textStyle = other.data.textStyle;
-		data.lineStyle = other.data.lineStyle;
-		data.fillStyle = other.data.fillStyle;
-		data.callback = other.data.callback;
+
+		switch (type)
+		{
+		case Type::DrawRect:
+			data.drawRect = other.data.drawRect;
+			break;
+		case Type::DrawQuad:
+			data.drawQuad = other.data.drawQuad;
+			break;
+		case Type::DrawQuad4Colors:
+			data.drawQuad4Colors = other.data.drawQuad4Colors;
+			break;
+		case Type::DrawImageBordered:
+			data.drawImageBordered = other.data.drawImageBordered;
+			break;
+		case Type::DrawLine:
+			data.drawLine = other.data.drawLine;
+			break;
+		case Type::DrawPolyLine:
+			data.drawPolyLine = other.data.drawPolyLine;
+			break;
+		case Type::DrawText:
+			data.drawText = other.data.drawText;
+			break;
+		case Type::DrawSolidTriangle:
+			data.drawTriangle = other.data.drawTriangle;
+			break;
+		case Type::ClipRect:
+			data.clipRect = other.data.clipRect;
+			break;
+		case Type::SetTexture:
+			data.setTexture = other.data.setTexture;
+			break;
+		case Type::SetColor:
+		case Type::ClearBackground:
+			data.color = other.data.color;
+			break;
+		case Type::SetFont:
+			data.font = other.data.font;
+			break;
+		case Type::SetTextStyle:
+			data.textStyle = other.data.textStyle;
+			break;
+		case Type::SetLineStyle:
+			data.lineStyle = other.data.lineStyle;
+			break;
+		case Type::SetFillStyle:
+			data.fillStyle = other.data.fillStyle;
+			break;
+		case Type::Callback:
+			data.callback = other.data.callback;
+			break;
+		default:
+			break;
+		}
 
 		return *this;
 	}
@@ -614,6 +655,7 @@ struct PopupState
 	bool alreadyClickedOnSomething = false;
 	bool alreadyClosedWithEscape = false;
 	bool active = false;
+	Rect savedWidgetRect;
 	u32 lastUsedFrame = 0; // the last frame this popup was begun, used to drop popups that stop being drawn
 	i32 oldZOrder = 0;
 	bool startedToDrag = false;
@@ -624,6 +666,8 @@ struct PopupState
 	Point lastMousePoint;
 	std::vector<u32> savedSameLineInfoIndexStack;
 	bool layerIncremented = false;
+	size_t drawCmdStart = 0;
+	bool discardDrawCommands = false;
 };
 
 struct CircularSliderState
@@ -646,6 +690,7 @@ struct TooltipState
 	bool show = false;
 	bool wasShown = false;
 	bool closeTooltipPopup = false;
+	bool customPopupOpen = false;
 	bool ctrlDown = false;
 	f32 offsetFromCursor = 18.0f;
 };
@@ -670,6 +715,7 @@ struct ScrollViewState
 	ScrollbarState vertical;
 	ScrollbarState horizontal;
 	Point scrollOffset;
+	Point appliedScrollOffset;
 	Point lastMousePos;
 
 	// Transient layout data (reset/set every frame in scrollViewBegin)
@@ -946,6 +992,7 @@ struct AnimationEditorWidgetState
 	};
 
 	DragType dragType = DragType::None;
+	MouseButton dragButton = MouseButton::Left;
 	i32 dragChannel = -1;
 	i32 dragKey = -1;
 	i32 dragComponent = -1;
@@ -993,6 +1040,7 @@ struct SequencerWidgetState
 	};
 
 	DragType dragType = DragType::None;
+	MouseButton dragButton = MouseButton::Left;
 	i32 dragTrack = -1;
 	i32 dragSegment = -1;
 	Point dragStartMouse;
@@ -1017,6 +1065,7 @@ struct PerfProfilerWidgetState
 	};
 
 	DragType dragType = DragType::None;
+	MouseButton dragButton = MouseButton::Left;
 	Point dragStartMouse;
 	f32 dragStartViewStart = 0;
 	f32 dragStartScrollY = 0;

@@ -3,6 +3,7 @@
 #include "builtin_font_data.h"
 #include "builtin_image_data.h"
 #include "util.h"
+#include <cmath>
 #include <math.h>
 
 namespace hui {

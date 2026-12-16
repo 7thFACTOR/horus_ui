@@ -31,6 +31,7 @@ struct Theme
 		Font font;
 		std::string name;
 		std::string filename;
+		u32 id = 0;
 		u32 size = 0;
 		u32 usageCount = 0;
 	};
@@ -63,6 +64,7 @@ struct Theme
 	ThemeElement elements[(u32)WidgetElementId::Count];
 	std::unordered_map<std::string, ThemeElement*> userElements;
 	std::unordered_map<std::string, std::string> userSettings;
+	u32 nextFontVariationId = 1;
 	bool atlasDirty = false;
 };
 

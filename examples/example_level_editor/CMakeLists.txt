@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.5)
 include(../CMakeUtils.cmake)
 
-set(PROJECT_NAME "examples_level_editor")
+set(PROJECT_NAME "example_level_editor")
 
 add_source_group(src ./ SRCS)
 add_source_group(horus ../../src HUI_SRCS)

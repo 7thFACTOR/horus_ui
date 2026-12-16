@@ -125,9 +125,6 @@ bool textInput(
 		&& ctx->widget.focused
 		&& ctx->isActiveLayer();
 
-	ctx->textInput.themeElement = bodyElem;
-	ctx->textInput.font = useFont;
-
 	if (ctx->widget.disabled)
 	{
 		bodyElemState = &bodyElem->getState(WidgetStateType::Disabled);
@@ -207,13 +204,13 @@ bool textInput(
 	if (ctx->focusChanged
 		&& ctx->id == ctx->widget.focusedId)
 	{
-		ctx->textInput.editNow = true;
-		isEditingThis = 0 != ctx->textInput.id;
 		ctx->textInput.selectAllOnFocus = true;
+		isEditingThis = ctx->isActiveLayer() && !ctx->widget.disabled;
 
 		if (isEditingThis)
 		{
 			ctx->textInput.id = ctx->id;
+			ctx->textInput.editNow = true;
 		}
 	}
 
@@ -227,15 +224,23 @@ bool textInput(
 		ctx->textInput.firstMouseDown = true;
 	}
 
-	if (ctx->textInput.editNow)
+	// keep the active editor's layout state in sync every frame so moving or
+	// resizing the window during editing does not leave stale hit-test geometry
+	if (ctx->textInput.id == ctx->id)
 	{
+		ctx->textInput.themeElement = bodyElem;
+		ctx->textInput.font = useFont;
 		ctx->textInput.password = password;
 		ctx->textInput.passwordCharUnicode = pwdStr;
 		ctx->textInput.rect = ctx->widget.rect;
 		ctx->textInput.clipRect = clipRect;
 		ctx->textInput.maxTextLength = maxLength;
-		ctx->textInput.selectionActive = false;
 		ctx->textInput.flags = flags;
+	}
+
+	if (ctx->textInput.editNow && ctx->textInput.id == ctx->id)
+	{
+		ctx->textInput.selectionActive = false;
 		ctx->textInput.scrollOffset = 0;
 		ctx->settings.services.utf8To32(text, ctx->textInput.text);
 		ctx->settings.services.utf8To32(defaultText, ctx->textInput.defaultText);
@@ -435,7 +440,7 @@ bool textInput(
 		ctx->settings.services.utf32To8NoAlloc(ctx->textInput.text.data(), ctx->textInput.text.size(), text, maxLength);
 	}
 
-	if (password && defaultText != textToDraw)
+	if (password && textToDraw)
 	{
 		u32 len = ctx->settings.services.utf8Length(textToDraw);
 		buildMaskedString(hiddenPwdText, maxHiddenCharLen, passwordChar, len);
@@ -533,7 +538,7 @@ bool textInput(
 			ctx->renderer.cmdDrawTextInBox(afterUtf8, Rect(startX + beforeSize.width + compSize.width, textRect.y, textRect.width, textRect.height), HAlignType::Left, VAlignType::Center, false, true);
 		}
 	}
-	else if (isEditingThis && ctx->textInput.selectionActive && !isEmptyText && defaultText != textToDraw)
+	else if (isEditingThis && ctx->textInput.selectionActive && !isEmptyText)
 	{
 		// draw text in segments: before selection, selected, after selection
 		i32 startSel = ctx->textInput.selectionBegin;

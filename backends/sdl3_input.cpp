@@ -3,7 +3,11 @@
 #include <string.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_vulkan.h>
+#ifdef __EMSCRIPTEN__
+#include <GLES3/gl3.h>
+#else
 #include <glad/gl.h>
+#endif
 #include <algorithm>
 
 #ifdef _LINUX
@@ -369,14 +373,17 @@ static bool sdl3ClipboardSetText(const char* text)
 
 static bool sdl3ClipboardGetText(char* outText, u32 maxTextSize)
 {
-	if (!SDL_HasClipboardText())
+	if (!outText || maxTextSize == 0 || !SDL_HasClipboardText())
 		return false;
 
 	char* txt = SDL_GetClipboardText();
 
 	if (txt)
 	{
-		memcpy(outText, txt, std::min((u32)strlen(txt) + 1, maxTextSize));
+		size_t len = strlen(txt);
+		size_t copyCount = std::min(len, (size_t)maxTextSize - 1);
+		memcpy(outText, txt, copyCount);
+		outText[copyCount] = 0;
 		SDL_free(txt);
 		return true;
 	}
@@ -395,16 +402,38 @@ static SdlWindowProxy* findSdlWindow(SDL_Window* wnd)
 	return nullptr;
 }
 
+static Point sdlMousePointToPixels(SDL_Window* wnd, f32 x, f32 y)
+{
+#ifdef __EMSCRIPTEN__
+	if (wnd)
+	{
+		int logicalW = 0, logicalH = 0, pixelW = 0, pixelH = 0;
+		SDL_GetWindowSize(wnd, &logicalW, &logicalH);
+		SDL_GetWindowSizeInPixels(wnd, &pixelW, &pixelH);
+
+		if (logicalW > 0 && logicalH > 0)
+		{
+			return {
+				x * (f32)pixelW / (f32)logicalW,
+				y * (f32)pixelH / (f32)logicalH };
+		}
+	}
+#endif
+
+	return { x, y };
+}
+
 // copies a utf-8 string into a fixed buffer, never splitting a codepoint
 static void copyTextInput(char* dst, size_t dstSize, const char* src)
 {
-	if (!dstSize)
+	if (!dstSize || !dst)
 		return;
 
 	size_t capacity = dstSize - 1;
+	size_t srcLen = strlen(src);
 	size_t i = 0;
 
-	while (src[i] && i < capacity)
+	while (i < srcLen && i < capacity)
 	{
 		u8 c = (u8)src[i];
 		size_t seqLen = 1;
@@ -413,8 +442,22 @@ static void copyTextInput(char* dst, size_t dstSize, const char* src)
 		else if ((c & 0xF0) == 0xE0) seqLen = 3;
 		else if ((c & 0xF8) == 0xF0) seqLen = 4;
 
-		if (i + seqLen > capacity)
-			break;
+		bool valid = seqLen == 1 || (i + seqLen <= srcLen && i + seqLen <= capacity);
+
+		if (valid && seqLen > 1)
+		{
+			for (size_t k = 1; k < seqLen; k++)
+			{
+				if (((u8)src[i + k] & 0xC0) != 0x80)
+				{
+					valid = false;
+					break;
+				}
+			}
+		}
+
+		if (!valid)
+			seqLen = 1;
 
 		memcpy(dst + i, src + i, seqLen);
 		i += seqLen;
@@ -435,9 +478,9 @@ static void addSdlEvent(SDL_Event& ev)
 			sdl3InputContext->addedMouseMove = true;
 			inputSetMouseMoved(true);
 			outEvent.type = InputEvent::Type::MouseMove;
-			outEvent.mouse.point.x = ev.motion.x;
-			outEvent.mouse.point.y = ev.motion.y;
 			outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.motion.windowID));
+			outEvent.mouse.point = sdlMousePointToPixels(
+				SDL_GetWindowFromID(ev.motion.windowID), ev.motion.x, ev.motion.y);
 			auto mods = SDL_GetModState();
 			outEvent.mouse.modifiers = KeyModifiers::None;
 			outEvent.mouse.modifiers |= (mods & SDL_KMOD_ALT) ? KeyModifiers::Alt : KeyModifiers::None;
@@ -453,11 +496,11 @@ static void addSdlEvent(SDL_Event& ev)
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
 	{
 		outEvent.type = InputEvent::Type::MouseDown;
-		outEvent.mouse.point.x = ev.button.x;
-		outEvent.mouse.point.y = ev.button.y;
+		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.button.windowID));
+		outEvent.mouse.point = sdlMousePointToPixels(
+			SDL_GetWindowFromID(ev.button.windowID), ev.button.x, ev.button.y);
 		outEvent.mouse.button = (MouseButton)(ev.button.button - 1);
 		outEvent.mouse.clickCount = ev.button.clicks;
-		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.button.windowID));
 		auto mods = SDL_GetModState();
 		outEvent.mouse.modifiers = KeyModifiers::None;
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_ALT) ? KeyModifiers::Alt : KeyModifiers::None;
@@ -469,8 +512,9 @@ static void addSdlEvent(SDL_Event& ev)
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 	{
 		outEvent.type = InputEvent::Type::MouseUp;
-		outEvent.mouse.point.x = ev.button.x;
-		outEvent.mouse.point.y = ev.button.y;
+		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.button.windowID));
+		outEvent.mouse.point = sdlMousePointToPixels(
+			SDL_GetWindowFromID(ev.button.windowID), ev.button.x, ev.button.y);
 		outEvent.mouse.button = (MouseButton)(ev.button.button - 1);
 		outEvent.mouse.clickCount = ev.button.clicks;
 		auto mods = SDL_GetModState();
@@ -478,18 +522,13 @@ static void addSdlEvent(SDL_Event& ev)
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_ALT) ? KeyModifiers::Alt : KeyModifiers::None;
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_SHIFT) ? KeyModifiers::Shift : KeyModifiers::None;
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_CTRL) ? KeyModifiers::Control : KeyModifiers::None;
-		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.button.windowID));
 		break;
 	}
 	case SDL_EVENT_MOUSE_WHEEL:
 	{
 		outEvent.type = InputEvent::Type::MouseWheel;
-		f32 x, y;
-		SDL_GetMouseState(&x, &y);
-		outEvent.mouse.point.x = x;
-		outEvent.mouse.point.y = y;
-		outEvent.mouse.button = (MouseButton)(ev.button.button - 1);
-		outEvent.mouse.clickCount = ev.button.clicks;
+		SDL_Window* wheelWnd = SDL_GetWindowFromID(ev.wheel.windowID);
+		outEvent.mouse.point = sdlMousePointToPixels(wheelWnd, ev.wheel.mouse_x, ev.wheel.mouse_y);
 		outEvent.mouse.wheel.x = ev.wheel.x;
 		outEvent.mouse.wheel.y = ev.wheel.y;
 		auto mods = SDL_GetModState();
@@ -497,7 +536,7 @@ static void addSdlEvent(SDL_Event& ev)
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_ALT) ? KeyModifiers::Alt : KeyModifiers::None;
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_SHIFT) ? KeyModifiers::Shift : KeyModifiers::None;
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_CTRL) ? KeyModifiers::Control : KeyModifiers::None;
-		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.wheel.windowID));
+		outEvent.window = findSdlWindow(wheelWnd);
 		break;
 	}
 	case SDL_EVENT_KEY_DOWN:
@@ -535,6 +574,7 @@ static void addSdlEvent(SDL_Event& ev)
 		break;
 	case SDL_EVENT_DROP_FILE:
 		outEvent.type = InputEvent::Type::OsDragDrop;
+		outEvent.drop = InputEvent::OsDragDropData();
 		outEvent.drop.type = InputEvent::OsDragDropData::Type::DropFile;
 		outEvent.drop.filename = new char[strlen(ev.drop.data) + 1];
 		strcpy(outEvent.drop.filename, ev.drop.data);
@@ -542,6 +582,7 @@ static void addSdlEvent(SDL_Event& ev)
 		break;
 	case SDL_EVENT_DROP_TEXT:
 		outEvent.type = InputEvent::Type::OsDragDrop;
+		outEvent.drop = InputEvent::OsDragDropData();
 		outEvent.drop.type = InputEvent::OsDragDropData::Type::DropText;
 		outEvent.drop.filename = new char[strlen(ev.drop.data) + 1];
 		strcpy(outEvent.drop.filename, ev.drop.data);
@@ -549,11 +590,13 @@ static void addSdlEvent(SDL_Event& ev)
 		break;
 	case SDL_EVENT_DROP_BEGIN:
 		outEvent.type = InputEvent::Type::OsDragDrop;
+		outEvent.drop = InputEvent::OsDragDropData();
 		outEvent.drop.type = InputEvent::OsDragDropData::Type::DropBegin;
 		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.drop.windowID));
 		break;
 	case SDL_EVENT_DROP_COMPLETE:
 		outEvent.type = InputEvent::Type::OsDragDrop;
+		outEvent.drop = InputEvent::OsDragDropData();
 		outEvent.drop.type = InputEvent::OsDragDropData::Type::DropComplete;
 		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.drop.windowID));
 		break;
@@ -631,6 +674,7 @@ static void processSdlEvents(u32 timeoutMs)
 
 	sdl3InputContext->addedMouseMove = false;
 
+#ifndef __EMSCRIPTEN__
 	if (timeoutMs > 0)
 	{
 		if (SDL_WaitEventTimeout(&ev, (i32)timeoutMs))
@@ -638,6 +682,7 @@ static void processSdlEvents(u32 timeoutMs)
 			addSdlEvent(ev);
 		}
 	}
+#endif
 
 	while (SDL_PollEvent(&ev))
 	{
@@ -717,7 +762,9 @@ static void setCurrentWindow(HNativeWindow window)
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL)
 	{
 		SDL_GL_MakeCurrent(proxy->sdlWindow, sdl3InputContext->initParams.sdlGlContext);
+#ifndef __EMSCRIPTEN__
 		SDL_GL_SetSwapInterval(sdl3InputContext->initParams.vSync ? 1 : 0);
+#endif
 	}
 #ifdef _WINDOWS
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
@@ -782,6 +829,11 @@ static HNativeWindow createWindow(
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL)
 		sdlflags |= SDL_WINDOW_OPENGL;
 
+#ifdef __EMSCRIPTEN__
+	// keep the canvas backing store at physical display resolution
+	sdlflags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
+
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 		sdlflags |= SDL_WINDOW_VULKAN;
 
@@ -791,6 +843,12 @@ static HNativeWindow createWindow(
 	auto wnd = SDL_CreateWindow(
 		title, rect.width, rect.height,
 		sdlflags);
+
+	if (!wnd)
+	{
+		printf("Cannot create SDL window: %s\n", SDL_GetError());
+		return nullptr;
+	}
 
 	auto newWnd = new SdlWindowProxy();
 
@@ -815,20 +873,31 @@ static HNativeWindow createWindow(
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL && !sdl3InputContext->initParams.sdlGlContext)
 	{
 		sdl3InputContext->initParams.sdlGlContext = SDL_GL_CreateContext(wnd);
-		sdl3InputContext->ownsGlContext = true;
+		sdl3InputContext->ownsGlContext = sdl3InputContext->initParams.sdlGlContext != nullptr;
 
 		if (!sdl3InputContext->initParams.sdlGlContext)
 		{
 			printf("Cannot create GL context for SDL: %s\n", SDL_GetError());
+			auto iter = std::find(sdl3InputContext->windows.begin(), sdl3InputContext->windows.end(), newWnd);
+
+			if (iter != sdl3InputContext->windows.end())
+				sdl3InputContext->windows.erase(iter);
+
+			if (sdl3InputContext->focusedWindow == newWnd) sdl3InputContext->focusedWindow = nullptr;
+			if (sdl3InputContext->currentWindow == newWnd) sdl3InputContext->currentWindow = nullptr;
+			delete newWnd;
+			SDL_DestroyWindow(wnd);
+			return nullptr;
 		}
 
 		SDL_GL_MakeCurrent(wnd, sdl3InputContext->initParams.sdlGlContext);
 		SDL_GL_SetSwapInterval(sdl3InputContext->initParams.vSync ? 1 : 0);
-
+#ifndef __EMSCRIPTEN__
 		if (!gladLoadGL((GLADloadfunc)SDL_GL_GetProcAddress))
 		{
 			printf("GLAD cannot init GL func ptrs\n");
 		}
+#endif
 
 		const GLubyte* renderer = glGetString(GL_RENDERER);  // get renderer string
 		const GLubyte* version = glGetString(GL_VERSION);    // get version string
@@ -852,9 +921,11 @@ static HNativeWindow createWindow(
 #endif
 	}
 
+#ifndef __EMSCRIPTEN__
 	SDL_SetWindowPosition(wnd, rect.x, rect.y);
 	SDL_SyncWindow(wnd);
 	SDL_RaiseWindow(wnd);
+#endif
 
 	// if using Vulkan, and the Vulkan backend is initialized, create a VkSurface for this SDL window
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
@@ -897,7 +968,26 @@ static void setWindowTitle(HNativeWindow window, const char* title)
 
 static u32 getWindowDisplayIndex(HNativeWindow window)
 {
-	return SDL_GetDisplayForWindow(((SdlWindowProxy*)window)->sdlWindow);
+	SDL_DisplayID displayId = SDL_GetDisplayForWindow(((SdlWindowProxy*)window)->sdlWindow);
+	i32 count = 0;
+	SDL_DisplayID* displays = SDL_GetDisplays(&count);
+	u32 index = 0;
+
+	if (displays)
+	{
+		for (i32 i = 0; i < count; i++)
+		{
+			if (displays[i] == displayId)
+			{
+				index = (u32)i;
+				break;
+			}
+		}
+
+		SDL_free(displays);
+	}
+
+	return index;
 }
 
 static u32 getDisplayCount()
@@ -907,22 +997,40 @@ static u32 getDisplayCount()
 	
 	SDL_free(displays);
 
-	return count;
+	return (u32)count;
 }
 
 static DisplayInfo getDisplayInfo(u32 displayIndex)
 {
 	DisplayInfo info;
+	i32 count = 0;
+	SDL_DisplayID* displays = SDL_GetDisplays(&count);
+	SDL_DisplayID displayId = 0;
 
-	info.name = SDL_GetDisplayName(displayIndex);
+	if (displays)
+	{
+		if (displayIndex < (u32)count)
+			displayId = displays[displayIndex];
+
+		SDL_free(displays);
+	}
+
 	info.index = displayIndex;
-	SDL_Rect rc;
-	SDL_GetDisplayBounds(displayIndex, &rc);
+
+	if (!displayId)
+		return info;
+
+	if (const char* displayName = SDL_GetDisplayName(displayId))
+		info.name = displayName;
+
+	SDL_Rect rc = {};
+	SDL_GetDisplayBounds(displayId, &rc);
 	info.bounds = { (f32)rc.x, (f32)rc.y, (f32)rc.w, (f32)rc.h };
-	SDL_GetDisplayUsableBounds(displayIndex, &rc);
+	rc = {};
+	SDL_GetDisplayUsableBounds(displayId, &rc);
 	info.usableBounds = { (f32)rc.x, (f32)rc.y, (f32)rc.w, (f32)rc.h };
 
-	info.scale = SDL_GetDisplayContentScale(displayIndex);
+	info.scale = SDL_GetDisplayContentScale(displayId);
 	
 	return info;
 }
@@ -936,7 +1044,11 @@ static Point getWindowSize(HNativeWindow window)
 {
 	int w = 0, h = 0;
 
+#ifdef __EMSCRIPTEN__
+	SDL_GetWindowSizeInPixels(((SdlWindowProxy*)window)->sdlWindow, &w, &h);
+#else
 	SDL_GetWindowSize(((SdlWindowProxy*)window)->sdlWindow, &w, &h);
+#endif
 
 	return { (f32)w, (f32)h };
 }
@@ -1128,9 +1240,13 @@ static bool isMouseButtonDownNow(MouseButton button)
 // cursor, so docking can only happen inside a single native window there
 static bool hasDesktopCoordinates()
 {
+#ifdef __EMSCRIPTEN__
+	return false;
+#else
 	auto driver = SDL_GetCurrentVideoDriver();
 
 	return driver == nullptr || strcmp(driver, "wayland") != 0;
+#endif
 }
 
 static void createSystemCursors()
@@ -1177,7 +1293,11 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 		//SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 2);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#ifdef __EMSCRIPTEN__
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
 	}
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
 	{
@@ -1235,9 +1355,12 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 
 void shutdownSdl3(Services& services)
 {
+	if (!sdl3InputContext)
+		return;
+
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL)
 	{
-		if (sdl3InputContext->ownsGlContext)
+		if (sdl3InputContext->ownsGlContext && sdl3InputContext->initParams.sdlGlContext)
 			SDL_GL_DestroyContext(sdl3InputContext->initParams.sdlGlContext);
 	}
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
@@ -1249,14 +1372,26 @@ void shutdownSdl3(Services& services)
 		//TODO: Clean up DX12 specific context
 	}
 
-	if (sdl3InputContext->ownsSdlInit)
-		SDL_Quit();
+	while (!sdl3InputContext->windows.empty())
+		destroyWindow(sdl3InputContext->windows.back());
 
 	for (size_t i = 0; i < sdl3InputContext->customCursors.size(); i++)
 	{
 		SDL_DestroyCursor(sdl3InputContext->customCursors[i]);
 		SDL_DestroySurface(sdl3InputContext->customCursorSurfaces[i]);
 	}
+
+	for (int i = 0; i < SDL_SYSTEM_CURSOR_COUNT; i++)
+	{
+		if (sdl3InputContext->cursors[i])
+		{
+			SDL_DestroyCursor(sdl3InputContext->cursors[i]);
+			sdl3InputContext->cursors[i] = nullptr;
+		}
+	}
+
+	if (sdl3InputContext->ownsSdlInit)
+		SDL_Quit();
 
 	delete sdl3InputContext;
 	sdl3InputContext = nullptr;

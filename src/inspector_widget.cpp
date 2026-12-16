@@ -11,6 +11,8 @@
 namespace hui
 {
 
+static bool inspectorFloatFormatIsSafe(const char* format);
+
 static u32 inspectorValueSize(InspectorPropertyType type)
 {
 	switch (type)
@@ -58,8 +60,8 @@ static void inspectorValueToString(const InspectorPropertyInfo& prop, char* outT
 	case InspectorPropertyType::I32: snprintf(outText, outTextSize, "%d", *(i32*)prop.value); break;
 	case InspectorPropertyType::U64: snprintf(outText, outTextSize, "%llu", (unsigned long long)*(u64*)prop.value); break;
 	case InspectorPropertyType::I64: snprintf(outText, outTextSize, "%lld", (long long)*(i64*)prop.value); break;
-	case InspectorPropertyType::F32: snprintf(outText, outTextSize, prop.formatStr ? prop.formatStr : "%.4g", *(f32*)prop.value); break;
-	case InspectorPropertyType::F64: snprintf(outText, outTextSize, prop.formatStr ? prop.formatStr : "%.6g", *(f64*)prop.value); break;
+	case InspectorPropertyType::F32: snprintf(outText, outTextSize, inspectorFloatFormatIsSafe(prop.formatStr) ? prop.formatStr : "%.4g", *(f32*)prop.value); break;
+	case InspectorPropertyType::F64: snprintf(outText, outTextSize, inspectorFloatFormatIsSafe(prop.formatStr) ? prop.formatStr : "%.6g", *(f64*)prop.value); break;
 	case InspectorPropertyType::Vec2:
 	case InspectorPropertyType::Vec3:
 	case InspectorPropertyType::Vec4:
@@ -181,7 +183,8 @@ static void inspectorValueFromString(const InspectorPropertyInfo& prop, const ch
 		break;
 	}
 	case InspectorPropertyType::String:
-		snprintf((char*)prop.value, prop.textSize > 0 ? prop.textSize : 64, "%s", text);
+		if (prop.textSize > 0)
+			snprintf((char*)prop.value, prop.textSize, "%s", text);
 		break;
 	case InspectorPropertyType::ColorFloat:
 	{
@@ -365,26 +368,39 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 
 		if (ranged)
 		{
-			f64 v = type == InspectorPropertyType::F64 ? *(f64*)value : 0.0;
-
-			switch (type)
+			if (type == InspectorPropertyType::Vec2D
+				|| type == InspectorPropertyType::Vec3D
+				|| type == InspectorPropertyType::Vec4D)
 			{
-			case InspectorPropertyType::U32: v = (f64)*(u32*)value; break;
-			case InspectorPropertyType::I64: v = (f64)*(i64*)value; break;
-			case InspectorPropertyType::U64: v = (f64)*(u64*)value; break;
-			case InspectorPropertyType::F64: v = *(f64*)value; break;
-			default: break;
+				f64* v = (f64*)value;
+				u32 count = inspectorVecComponentCount(type);
+
+				for (u32 i = 0; i < count; i++)
+					v[i] = std::min(std::max(v[i], (f64)minValue), (f64)maxValue);
 			}
-
-			v = std::min(std::max(v, (f64)minValue), (f64)maxValue);
-
-			switch (type)
+			else
 			{
-			case InspectorPropertyType::U32: *(u32*)value = (u32)v; break;
-			case InspectorPropertyType::I64: *(i64*)value = (i64)v; break;
-			case InspectorPropertyType::U64: *(u64*)value = (u64)v; break;
-			case InspectorPropertyType::F64: *(f64*)value = v; break;
-			default: break;
+				f64 v = type == InspectorPropertyType::F64 ? *(f64*)value : 0.0;
+
+				switch (type)
+				{
+				case InspectorPropertyType::U32: v = (f64)*(u32*)value; break;
+				case InspectorPropertyType::I64: v = (f64)*(i64*)value; break;
+				case InspectorPropertyType::U64: v = (f64)*(u64*)value; break;
+				case InspectorPropertyType::F64: v = *(f64*)value; break;
+				default: break;
+				}
+
+				v = std::min(std::max(v, (f64)minValue), (f64)maxValue);
+
+				switch (type)
+				{
+				case InspectorPropertyType::U32: *(u32*)value = (u32)v; break;
+				case InspectorPropertyType::I64: *(i64*)value = (i64)v; break;
+				case InspectorPropertyType::U64: *(u64*)value = (u64)v; break;
+				case InspectorPropertyType::F64: *(f64*)value = v; break;
+				default: break;
+				}
 			}
 		}
 
@@ -575,7 +591,8 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 		changed = check(idBuf, (bool*)prop.value, nullptr);
 		break;
 	case InspectorPropertyType::String:
-		changed = textInput(idBuf, (char*)prop.value, prop.textSize > 0 ? prop.textSize : 64);
+		if (prop.textSize > 0)
+			changed = textInput(idBuf, (char*)prop.value, prop.textSize);
 		break;
 	case InspectorPropertyType::Ref:
 		objectRefEditor(idBuf, prop.refTargetIcon, prop.refClearIcon, prop.refObjectIcon,
@@ -760,9 +777,12 @@ void inspector(const InspectorParams& params)
 					{
 						if (prop.type == InspectorPropertyType::String)
 						{
-							const char* resetText = prop.defaultValue ? (const char*)prop.defaultValue : resetSnapshot->c_str();
+							if (prop.textSize > 0)
+							{
+								const char* resetText = prop.defaultValue ? (const char*)prop.defaultValue : resetSnapshot->c_str();
 
-							snprintf((char*)prop.value, prop.textSize > 0 ? prop.textSize : 64, "%s", resetText);
+								snprintf((char*)prop.value, prop.textSize, "%s", resetText);
+							}
 						}
 						else if (prop.defaultValue)
 						{

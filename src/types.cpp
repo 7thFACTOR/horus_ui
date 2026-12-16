@@ -46,7 +46,10 @@ DockingState::~DockingState()
 	if (ctx)
 	{
 		for (auto& pair : rootNativeWindowDockNodes)
+		{
+			ctx->renderer.windowContextRemove(pair.first);
 			ctx->settings.services.destroyWindow(pair.first);
+		}
 	}
 }
 
@@ -54,14 +57,21 @@ bool MemoryStream::beginWrite()
 {
 	currentMode = Mode::Write;
 	currentOffset = 0;
+	this->data.clear();
 	return true;
 }
 
 bool MemoryStream::beginRead(const u8* data, size_t dataSize)
 {
+	if (!data && dataSize > 0)
+		return false;
+
 	currentOffset = 0;
 	this->data.clear();
-	this->data.insert(this->data.begin(), data, data + dataSize);
+
+	if (dataSize > 0)
+		this->data.insert(this->data.end(), data, data + dataSize);
+
 	currentMode = Mode::Read;
 
 	return true;
@@ -69,6 +79,9 @@ bool MemoryStream::beginRead(const u8* data, size_t dataSize)
 
 void MemoryStream::writeData(const u8* data, size_t dataSize)
 {
+	if (!data && dataSize > 0)
+		return;
+
 	if (this->data.capacity() < this->data.size() + dataSize)
 	{
 		this->data.reserve(this->data.size() + dataSize + writeGrowSize);
@@ -79,13 +92,18 @@ void MemoryStream::writeData(const u8* data, size_t dataSize)
 
 bool MemoryStream::readData(u8* outData, size_t dataSize)
 {
-	if (currentOffset + dataSize > data.size())
+	if (!outData && dataSize > 0)
+		return false;
+
+	if (currentOffset > data.size() || dataSize > data.size() - currentOffset)
 	{
 		// out of buffer
 		return false;
 	}
 
-	std::memcpy(outData, &data[currentOffset], dataSize);
+	if (dataSize > 0)
+		std::memcpy(outData, &data[currentOffset], dataSize);
+
 	currentOffset += dataSize;
 
 	return true;

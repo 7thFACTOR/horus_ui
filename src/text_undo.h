@@ -30,6 +30,10 @@ struct TextUndoStack
 	void push(const State& state);
 	void push(State&& state);
 
+	// Replace the current snapshot without growing the history (used for coalesced edits).
+	void replaceCurrent(const State& state);
+	void replaceCurrent(State&& state);
+
 	// Can we undo/redo?
 	bool canUndo() const noexcept;
 	bool canRedo() const noexcept;

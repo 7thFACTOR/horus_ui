@@ -14,7 +14,7 @@ struct MultilineTextInputState
 
 	void selectAll();
 	void deselect();
-	void deleteSelection();
+	bool deleteSelection();
 	Utf32String getSelection();
 	void clearText();
 	void insertTextAtCaret(const Utf32String& newText);
@@ -88,7 +88,7 @@ struct MultilineTextInputState
 	u32 lastKeyProcessFrame = 0;
 
 	// Helpers for undo
-	void pushUndoSnapshot(); // push current state into undo stack
+	void pushUndoSnapshot(bool replaceCurrent = false); // push or update current state in undo stack
 	void applyUndoSnapshot(const TextUndoStack::State& s); // restore a snapshot and mark dirty
 	void clampCaretAndSelection(); // clamp caret/selection to the current line contents
 
@@ -119,10 +119,6 @@ struct MultilineTextInputState
 	// Syntax highlighting state
 	std::vector<i32> lineStates; // Index of active range highlight at start of line, -1 if none
 	u64 lastRulesHash = 0;
-	const struct RangeHighlight* lastRulesPtr = nullptr;
-	const struct KeywordInfo* lastKeywordsPtr = nullptr;
-	u32 lastRuleCount = 0;
-	u32 lastKeywordCount = 0;
 	std::vector<VisualSegment> tempSegments;
 	void updateSyntaxHighlighting(const struct RangeHighlight* rules, u32 count, const struct KeywordInfo* keywords, u32 keywordCount);
 
@@ -130,13 +126,14 @@ struct MultilineTextInputState
 		Utf32String begin;
 		Utf32String end;
 		Utf32String escape;
-		const struct RangeHighlight* info;
+		Color color;
 	};
 	std::vector<Rule32> rules32;
 
 	struct Keyword32 {
 		Utf32String keyword;
-		const KeywordInfo* info;
+		Color color;
+		KeywordInfo::Type type = KeywordInfo::Type::Keyword;
 	};
 	std::vector<Keyword32> keywords32;
 

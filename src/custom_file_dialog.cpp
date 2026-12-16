@@ -342,7 +342,12 @@ bool customFileDialog(
 	ctx->setLabelAndId(id);
 	WidgetId dialogId = ctx->id;
 
-	auto& state = ctx->customFileDialogs[dialogId];
+	CustomFileDialogState*& statePtr = ctx->customFileDialogs[dialogId];
+
+	if (!statePtr)
+		statePtr = new CustomFileDialogState();
+
+	CustomFileDialogState& state = *statePtr;
 	state.lastUsedFrame = ctx->frameCount;
 
 	std::string openLabel = state.result.empty()

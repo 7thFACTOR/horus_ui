@@ -10,15 +10,26 @@
 
 namespace hui
 {
+static u8 colorChannelToU8(f32 value)
+{
+	if (!(value > 0.0f))
+		return 0;
+
+	if (value > 1.0f)
+		value = 1.0f;
+
+	return (u8)(value * 255.0f);
+}
+
 u32 Color::getRgba() const
 {
 	u32 col = 0;
 	u8 *color = (u8*)&col;
 
-	color[0] = (r > 1.0f ? 1.0f : r) * 255;
-	color[1] = (g > 1.0f ? 1.0f : g) * 255;
-	color[2] = (b > 1.0f ? 1.0f : b) * 255;
-	color[3] = (a > 1.0f ? 1.0f : a) * 255.0f;
+	color[0] = colorChannelToU8(r);
+	color[1] = colorChannelToU8(g);
+	color[2] = colorChannelToU8(b);
+	color[3] = colorChannelToU8(a);
 
 	return col;
 }
@@ -28,10 +39,10 @@ u32 Color::getArgb() const
 	u32 col = 0;
 	u8 *color = (u8*)&col;
 
-	color[1] = (r > 1.0f ? 1.0f : r) * 255;
-	color[2] = (g > 1.0f ? 1.0f : g) * 255;
-	color[3] = (b > 1.0f ? 1.0f : b) * 255;
-	color[0] = (a > 1.0f ? 1.0f : a) * 255;
+	color[1] = colorChannelToU8(r);
+	color[2] = colorChannelToU8(g);
+	color[3] = colorChannelToU8(b);
+	color[0] = colorChannelToU8(a);
 
 	return col;
 }
@@ -98,6 +109,9 @@ HContext contextCreate(const Settings& settings)
 		// toplevel windows and read the global cursor (x11/xwayland), the
 		// check below downgrades it to inside-native-windows on wayland
 		context->settings.dockingStyle = DockingGuidesStyle::NativeWindows;
+#elif defined(__EMSCRIPTEN__)
+		// the browser only has a single canvas, keep all docking inside it
+		context->settings.dockingStyle = DockingGuidesStyle::InsideNativeWindows;
 #endif
 	}
 
@@ -510,6 +524,7 @@ void frameBegin()
 	ctx->popupIndex = 0;
 	ctx->menuItemChosen = false;
 	ctx->dragDrop.foundDropTarget = false;
+	ctx->dragDrop.allowDrop = false;
 	ctx->widget.hoveredId = 0;
 	ctx->widget.hoveredType = WidgetType::None;
 	ctx->widget.changeEnded = false;
@@ -551,11 +566,14 @@ void deferredDeleteObjects()
 		if (wnd->dockNode && !ctx->docking.closedWindowsRects.count(wnd->id))
 			ctx->docking.closedWindowsRects[wnd->id] = wnd->dockNode->rect;
 
-		auto iterWnd = ctx->docking.windowsDockNodeAssignments.find(wnd->id);
-
-		if (iterWnd != ctx->docking.windowsDockNodeAssignments.end())
+		if (ctx->docking.hiddenWindows.count(wnd->id) == 0)
 		{
-			ctx->docking.windowsDockNodeAssignments.erase(iterWnd);
+			auto iterWnd = ctx->docking.windowsDockNodeAssignments.find(wnd->id);
+
+			if (iterWnd != ctx->docking.windowsDockNodeAssignments.end())
+			{
+				ctx->docking.windowsDockNodeAssignments.erase(iterWnd);
+			}
 		}
 
 		if (ctx->currentWindow == wnd)
@@ -570,8 +588,22 @@ void deferredDeleteObjects()
 	for (auto& dn : ctx->docking.dockNodesToDelete)
 	{
 		auto iterMap = ctx->docking.dockNodeIdsMap.find(dn->id);
+
 		if (iterMap != ctx->docking.dockNodeIdsMap.end())
 			ctx->docking.dockNodeIdsMap.erase(iterMap);
+
+		if (ctx->docking.hoveredNode == dn)
+			ctx->docking.hoveredNode = nullptr;
+
+		if (ctx->docking.lastHoveredNode == dn)
+			ctx->docking.lastHoveredNode = nullptr;
+
+		if (ctx->docking.dockToNode == dn)
+			ctx->docking.dockToNode = nullptr;
+
+		if (ctx->docking.resizingNode == dn)
+			ctx->docking.resizingNode = nullptr;
+
 		delete dn;
 	}
 
@@ -591,6 +623,7 @@ void deferredDeleteObjects()
 			ctx->nativeWindows.erase(iter2);
 		}
 
+		ctx->renderer.windowContextRemove(wnd);
 		ctx->settings.services.destroyWindow(wnd);
 	}
 
@@ -972,6 +1005,9 @@ size_t inputEventGetCount()
 
 InputEvent inputEventGetAtIndex(size_t index)
 {
+	if (index >= ctx->events.size())
+		return InputEvent();
+
 	return ctx->events[index];
 }
 
@@ -1391,6 +1427,9 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 		ctx->theme->elements[(u32)WidgetElementId::ToggleKnob].setStyle(styleName);
 		break;
 	}
+
+	if (styleName)
+		ctx->widgetCurrentStyle[widgetType] = styleName;
 }
 
 void widgetPushStyle(WidgetType widgetType, const char* styleName)
@@ -1436,7 +1475,13 @@ void widgetSetDefaultElementStyle(WidgetElementId widgetElementId)
 
 void widgetSetUserElementStyle(const char* elementName, const char* styleName)
 {
-	ctx->theme->userElements[elementName]->setStyle(styleName);
+	if (!ctx->theme || !elementName)
+		return;
+
+	auto iter = ctx->theme->userElements.find(elementName);
+
+	if (iter != ctx->theme->userElements.end() && iter->second)
+		iter->second->setStyle(styleName);
 }
 
 void themeBuild(HTheme theme)
@@ -1612,13 +1657,33 @@ void themeDestroy(HTheme theme)
 	if (iter == ctx->themes.end())
 		return;
 
+	bool wasActive = ctx->theme == *iter;
+
 	delete *iter;
 	ctx->themes.erase(iter);
+
+	if (!wasActive)
+		return;
+
 	ctx->theme = nullptr;
+
+	// clear theme element pointers in text input states since the theme elements are gone
+	ctx->textInput.themeElement = nullptr;
+
+	for (auto& [id, state] : ctx->textMultilineInput)
+	{
+		state.themeElement = nullptr;
+	}
+
+	for (auto& [id, boxState] : ctx->boxState)
+	{
+		boxState.themeWidgetElementState = nullptr;
+	}
 }
 
 void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName)
 {
+	outInfo = {};
 	auto& elemState = ctx->theme->elements[(u32)elementId].getStyleState(styleName, state);
 
 	outInfo.border = elemState.border;
@@ -1628,6 +1693,7 @@ void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state,
 	outInfo.image = elemState.image;
 	outInfo.width = elemState.width;
 	outInfo.height = elemState.height;
+	outInfo.textShadow = elemState.textShadow;
 }
 
 void themeGetUserWidgetElementInfo(const char* userElementName, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName)
@@ -1647,11 +1713,15 @@ void themeGetUserWidgetElementInfo(const char* userElementName, WidgetStateType 
 	outInfo.image = elemState.image;
 	outInfo.width = elemState.width;
 	outInfo.height = elemState.height;
+	outInfo.textShadow = elemState.textShadow;
 }
 
 void themeSetWidgetElementParameter(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* paramValue)
 {
-	((Theme*)theme)->elements[(int)elementId].styles[styleName].parameters[paramName] = paramValue;
+	auto& style = ((Theme*)theme)->elements[(int)elementId].styles[styleName];
+	style.parameters[paramName] = paramValue;
+	style.cachedFloatParameters.erase(paramName);
+	style.cachedColorParameters.erase(paramName);
 }
 
 const char* themeGetWidgetElementParameterString(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* defaultValue)
@@ -1689,7 +1759,10 @@ void themeSetUserWidgetElementParameter(HTheme theme, const char* userElementNam
 		themePtr->userElements.insert(std::make_pair(userElementName, new ThemeElement()));
 	}
 
-	themePtr->userElements[userElementName]->styles[styleName].parameters[paramName] = paramValue;
+	auto& style = themePtr->userElements[userElementName]->styles[styleName];
+	style.parameters[paramName] = paramValue;
+	style.cachedFloatParameters.erase(paramName);
+	style.cachedColorParameters.erase(paramName);
 }
 
 const char* themeGetUserWidgetElementParameterString(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* defaultValue)
@@ -2242,6 +2315,7 @@ void dragDropEnd()
 	ctx->dragDrop.dragging = false;
 	ctx->dragDrop.begunDragging = false;
 	ctx->dragDrop.draggingIntent = false;
+	ctx->dragDrop.allowDrop = false;
 	ctx->dragDrop.dragObject = nullptr;
 	ctx->dragDrop.dragObjectType = 0;
 }
@@ -2264,6 +2338,7 @@ void dragDropDisallow()
 bool dragDropDroppedOnWidget()
 {
 	if (ctx->currentWindow
+		&& ctx->currentWindow->dockNode
 		&& ctx->dragDrop.begunDragging
 		&& ctx->hoveringThisWindow
 		&& ctx->settings.services.getFocusedWindow() != ctx->currentWindow->dockNode->nativeWindow)
@@ -2321,13 +2396,22 @@ static Color colorFromTextStr(std::string colorText)
 	if (colorText == "sky") { return Color::sky; }
 	if (colorText == "transparent") { return Color::transparent; }
 
-	u32 r, g, b, a;
+	int r = 255, g = 255, b = 255, a = 255;
+	int parsed = 0;
 
 #ifdef _WINDOWS
-	sscanf_s(colorText.c_str(), "%d %d %d %d", &r, &g, &b, &a);
+	parsed = sscanf_s(colorText.c_str(), "%d %d %d %d", &r, &g, &b, &a);
 #else
-	sscanf(colorText.c_str(), "%d %d %d %d", &r, &g, &b, &a);
+	parsed = sscanf(colorText.c_str(), "%d %d %d %d", &r, &g, &b, &a);
 #endif
+
+	if (parsed != 4)
+		return Color::white;
+
+	r = std::clamp(r, 0, 255);
+	g = std::clamp(g, 0, 255);
+	b = std::clamp(b, 0, 255);
+	a = std::clamp(a, 0, 255);
 
 	return Color((f32)r / 255.0f, (f32)g / 255.0f, (f32)b / 255.0f, (f32)a / 255.0f);
 }
@@ -2365,6 +2449,14 @@ Color colorFromHex(const char* hexText)
 
 	if (len < 1 || len > 8)
 		return out;
+
+	for (size_t i = 0; i < len; i++)
+	{
+		char c = hexText[i];
+
+		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+			return out;
+	}
 
 	char buf[9] = {};
 	memcpy(buf, hexText, len);

@@ -359,6 +359,11 @@ static void sampleSplineSegment(const SplineControlPoint* points, u32 count, Spl
 	const Point* secondDerivs, u32 i, f32 segmentSize, bool closed, std::vector<Point>& out)
 {
 	u32 const coarseSteps = 16;
+	u32 const maxSteps = 4096;
+
+	if (!std::isfinite(segmentSize) || segmentSize <= 0.0f)
+		segmentSize = 1.0f;
+
 	f32 length = 0.0f;
 	Point prev = evaluateSplineSegment(points, count, type, secondDerivs, i, 0.0f, closed);
 
@@ -369,10 +374,13 @@ static void sampleSplineSegment(const SplineControlPoint* points, u32 count, Spl
 		prev = cur;
 	}
 
-	u32 steps = (u32)ceilf(length / segmentSize);
+	f32 requestedSteps = length / segmentSize;
 
-	if (steps < 2)
-		steps = 2;
+	if (!std::isfinite(requestedSteps))
+		requestedSteps = (f32)maxSteps;
+
+	requestedSteps = std::clamp(ceilf(requestedSteps), 2.0f, (f32)maxSteps);
+	u32 steps = (u32)requestedSteps;
 
 	for (u32 k = 0; k < steps; k++)
 		out.push_back(evaluateSplineSegment(points, count, type, secondDerivs, i, (f32)k / (f32)steps, closed));
@@ -518,7 +526,7 @@ WidgetId genId(const char* text)
 	return hashString(text, ctx->idStack.empty() ? 0 : ctx->idStack.back());
 }
 
-WidgetId genId(u32 id)
+WidgetId genId(WidgetId id)
 {
 	return hashData(&id, sizeof(id), ctx->idStack.empty() ? 0 : ctx->idStack.back());
 }
@@ -596,20 +604,41 @@ i32 utf8ByteOffsetToCharIndex(const char* text, i32 byteOffset)
 	if (!text || byteOffset <= 0)
 		return 0;
 
-	while (text[bytePos] && bytePos < byteOffset)
+	while (bytePos < byteOffset)
 	{
 		u8 c = (u8)text[bytePos];
-		i32 seqLen = 1;
 
-		if ((c & 0xE0) == 0xC0) seqLen = 2;
-		else if ((c & 0xF0) == 0xE0) seqLen = 3;
-		else if ((c & 0xF8) == 0xF0) seqLen = 4;
-
-		// never split a codepoint, clamp at the offset boundary
-		if (bytePos + seqLen > byteOffset)
+		if (!c)
 			break;
 
-		bytePos += seqLen;
+		i32 seqLen = 1;
+
+		if (c >= 0x80)
+		{
+			if ((c & 0xE0) == 0xC0 && c >= 0xC2) seqLen = 2;
+			else if ((c & 0xF0) == 0xE0) seqLen = 3;
+			else if ((c & 0xF8) == 0xF0 && c <= 0xF4) seqLen = 4;
+		}
+
+		// never split a codepoint, clamp at the offset boundary
+		if (byteOffset - bytePos < seqLen)
+			break;
+
+		bool validSequence = true;
+
+		for (i32 k = 1; k < seqLen; k++)
+		{
+			u8 cc = (u8)text[bytePos + k];
+
+			if (!cc || (cc & 0xC0) != 0x80)
+			{
+				validSequence = false;
+				break;
+			}
+		}
+
+		// malformed/truncated lead bytes are consumed as a single character
+		bytePos += validSequence ? seqLen : 1;
 		charIndex++;
 	}
 

@@ -3,10 +3,33 @@
 #include "util.h"
 #include "font.h"
 #include <algorithm>
+#include <limits.h>
+#include <math.h>
 #include <cstring>
 
 namespace hui
 {
+static i32 colorPickerChannelToInt(f32 value)
+{
+	f32 scaled = value * 255.0f;
+
+	if (isnan(scaled))
+		return 0;
+
+	if (scaled >= (f32)INT_MAX)
+		return INT_MAX;
+
+	if (scaled <= (f32)INT_MIN)
+		return INT_MIN;
+
+	return (i32)lroundf(scaled);
+}
+
+static f32 colorPickerIntToChannel(i32 value)
+{
+	return (f32)value / 255.0f;
+}
+
 static f32 colorPickerButtonHeight()
 {
 	if (ctx->widget.hasNextHeight)
@@ -94,7 +117,7 @@ static Rect colorPreviewSampleRect(const Rect& rc, const char* text)
 
 	return {
 		rc.x,
-		rc.y + tsize.height * ctx->scale + 5.0f * ctx->scale,
+		rc.y + tsize.height + 5.0f * ctx->scale,
 		64 * ctx->scale,
 		32.0f * ctx->scale
 	};
@@ -114,7 +137,7 @@ static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const cha
 			rc.x,
 			rc.y,
 			rc.width,
-			tsize.height * ctx->scale
+			tsize.height
 		},
 		HAlignType::Left,
 		VAlignType::Center);
@@ -143,10 +166,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	//TODO: move constants to settings or theme
 	const f32 indicatorSize = 20.0f * ctx->scale;
 	Color crtColor = *inOutColor;
-	i32 crtIntR = (u32)(crtColor.r * 255.0f);
-	i32 crtIntG = (u32)(crtColor.g * 255.0f);
-	i32 crtIntB = (u32)(crtColor.b * 255.0f);
-	i32 crtIntA = (u32)(crtColor.a * 255.0f);
+	i32 crtIntR = colorPickerChannelToInt(crtColor.r);
+	i32 crtIntG = colorPickerChannelToInt(crtColor.g);
+	i32 crtIntB = colorPickerChannelToInt(crtColor.b);
+	i32 crtIntA = colorPickerChannelToInt(crtColor.a);
 	Color hsv = colorRgbToHsv(crtColor);
 	f32 height = ctx->layout.width * 0.5f / ctx->scale + 20.0f;
 
@@ -203,7 +226,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	{
 		// the empty region below the preview/old swatches, above the sliders
 		auto& pickerBodyState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
-		f32 textHeight = pickerBodyState.font->computeTextSize("Old").height * ctx->scale;
+		f32 textHeight = pickerBodyState.font->computeTextSize("Old").height;
 		f32 swatchHeight = 32.0f * ctx->scale;
 		f32 previewY = rcAlpha.y;
 		f32 oldY = previewY + 64.0f * ctx->scale;
@@ -239,10 +262,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 		if (!has(flags, ColorPickerFlags::Float))
 		{
-			crtIntR = crtColor.r * 255;
-			crtIntG = crtColor.g * 255;
-			crtIntB = crtColor.b * 255;
-			crtIntA = crtColor.a * 255;
+			crtIntR = colorPickerChannelToInt(crtColor.r);
+			crtIntG = colorPickerChannelToInt(crtColor.g);
+			crtIntB = colorPickerChannelToInt(crtColor.b);
+			crtIntA = colorPickerChannelToInt(crtColor.a);
 		}
 
 		std::string hexColorStr = colorToHex(crtColor);
@@ -328,10 +351,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 			if (!has(flags, ColorPickerFlags::Float))
 			{
-				ctx->colorPickerState.intR = crtIntR = crtColor.r * 255;
-				ctx->colorPickerState.intG = crtIntG = crtColor.g * 255;
-				ctx->colorPickerState.intB = crtIntB = crtColor.b * 255;
-				ctx->colorPickerState.intA = crtIntA = crtColor.a * 255;
+				ctx->colorPickerState.intR = crtIntR = colorPickerChannelToInt(crtColor.r);
+				ctx->colorPickerState.intG = crtIntG = colorPickerChannelToInt(crtColor.g);
+				ctx->colorPickerState.intB = crtIntB = colorPickerChannelToInt(crtColor.b);
+				ctx->colorPickerState.intA = crtIntA = colorPickerChannelToInt(crtColor.a);
 			}
 
 			std::string hexColorStr = colorToHex(crtColor);
@@ -495,10 +518,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 		if (!has(flags, ColorPickerFlags::Float))
 		{
-			ctx->colorPickerState.intR = crtIntR = crtColor.r * 255;
-			ctx->colorPickerState.intG = crtIntG = crtColor.g * 255;
-			ctx->colorPickerState.intB = crtIntB = crtColor.b * 255;
-			ctx->colorPickerState.intA = crtIntA = crtColor.a * 255;
+			ctx->colorPickerState.intR = crtIntR = colorPickerChannelToInt(crtColor.r);
+			ctx->colorPickerState.intG = crtIntG = colorPickerChannelToInt(crtColor.g);
+			ctx->colorPickerState.intB = crtIntB = colorPickerChannelToInt(crtColor.b);
+			ctx->colorPickerState.intA = crtIntA = colorPickerChannelToInt(crtColor.a);
 		}
 
 		hexColorStr = colorToHex(crtColor);
@@ -506,6 +529,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	}
 
 	bool rgbaChanged = false;
+	i32 prevIntR = crtIntR;
+	i32 prevIntG = crtIntG;
+	i32 prevIntB = crtIntB;
+	i32 prevIntA = crtIntA;
 
 	if (has(flags, ColorPickerFlags::Float))
 	{
@@ -651,11 +678,17 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			ctx->colorPickerState.intB = crtIntB;
 			ctx->colorPickerState.intA = crtIntA;
 
-			crtColor = Color::fromU8(
-				ctx->colorPickerState.intR,
-				ctx->colorPickerState.intG,
-				ctx->colorPickerState.intB,
-				ctx->colorPickerState.intA);
+			if (crtIntR != prevIntR)
+				crtColor.r = colorPickerIntToChannel(crtIntR);
+
+			if (crtIntG != prevIntG)
+				crtColor.g = colorPickerIntToChannel(crtIntG);
+
+			if (crtIntB != prevIntB)
+				crtColor.b = colorPickerIntToChannel(crtIntB);
+
+			if (crtIntA != prevIntA)
+				crtColor.a = colorPickerIntToChannel(crtIntA);
 		}
 
 		ctx->colorPickerState.currentHsv = hsv = colorRgbToHsv(crtColor);
@@ -676,10 +709,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 			if (!has(flags, ColorPickerFlags::Float))
 			{
-				ctx->colorPickerState.intR = crtIntR = crtColor.r * 255;
-				ctx->colorPickerState.intG = crtIntG = crtColor.g * 255;
-				ctx->colorPickerState.intB = crtIntB = crtColor.b * 255;
-				ctx->colorPickerState.intA = crtIntA = crtColor.a * 255;
+				ctx->colorPickerState.intR = crtIntR = colorPickerChannelToInt(crtColor.r);
+				ctx->colorPickerState.intG = crtIntG = colorPickerChannelToInt(crtColor.g);
+				ctx->colorPickerState.intB = crtIntB = colorPickerChannelToInt(crtColor.b);
+				ctx->colorPickerState.intA = crtIntA = colorPickerChannelToInt(crtColor.a);
 			}
 
 			ctx->colorPickerState.currentRgb = crtColor;

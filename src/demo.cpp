@@ -505,6 +505,7 @@ struct DemoState
 	bool expandFlowGraph = false;
 	bool disableFlowGraph = false;
 	i32 flowGraphLinkStyle = 0;
+	bool flowGraphOneToOne = true;
 
 	// Plot
 	bool expandPlot = false;
@@ -1382,6 +1383,191 @@ static void demoInitAnimationEditor(AnimationEditorState& state)
 	}
 }
 
+struct DemoAnimationEditorSelection
+{
+	i32 selectedKeyCount = 0;
+	i32 selectedComponentCount = 0;
+	i32 channel = -1;
+	i32 key = -1;
+	i32 component = -1;
+	AnimationEditorKeyType type = AnimationEditorKeyType::Float;
+	f32 time = 0.0f;
+	f32 value = 0.0f;
+	bool hasValue = false;
+};
+
+static i32 demoAnimationEditorComponentCount(AnimationEditorKeyType type)
+{
+	switch (type)
+	{
+	case AnimationEditorKeyType::Vec2: return 2;
+	case AnimationEditorKeyType::Vec3: return 3;
+	case AnimationEditorKeyType::Vec4: return 4;
+	default: return 1;
+	}
+}
+
+static DemoAnimationEditorSelection demoAnimationEditorGetSelection(AnimationEditorState& state)
+{
+	DemoAnimationEditorSelection result;
+	i32 singleComponent = -1;
+
+	for (i32 channelIndex = 0; channelIndex < (i32)state.channels.size(); channelIndex++)
+	{
+		AnimationEditorChannel& channel = state.channels[channelIndex];
+
+		if (!channel.enabled)
+			continue;
+
+		i32 components = demoAnimationEditorComponentCount(channel.type);
+
+		for (i32 keyIndex = 0; keyIndex < (i32)channel.keys.size(); keyIndex++)
+		{
+			AnimationEditorKey& key = channel.keys[keyIndex];
+
+			if (!key.selected && key.selectedComponents == 0)
+				continue;
+
+			if (result.selectedKeyCount == 0)
+			{
+				result.channel = channelIndex;
+				result.key = keyIndex;
+				result.time = key.time;
+			}
+
+			result.selectedKeyCount++;
+
+			if (key.selected)
+			{
+				result.selectedComponentCount += components;
+
+				if (components == 1 && singleComponent < 0)
+					singleComponent = 0;
+			}
+			else
+			{
+				for (i32 component = 0; component < components; component++)
+				{
+					if (key.selectedComponents & (1u << component))
+					{
+						result.selectedComponentCount++;
+
+						if (singleComponent < 0)
+							singleComponent = component;
+					}
+				}
+			}
+		}
+	}
+
+	if (result.selectedKeyCount == 1 && result.selectedComponentCount == 1 && singleComponent >= 0)
+	{
+		result.component = singleComponent;
+		result.type = state.channels[result.channel].type;
+		result.value = state.channels[result.channel].keys[result.key].value[singleComponent];
+		result.hasValue = true;
+	}
+
+	return result;
+}
+
+static void demoAnimationEditorSortKeys(AnimationEditorChannel& channel)
+{
+	std::sort(channel.keys.begin(), channel.keys.end(), [](const AnimationEditorKey& a, const AnimationEditorKey& b)
+	{
+		return a.time < b.time;
+	});
+}
+
+static bool demoAnimationEditorSetSelectionTime(AnimationEditorState& state, f32 newTime)
+{
+	DemoAnimationEditorSelection selection = demoAnimationEditorGetSelection(state);
+
+	if (selection.selectedKeyCount == 0)
+		return false;
+
+	if (state.snapToFrames && state.frameRate > 0.0f)
+		newTime = roundf(newTime * state.frameRate) / state.frameRate;
+
+	newTime = std::max(state.startTime, std::min(state.endTime, newTime));
+
+	f32 minTime = FLT_MAX;
+	f32 maxTime = -FLT_MAX;
+
+	for (auto& channel : state.channels)
+	{
+		if (!channel.enabled)
+			continue;
+
+		for (auto& key : channel.keys)
+		{
+			if (!key.selected && key.selectedComponents == 0)
+				continue;
+
+			minTime = std::min(minTime, key.time);
+			maxTime = std::max(maxTime, key.time);
+		}
+	}
+
+	f32 delta = newTime - selection.time;
+
+	if (delta < 0.0f)
+		delta = std::max(delta, state.startTime - minTime);
+	else if (delta > 0.0f && !state.extendEndTime)
+		delta = std::min(delta, state.endTime - maxTime);
+
+	if (fabsf(delta) < 0.000001f)
+		return false;
+
+	if (delta > 0.0f && state.extendEndTime)
+		state.endTime = std::max(state.endTime, maxTime + delta);
+
+	for (auto& channel : state.channels)
+	{
+		if (!channel.enabled)
+			continue;
+
+		bool channelChanged = false;
+
+		for (auto& key : channel.keys)
+		{
+			if (!key.selected && key.selectedComponents == 0)
+				continue;
+
+			key.time += delta;
+			channelChanged = true;
+		}
+
+		if (channelChanged)
+			demoAnimationEditorSortKeys(channel);
+	}
+
+	return true;
+}
+
+static bool demoAnimationEditorSetSelectionValue(AnimationEditorState& state, f32 newValue)
+{
+	DemoAnimationEditorSelection selection = demoAnimationEditorGetSelection(state);
+
+	if (!selection.hasValue)
+		return false;
+
+	AnimationEditorChannel& channel = state.channels[selection.channel];
+	AnimationEditorKey& key = channel.keys[selection.key];
+
+	if (channel.type == AnimationEditorKeyType::Int)
+		newValue = roundf(newValue);
+	else if (channel.type == AnimationEditorKeyType::Bool)
+		newValue = newValue >= 0.5f ? 1.0f : 0.0f;
+
+	if (fabsf(key.value[selection.component] - newValue) < 0.000001f)
+		return false;
+
+	key.value[selection.component] = newValue;
+
+	return true;
+}
+
 enum DemoFlowSlotType : u32
 {
 	DemoFlowSlotFloat = 1,
@@ -1541,12 +1727,15 @@ static FlowGraphNode demoBuildFlowgraphNode(i32 nodeType)
 	return node;
 }
 
-static void demoAddFlowgraphNode(FlowGraphState& state)
+static void demoAddFlowgraphNode(FlowGraphState& state, bool oneToOne)
 {
 	i32 nodeType = (i32)(state.nodes.size() % 8);
 	f32 column = (f32)(state.nodes.size() % 4);
 	f32 row = (f32)((state.nodes.size() / 4) % 3);
 	FlowGraphNode node = demoBuildFlowgraphNode(nodeType);
+
+	for (auto& output : node.outputs)
+		output.oneToOne = oneToOne;
 
 	node.position = { 140.0f + column * 190.0f, 430.0f + row * 50.0f };
 	state.nodes.push_back(node);
@@ -1568,7 +1757,22 @@ static void demoBuildFlowgraphTemplates(FlowGraphState& state)
 	}
 }
 
-static void demoInitFlowgraph(FlowGraphState& state)
+static void demoFlowSetOneToOne(FlowGraphState& state, bool oneToOne)
+{
+	for (auto& node : state.nodes)
+	{
+		for (auto& output : node.outputs)
+			output.oneToOne = oneToOne;
+	}
+
+	for (auto& nodeTemplate : state.nodeTemplates)
+	{
+		for (auto& output : nodeTemplate.node.outputs)
+			output.oneToOne = oneToOne;
+	}
+}
+
+static void demoInitFlowgraph(FlowGraphState& state, bool oneToOne)
 {
 	state = FlowGraphState();
 	state.zoom = 1.0f;
@@ -1659,6 +1863,8 @@ static void demoInitFlowgraph(FlowGraphState& state)
 	groupNode.position = { 330.0f, 80.0f };
 	groupNode.groupSize = { 420.0f, 340.0f };
 	state.nodes.push_back(groupNode);
+
+	demoFlowSetOneToOne(state, oneToOne);
 }
 
 static void demoInitPlot(DemoState& state)
@@ -1923,7 +2129,7 @@ void showDemo()
 	if (!demo.flowGraphInitialized)
 	{
 		demo.flowGraphInitialized = true;
-		demoInitFlowgraph(demo.flowGraphState);
+		demoInitFlowgraph(demo.flowGraphState, demo.flowGraphOneToOne);
 	}
 
 	// animate progress bars
@@ -1968,6 +2174,9 @@ void showDemo()
 		check("Disable##Animation Editor", &demo.disableAnimationEditor);
 		widgetPushDisabled(demo.disableAnimationEditor);
 
+		label("Animation editor:");
+		labelMultiline("Drag keys to retime, drag values in Curves mode, wheel to zoom around the mouse, middle-drag to pan, double-click the canvas to add a key and Delete to remove selected keys. With Auto value range off, the wheel zooms both axes freely. In Curves mode the curves are Hermite; select a key to show its tangent handles and drag them to bend the curve, the other handle mirrors unless Control is held. With Push enabled, dragging a key pushes the keys it reaches.", HAlignType::Left);
+
 		// the animation editor has no built in toolbar, the app builds its own with the action api
 		if (button(demo.animationEditorState.playing ? "Pause##Animation Editor Toolbar" : "Play##Animation Editor Toolbar"))
 			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::Play);
@@ -2004,8 +2213,47 @@ void showDemo()
 		if (button("Fit##Animation Editor Toolbar"))
 			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::FitView, layoutGetSize().x);
 
-		label("Animation editor:");
-		labelMultiline("Drag keys to retime, drag values in Curves mode, wheel to zoom around the mouse, middle-drag to pan, double-click the canvas to add a key and Delete to remove selected keys. With Auto value range off, the wheel zooms both axes freely. In Curves mode the curves are Hermite; select a key to show its tangent handles and drag them to bend the curve, the other handle mirrors unless Control is held. With Push enabled, dragging a key pushes the keys it reaches.", HAlignType::Left);
+		DemoAnimationEditorSelection animSelection = demoAnimationEditorGetSelection(demo.animationEditorState);
+		f32 animTime = animSelection.time;
+		f32 animValue = animSelection.value;
+		f32 animFrameStep = demo.animationEditorState.frameRate > 0.0f ? 1.0f / demo.animationEditorState.frameRate : 0.01f;
+
+		sameLine();
+		label("Time##Animation Editor Toolbar");
+		sameLine();
+		widgetSetNextWidth(110.0f);
+		widgetSetNextDisabled(animSelection.selectedKeyCount == 0);
+		bool animTimeChanged = comboSliderFloatRanged(
+			animSelection.selectedKeyCount > 0 ? &animTime : nullptr,
+			demo.animationEditorState.startTime,
+			demo.animationEditorState.endTime,
+			0.01f,
+			animFrameStep,
+			"%.3fs",
+			"No key",
+			"##demoAnimationEditorTime");
+
+		sameLine();
+		label("Value##Animation Editor Toolbar");
+		sameLine();
+		widgetSetNextWidth(110.0f);
+		widgetSetNextDisabled(!animSelection.hasValue);
+
+		bool animValueIsInt = animSelection.type == AnimationEditorKeyType::Int || animSelection.type == AnimationEditorKeyType::Bool;
+		bool animValueChanged = comboSliderFloat(
+			animSelection.hasValue ? &animValue : nullptr,
+			animValueIsInt ? 1.0f : 0.01f,
+			animValueIsInt ? 1.0f : 0.1f,
+			animValueIsInt ? "%.0f" : "%.3f",
+			animSelection.selectedKeyCount == 0 ? "No key" : "Multiple",
+			"##demoAnimationEditorValue");
+
+		if (animValueChanged)
+			demoAnimationEditorSetSelectionValue(demo.animationEditorState, animValue);
+
+		if (animTimeChanged)
+			demoAnimationEditorSetSelectionTime(demo.animationEditorState, animTime);
+
 		{
 			HUI_PERF_SCOPE("Animation editor timeline");
 			animationEditor("##demoAnimationEditor", &demo.animationEditorState, 220.0f);
@@ -2897,9 +3145,16 @@ void showDemo()
 		check("Snap To Grid##FlowGraph", &demo.flowGraphState.snapToGrid);
 		check("Signal One-To-One##FlowGraph", &demo.flowGraphState.signalOneToOne);
 
+		bool oneToOne = demo.flowGraphOneToOne;
+
+		check("Outputs One-To-One##FlowGraph", &demo.flowGraphOneToOne);
+
+		if (oneToOne != demo.flowGraphOneToOne)
+			demoFlowSetOneToOne(demo.flowGraphState, demo.flowGraphOneToOne);
+
 		if (button("Add Node##FlowGraph"))
 		{
-			demoAddFlowgraphNode(demo.flowGraphState);
+			demoAddFlowgraphNode(demo.flowGraphState, demo.flowGraphOneToOne);
 			forceRepaint();
 		}
 
@@ -2960,7 +3215,7 @@ void showDemo()
 		sameLine();
 
 		if (button("Reset##FlowGraph"))
-			demoInitFlowgraph(demo.flowGraphState);
+			demoInitFlowgraph(demo.flowGraphState, demo.flowGraphOneToOne);
 
 		{
 			HUI_PERF_SCOPE("Flowgraph canvas");

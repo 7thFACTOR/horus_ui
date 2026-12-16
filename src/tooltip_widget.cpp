@@ -85,9 +85,14 @@ bool customTooltipBegin(f32 width)
 		ctx->tooltip.timer = 0;
 	}
 
-	if ((ctx->id == ctx->widget.hoveredId && ctx->tooltip.id
-		&& ctx->tooltip.show) || ctx->tooltip.closeTooltipPopup
-		|| (ctx->tooltip.ctrlDown && ctx->tooltip.show && ctx->tooltip.id == ctx->id))
+	if (ctx->tooltip.closeTooltipPopup && !ctx->tooltip.customPopupOpen)
+		ctx->tooltip.closeTooltipPopup = false;
+
+	bool shouldShow = (ctx->id == ctx->widget.hoveredId && ctx->tooltip.id && ctx->tooltip.show)
+		|| (ctx->tooltip.ctrlDown && ctx->tooltip.show && ctx->tooltip.id == ctx->id);
+	bool shouldClose = ctx->tooltip.closeTooltipPopup && ctx->tooltip.customPopupOpen;
+
+	if (shouldShow || shouldClose)
 	{
 		ctx->tooltip.wasShown = true;
 		auto& bodyElemState = ctx->theme->getElement(WidgetElementId::TooltipBody).normalState();
@@ -98,12 +103,13 @@ bool customTooltipBegin(f32 width)
 			{ ctx->tooltip.position.x + ctx->tooltip.offsetFromCursor, ctx->tooltip.position.y + ctx->tooltip.offsetFromCursor },
 			WidgetElementId::TooltipBody);
 
-		if (ctx->tooltip.closeTooltipPopup)
+		if (shouldClose)
 		{
 			popupClose();
 			ctx->tooltip.closeTooltipPopup = false;
 		}
 
+		ctx->tooltip.customPopupOpen = shouldShow;
 		return true;
 	}
 

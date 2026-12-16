@@ -9,6 +9,9 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 	Image* imgPtr = (Image*)img;
 	bool autoHeight = false;
 
+	if (!imgPtr)
+		return false;
+
 	if (height <= 0)
 	{
 		height = imgPtr->height * ctx->scale;

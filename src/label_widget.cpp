@@ -86,6 +86,9 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 	auto& padding = widgetGetPadding();
 	f32 width = ctx->layout.width - padding.x * 2.0f * ctx->scale;
 
+	if (width < 0.0f)
+		width = 0.0f;
+
 	ctx->setLabelAndId(label);
 
 	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str(), (u32)round(width));
@@ -131,7 +134,7 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 		ctx->widget.hoveredType = WidgetType::Label;
 	}
 
-	return ctx->widget.pressed;
+	return ctx->widget.clicked;
 }
 
 bool label(const char* label, HAlignType horizontalAlign)

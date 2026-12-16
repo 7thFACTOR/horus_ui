@@ -4,10 +4,36 @@
 #include "context.h"
 #include "theme.h"
 #include <algorithm>
-#include <cctype>
 
 namespace hui
 {
+static bool asciiIsSpace(u32 c)
+{
+	return c == ' ' || (c >= '\t' && c <= '\r');
+}
+
+static bool asciiIsDigit(u32 c)
+{
+	return c >= '0' && c <= '9';
+}
+
+static bool asciiIsHexDigit(u32 c)
+{
+	return asciiIsDigit(c)
+		|| (c >= 'a' && c <= 'f')
+		|| (c >= 'A' && c <= 'F');
+}
+
+static bool asciiIsLower(u32 c)
+{
+	return c >= 'a' && c <= 'z';
+}
+
+static u32 asciiToUpper(u32 c)
+{
+	return asciiIsLower(c) ? c - ('a' - 'A') : c;
+}
+
 TextInputState::TextInputState()
 {}
 
@@ -83,7 +109,8 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		mouseDown = false;
 		selectingWithMouse = false;
 	}
-	else if (ev.window == ctx->settings.services.getFocusedWindow())
+	else if (ev.type == InputEvent::Type::MouseMove
+		&& ev.window == ctx->settings.services.getFocusedWindow())
 	{
 		auto chrPos = getCharIndexAtX(ev.mouse.point.x);
 
@@ -296,12 +323,12 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 		{
 			// word jump left
 			// 1. skip preceding whitespace
-			while (caretPosition > 0 && caretPosition <= text.size() && isspace(text[caretPosition - 1]))
+			while (caretPosition > 0 && caretPosition <= text.size() && asciiIsSpace(text[caretPosition - 1]))
 			{
 				caretPosition--;
 			}
 			// 2. skip preceding non-whitespace
-			while (caretPosition > 0 && caretPosition <= text.size() && !isspace(text[caretPosition - 1]))
+			while (caretPosition > 0 && caretPosition <= text.size() && !asciiIsSpace(text[caretPosition - 1]))
 			{
 				caretPosition--;
 			}
@@ -341,12 +368,12 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 		{
 			// word jump right
 			// 1. skip succeeding non-whitespace
-			while (caretPosition < text.size() && !isspace(text[caretPosition]))
+			while (caretPosition < text.size() && !asciiIsSpace(text[caretPosition]))
 			{
 				caretPosition++;
 			}
 			// 2. skip succeeding whitespace
-			while (caretPosition < text.size() && isspace(text[caretPosition]))
+			while (caretPosition < text.size() && asciiIsSpace(text[caretPosition]))
 			{
 				caretPosition++;
 			}
@@ -709,7 +736,7 @@ void TextInputState::formatValue(Utf32String& value)
 
 		while (iter != value.end())
 		{
-			if (!isdigit(*iter)
+			if (!asciiIsDigit(*iter)
 				&& *iter != '.' && *iter != ','
 				&& *iter != '-' && *iter != 'e'
 				&& *iter != 'E' && *iter != '+')
@@ -727,15 +754,15 @@ void TextInputState::formatValue(Utf32String& value)
 
 		while (iter != value.end())
 		{
-			if (!isxdigit(*iter))
+			if (!asciiIsHexDigit(*iter))
 			{
 				iter = value.erase(iter);
 				continue;
 			}
 
-			if (islower(*iter))
+			if (asciiIsLower(*iter))
 			{
-				*iter = toupper(*iter);
+				*iter = asciiToUpper(*iter);
 				continue;
 			}
 

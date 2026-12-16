@@ -138,7 +138,6 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 			ctx->event.type = InputEvent::Type::None;
 			ctx->menuDepth = 0;
 			ctx->activeMenuBarId = ctx->currentMenuBarId;
-			skipFrame();
 			forceRepaint();
 			ctx->menuStack[ctx->menuDepth].size.x = 0;
 		}
@@ -184,7 +183,11 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 			ctx->menuDepth++;
 		}
 
-		return ctx->activeMenuBarItemWidgetId == thisMenuItemId;
+		if (ctx->activeMenuBarItemWidgetId == thisMenuItemId)
+			return true;
+
+		widgetPopDisabled();
+		return false;
 	}
 	else
 	{
@@ -220,7 +223,6 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 			ctx->event.type = InputEvent::Type::None;
 			menuState.active = true;
 			menuState.id = submenuId;
-			ctx->setSkipRenderAndInput(true);
 			menuState.size.x = 0;
 		}
 
@@ -242,6 +244,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 		}
 	}
 
+	widgetPopDisabled();
 	return false;
 }
 
@@ -298,13 +301,13 @@ void endMenuInternal(bool contextMenu)
 			ctx->contextMenuClicked = false;
 			ctx->pressedOnMenuItem = false;
 			ctx->clickedOnASubMenuItem = false;
-
-			popupEnd();
-			spacingPop();
-			ctx->renderer.popClipRect();
-			ctx->menuDepth = 0;
-			widgetPopDisabled();
 		}
+
+		popupEnd();
+		spacingPop();
+		ctx->renderer.popClipRect();
+		ctx->menuDepth = 0;
+		widgetPopDisabled();
 	}
 	else if (ctx->menuDepth > 1)
 	{

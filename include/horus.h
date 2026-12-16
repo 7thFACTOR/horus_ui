@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <math.h>
 #include <float.h>
+#include <string.h>
 #include <vector>
 #include <string>
 #include <initializer_list>
@@ -1072,21 +1073,15 @@ struct Point
 
 	bool isOnLine(const Point& lineA, const Point& lineB, f32 tolerance = 0.0001) const
 	{
-		f32 u1, u2;
+		Point line = lineB - lineA;
+		f32 length = line.getLength();
 
-		u1 = (lineB.x - lineA.x);
-		u2 = (lineB.y - lineA.y);
+		if (length <= tolerance)
+			return getDistance(lineA) <= tolerance;
 
-		if (u1 == 0.0f)
-			u1 = 1.0f;
+		f32 cross = (x - lineA.x) * line.y - (y - lineA.y) * line.x;
 
-		if (u2 == 0.0f)
-			u2 = 1.0f;
-
-		u1 = (x - lineA.x) / u1;
-		u2 = (y - lineA.y) / u2;
-
-		return (fabsf(u1 - u2) <= tolerance);
+		return fabsf(cross) <= tolerance * length;
 	}
 
 	inline bool isAlmosEqual(const Point& other, f32 tolerance = 0.001f) const
@@ -1755,21 +1750,68 @@ struct InputEvent
 	InputEvent()
 	{}
 
+	~InputEvent()
+	{
+		clearDropFilename();
+	}
+
 	InputEvent(const InputEvent& ev)
 	{
+		type = Type::None;
 		*this = ev;
 	}
 
 	InputEvent& operator = (const InputEvent& other)
 	{
+		if (this == &other)
+			return *this;
+
+		clearDropFilename();
+
 		type = other.type;
 		window = other.window;
-		mouse = other.mouse;
-		key = other.key;
-		text = other.text;
-		drop = other.drop;
+
+		switch (type)
+		{
+		case Type::MouseMove:
+		case Type::MouseDown:
+		case Type::MouseUp:
+		case Type::MouseWheel:
+			mouse = other.mouse;
+			break;
+		case Type::Key:
+			key = other.key;
+			break;
+		case Type::Text:
+		case Type::TextEditing:
+			text = other.text;
+			break;
+		case Type::OsDragDrop:
+			drop = other.drop;
+			drop.filename = nullptr;
+
+			if (other.drop.filename)
+			{
+				size_t len = strlen(other.drop.filename);
+				drop.filename = new char[len + 1];
+				memcpy(drop.filename, other.drop.filename, len + 1);
+			}
+			break;
+		default:
+			mouse = MouseData{};
+			break;
+		}
 
 		return *this;
+	}
+
+	void clearDropFilename()
+	{
+		if (type == Type::OsDragDrop && drop.filename)
+		{
+			delete[] drop.filename;
+			drop.filename = nullptr;
+		}
 	}
 
 	Type type = Type::None;
@@ -2339,6 +2381,7 @@ struct Services
 	{
 		return
 			utf8To32 != nullptr &&
+			utf32To8 != nullptr &&
 			utf32To8NoAlloc != nullptr &&
 			utf8Length != nullptr;
 	}
@@ -2440,7 +2483,7 @@ struct AnimationEditorState
 	f32 channelScroll = 0.0f; /// the vertical channel list scroll offset in pixels at 100% UI scale
 	f32 valueMin = 0.0f; /// the minimum value shown in curves mode when autoValueRange is false
 	f32 valueMax = 1.0f; /// the maximum value shown in curves mode when autoValueRange is false
-	bool autoValueRange = true; /// if true the curves mode value range is computed from the channel keys
+	bool autoValueRange = true; /// if true the curves mode value range is computed from the selected channel components
 	i32 selectedChannel = -1; /// the selected channel index, -1 if none
 	f32 frameRate = 30.0f; /// the frame rate used for snapping
 	bool snapToFrames = false; /// if true key times and the cursor snap to frames
@@ -2678,6 +2721,7 @@ struct FlowGraphSlot
 {
 	std::string name; /// the slot label drawn next to the slot
 	u32 type = 0; /// user defined slot type, use flowGraphSignalSlotType for a one-to-one logic signal slot
+	bool oneToOne = false; /// if true the slot can have at most one connection, older output links are replaced when a new one is made
 };
 
 struct FlowGraphNode;
@@ -4437,7 +4481,8 @@ HUI_API bool sliderFloat(const char* id, f32 minVal, f32 maxVal, f32& value, boo
 /// \param arrowStep how much the value changes when an arrow button is pressed
 /// \param formatStr optional printf format for the displayed value, null uses the default
 /// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderInt(i32* value, f32 stepsPerPixel = 1.0f, i32 arrowStep = 1, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+/// \param id optional explicit widget id, required to keep multiple indeterminate sliders distinct
+HUI_API bool comboSliderInt(i32* value, f32 stepsPerPixel = 1.0f, i32 arrowStep = 1, const char* formatStr = nullptr, const char* indeterminateStr = nullptr, const char* id = nullptr);
 
 /// Draw an integer combo slider widget with a min/max range
 /// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
@@ -4447,7 +4492,8 @@ HUI_API bool comboSliderInt(i32* value, f32 stepsPerPixel = 1.0f, i32 arrowStep 
 /// \param arrowStep how much the value changes when an arrow button is pressed
 /// \param formatStr optional printf format for the displayed value, null uses the default
 /// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel = 1, i32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+/// \param id optional explicit widget id, required to keep multiple indeterminate sliders distinct
+HUI_API bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel = 1, i32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr, const char* id = nullptr);
 
 /// Draw a float combo slider widget
 /// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
@@ -4455,7 +4501,8 @@ HUI_API bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsP
 /// \param arrowStep how much the value changes when an arrow button is pressed
 /// \param formatStr optional printf format for the displayed value, null uses the default
 /// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderFloat(f32* value, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+/// \param id optional explicit widget id, required to keep multiple indeterminate sliders distinct
+HUI_API bool comboSliderFloat(f32* value, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr, const char* id = nullptr);
 
 /// Draw a float combo slider widget with a min/max range
 /// \param value pointer to the value, pass nullptr to show an indeterminate state that starts from 0 and is fully editable until the caller provides a value pointer
@@ -4465,7 +4512,8 @@ HUI_API bool comboSliderFloat(f32* value, f32 stepsPerPixel = 1.0f, f32 arrowSte
 /// \param arrowStep how much the value changes when an arrow button is pressed
 /// \param formatStr optional printf format for the displayed value, null uses the default
 /// \param indeterminateStr optional text shown in the middle while the slider still has no edited value
-HUI_API bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr);
+/// \param id optional explicit widget id, required to keep multiple indeterminate sliders distinct
+HUI_API bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel = 1.0f, f32 arrowStep = 1.0f, const char* formatStr = nullptr, const char* indeterminateStr = nullptr, const char* id = nullptr);
 /// Draw a circular slider widget, the value is changed by rotating the mouse around the slider
 /// \param label the widget label
 /// \param value the value pointer
@@ -5805,11 +5853,11 @@ HUI_API Color colorFromHex(const char* hexText);
 /// \param hexText the hex color string
 /// \return the RGBA color value
 HUI_API u32 colorIntFromHex(const char* hexText);
-/// Convert a color to a hex string like "#RRGGBB" (or with alpha "#RRGGBBAA" when not fully opaque)
+/// Convert a color to an 8-digit uppercase RRGGBBAA hex string without a '#' prefix
 /// \param color the color to convert
 /// \return the hex color string
 HUI_API std::string colorToHex(const Color& color);
-/// Convert an RGBA color value to a hex string like "#RRGGBB" (or with alpha "#RRGGBBAA" when not fully opaque)
+/// Convert an RGBA color value to an 8-digit uppercase RRGGBBAA hex string without a '#' prefix
 /// \param color the RGBA color value to convert
 /// \return the hex color string
 HUI_API std::string colorIntToHex(const u32 color);

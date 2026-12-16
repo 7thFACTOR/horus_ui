@@ -557,9 +557,14 @@ static f32 sequencerPushOverflow(
 			continue;
 
 		if (delta > 0.0f)
-			overflow = std::max(overflow, maxEnd - state.endTime);
+		{
+			if (!state.extendEndTime)
+				overflow = std::max(overflow, maxEnd - state.endTime);
+		}
 		else
+		{
 			overflow = std::max(overflow, state.startTime - minStart);
+		}
 	}
 
 	return overflow;
@@ -656,7 +661,7 @@ static bool sequencerApplyPushDelta(
 			f32 candidate = delta + bestAdjust;
 
 			// use the snapped delta when the pushed segments stay in range
-			if (state.extendEndTime || sequencerPushOverflow(state, dragItems, candidate) <= 0.0001f)
+			if (sequencerPushOverflow(state, dragItems, candidate) <= 0.0001f)
 			{
 				delta = candidate;
 				outSnapGuideTime = bestTarget;
@@ -664,8 +669,9 @@ static bool sequencerApplyPushDelta(
 		}
 	}
 
-	// clamp the delta so the pushed segments stay in the track time range
-	if (!state.extendEndTime && delta != 0.0f)
+	// clamp the delta so the pushed segments stay in the track time range;
+	// extending the end only relaxes the upper bound
+	if (delta != 0.0f)
 	{
 		for (i32 iteration = 0; iteration < 4; iteration++)
 		{
@@ -1396,14 +1402,18 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 	auto beginCapture = [&]()
 	{
 		focusSequencer();
+		runtime.dragButton = event.mouse.button;
 		ctx->widget.captureId = sequencerId;
 		windowSetCapture();
 	};
 
 	auto endCapture = [&]()
 	{
-		ctx->widget.captureId = 0;
-		windowReleaseCapture();
+		if (ctx->widget.captureId == sequencerId)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
 	};
 
 	auto applyToolbarAction = [&](SequencerToolbarAction action)
@@ -1431,6 +1441,17 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 
 	if (!disabled)
 	{
+		if (event.type == InputEvent::Type::WindowLostFocus)
+		{
+			runtime.dragType = SequencerWidgetState::DragType::None;
+			runtime.dragItems.clear();
+			runtime.pushAppliedDelta = 0.0f;
+			runtime.snapGuideTime = -1.0f;
+			runtime.pressedToolbarButton = -1;
+			endCapture();
+			consumed = true;
+		}
+
 		if (event.type == InputEvent::Type::MouseDown
 			&& event.mouse.button == MouseButton::Left
 			&& hoveredToolbarButton >= 0)
@@ -1968,7 +1989,8 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			}
 		}
 
-		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != SequencerWidgetState::DragType::None)
+		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != SequencerWidgetState::DragType::None
+			&& event.mouse.button == runtime.dragButton)
 		{
 			runtime.dragType = SequencerWidgetState::DragType::None;
 			runtime.pushAppliedDelta = 0.0f;

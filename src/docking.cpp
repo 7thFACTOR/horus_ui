@@ -587,6 +587,17 @@ bool DockNode::checkRedundancy()
 			if (iterPosThis != parent->children.end())
 			{
 				parent->children.erase(iterPosThis);
+
+				if (!windows.empty())
+				{
+					parent->windows.insert(parent->windows.end(), windows.begin(), windows.end());
+					windows.clear();
+					parent->adoptWindows();
+
+					for (auto window : parent->windows)
+						ctx->docking.windowsDockNodeAssignments[window->id] = parent->id;
+				}
+
 				parent->adoptChildren();
 				parent->computeRect();
 			}
@@ -1548,17 +1559,21 @@ HNativeWindow nativeWindowCreate(const std::string& title, NativeWindowFlags fla
 	return wnd;
 }
 
+static void dockNodeScheduleDeleteTree(DockNode* dockNode)
+{
+	if (!dockNode)
+		return;
+
+	dockNode->removeWindowsAndDeleteChildrenRecursive();
+	ctx->docking.dockNodesToDelete.insert(dockNode);
+}
+
 void nativeWindowDestroy(HNativeWindow nativeWnd)
 {
 	auto iterWnd = ctx->docking.rootNativeWindowDockNodes.find(nativeWnd);
 
 	if (iterWnd != ctx->docking.rootNativeWindowDockNodes.end())
-	{
-		auto dockNode = iterWnd->second;
-
-		if (dockNode)
-			ctx->docking.dockNodesToDelete.insert(dockNode);
-	}
+		dockNodeScheduleDeleteTree(iterWnd->second);
 
 	if (nativeWnd)
 		ctx->docking.nativeWindowsToDelete.insert(nativeWnd);
@@ -1608,7 +1623,7 @@ void dockNodeRootDelete(HNativeWindow nativeWindow)
 	if (node)
 	{
 		ctx->docking.nativeWindowsToDelete.insert(nativeWindow);
-		ctx->docking.dockNodesToDelete.insert(node);
+		dockNodeScheduleDeleteTree(node);
 	}
 }
 
@@ -1725,7 +1740,9 @@ void windowHideInternal(Window* wnd)
 		}
 		else
 		{
-			ctx->docking.hiddenWindowSlots.erase(wnd->id);
+			DockingState::HiddenWindowSlot slot;
+			slot.parentNodeId = 0;
+			ctx->docking.hiddenWindowSlots[wnd->id] = slot;
 		}
 	}
 }
@@ -1754,6 +1771,18 @@ bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u3
 	// if this is the root and its empty of any children and windows
 	if (targetIsRoot && target && target->children.empty() && target->windows.empty() && target->type == DockNode::Type::None)
 	{
+		if (source && source != target)
+		{
+			bool singleWindowSource = source->windows.size() == 1;
+			source->removeWindow(wnd);
+
+			if (singleWindowSource && source->parent && source->windows.empty() && source->children.empty())
+			{
+				DockNode* removedNode = source->removeFromParent();
+				ctx->docking.dockNodesToDelete.insert(removedNode);
+			}
+		}
+
 		target->windows.push_back(wnd);
 		wnd->dockNode = target;
 		target->type = DockNode::Type::Tabs;
@@ -2751,6 +2780,9 @@ void dockNodeTabs(DockNode* node)
 			ctx->docking.windowsToDelete.insert(node->windows[closeTabIndex]);
 			node->windows.erase(node->windows.begin() + closeTabIndex);
 
+			if (closeTabIndex < selectedIndex)
+				--selectedIndex;
+
 			if (node->windows.empty() && node->id != ctx->docking.dockAreaNodeId)
 			{
 				// this is an empty root dock node, destroy and close OS nativeWindow too
@@ -3200,6 +3232,7 @@ void handleDockingMouseUp()
 
 	if (ds.dragIndicatorNativeWindow)
 	{
+		ctx->renderer.windowContextRemove(ds.dragIndicatorNativeWindow);
 		ctx->settings.services.destroyWindow(ds.dragIndicatorNativeWindow);
 		ds.dragIndicatorNativeWindow = nullptr;
 	}
@@ -3222,10 +3255,11 @@ void handleDockNodeResize(DockNode* node)
 	{
 		DockNode::Type nodeType = DockNode::Type::None;
 
-		if (ds.resizingNode)
+		if (ds.resizingNode && ds.resizingNode->parent)
 			nodeType = ds.resizingNode->parent->type;
 		else
-			if (hoveredResizingNode) nodeType = hoveredResizingNode->parent->type;
+			if (hoveredResizingNode && hoveredResizingNode->parent)
+				nodeType = hoveredResizingNode->parent->type;
 
 		switch (nodeType)
 		{
@@ -3299,12 +3333,14 @@ void handleDockNodeResize(DockNode* node)
 
 							while (true)
 							{
-								(*iter)->rect.y = crtY;
-								(*iter)->rect.height = (*iter)->minSize.y;
-								(*iter)->computeRect();
+								auto child = *iter;
+
+								child->rect.y = crtY;
+								child->rect.height = child->minSize.y;
+								child->computeRect();
+								crtY += child->minSize.y + ctx->settings.dockNodeSpacing;
 								++iter;
 								if (iter == iterLast) break;
-								crtY += (*iter)->minSize.y + ctx->settings.dockNodeSpacing;
 							};
 						}
 						(*iterPrev)->computeRect();
@@ -3366,13 +3402,15 @@ void handleDockNodeResize(DockNode* node)
 
 							while (true)
 							{
-								(*iter)->computeMinSize();
-								(*iter)->rect.y = crtY;
-								(*iter)->rect.height = (*iter)->minSize.y;
-								(*iter)->computeRect();
+								auto child = *iter;
+
+								child->computeMinSize();
+								child->rect.y = crtY;
+								child->rect.height = child->minSize.y;
+								child->computeRect();
+								crtY -= child->minSize.y + ctx->settings.dockNodeSpacing;
 								++iter;
 								if (iter == iterLast) break;
-								crtY -= (*iter)->minSize.y + ctx->settings.dockNodeSpacing;
 							};
 
 							auto iterNext2 = ds.resizingNode->parent->findNextSiblingOf(ds.resizingNode);
@@ -3443,12 +3481,14 @@ void handleDockNodeResize(DockNode* node)
 
 							while (true)
 							{
-								(*iter)->rect.x = crtX;
-								(*iter)->rect.width = (*iter)->minSize.x;
-								(*iter)->computeRect();
+								auto child = *iter;
+
+								child->rect.x = crtX;
+								child->rect.width = child->minSize.x;
+								child->computeRect();
+								crtX += child->minSize.x + ctx->settings.dockNodeSpacing;
 								++iter;
 								if (iter == iterLast) break;
-								crtX += (*iter)->minSize.x + ctx->settings.dockNodeSpacing;
 							};
 						}
 						(*iterPrev)->computeRect();
@@ -3511,13 +3551,15 @@ void handleDockNodeResize(DockNode* node)
 
 							while (true)
 							{
-								(*iter)->computeMinSize();
-								(*iter)->rect.x = crtX;
-								(*iter)->rect.width = (*iter)->minSize.x;
-								(*iter)->computeRect();
+								auto child = *iter;
+
+								child->computeMinSize();
+								child->rect.x = crtX;
+								child->rect.width = child->minSize.x;
+								child->computeRect();
+								crtX -= child->minSize.x + ctx->settings.dockNodeSpacing;
 								++iter;
 								if (iter == iterLast) break;
-								crtX -= (*iter)->minSize.x + ctx->settings.dockNodeSpacing;
 							};
 
 							auto iterNext2 = ds.resizingNode->parent->findNextSiblingOf(ds.resizingNode);
@@ -4372,8 +4414,10 @@ void updateDockingSystem()
 		{
 			// remember all the windows of the closed native window so they stay
 			// closed and reopen at the same place when shown again
-			windowHideTree(nodeIt->second);
-			nodeIt->second->removeWindowsAndDeleteChildrenRecursive();
+			DockNode* rootNode = nodeIt->second;
+			windowHideTree(rootNode);
+			rootNode->removeWindowsAndDeleteChildrenRecursive();
+			ctx->docking.dockNodesToDelete.insert(rootNode);
 		}
 
 		ctx->docking.nativeWindowsToDelete.insert(ctx->event.window);

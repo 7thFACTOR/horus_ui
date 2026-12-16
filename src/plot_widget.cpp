@@ -1383,7 +1383,8 @@ void plotEnd()
 
 	if (state.dragging)
 	{
-		if (event.type == InputEvent::Type::MouseUp && event.mouse.button == state.dragButton)
+		if (event.type == InputEvent::Type::WindowLostFocus
+			|| (event.type == InputEvent::Type::MouseUp && event.mouse.button == state.dragButton))
 		{
 			state.dragging = false;
 			endCapture();
@@ -1524,7 +1525,12 @@ void plotEnd()
 				}
 			}
 		}
-		else if (event.type == InputEvent::Type::Key && event.key.down && event.key.code == KeyCode::A)
+		else if (event.type == InputEvent::Type::Key && event.key.down
+			&& event.key.code == KeyCode::A
+			&& ctx->widget.focusedId == build.id
+			&& !ctx->textInput.id
+			&& !has(event.key.modifiers, KeyModifiers::Control)
+			&& !has(event.key.modifiers, KeyModifiers::Alt))
 		{
 			state.autoFitX = true;
 			state.autoFitY = true;

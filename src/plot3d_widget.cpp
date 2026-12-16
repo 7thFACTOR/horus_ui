@@ -324,13 +324,6 @@ static void plot3dAddTriangle(
 	bool cullBackFaces = false,
 	f32 sortDepth = -1.0f)
 {
-	Point3 ca = camera.toCamera(a);
-	Point3 cb = camera.toCamera(b);
-	Point3 cc = camera.toCamera(c);
-
-	if (ca.z <= camera.nearPlane || cb.z <= camera.nearPlane || cc.z <= camera.nearPlane)
-		return;
-
 	Point3 normal = (b - a).cross(c - a);
 
 	if (normal.getSquaredLength() < 0.0000001f)
@@ -344,15 +337,55 @@ static void plot3dAddTriangle(
 			return;
 	}
 
-	Plot3DPrimitive primitive;
+	Point3 input[3] = { camera.toCamera(a), camera.toCamera(b), camera.toCamera(c) };
+	Point3 clipped[4];
+	u32 clippedCount = 0;
 
-	primitive.type = Plot3DPrimitive::Type::Triangle;
-	primitive.p0 = camera.projectCamera(ca);
-	primitive.p1 = camera.projectCamera(cb);
-	primitive.p2 = camera.projectCamera(cc);
-	primitive.color = plot3dShadeColor(color, normal, settings);
-	primitive.depth = sortDepth >= 0.0f ? sortDepth : (ca.z + cb.z + cc.z) / 3.0f;
-	primitives.push_back(primitive);
+	for (u32 i = 0; i < 3; i++)
+	{
+		const Point3& current = input[i];
+		const Point3& previous = input[(i + 2) % 3];
+		bool currentInside = current.z > camera.nearPlane;
+		bool previousInside = previous.z > camera.nearPlane;
+
+		if (currentInside != previousInside)
+		{
+			f32 t = (camera.nearPlane - previous.z) / (current.z - previous.z);
+			clipped[clippedCount++] = previous + (current - previous) * t;
+		}
+
+		if (currentInside)
+			clipped[clippedCount++] = current;
+	}
+
+	if (clippedCount < 3)
+		return;
+
+	Color triangleColor = plot3dShadeColor(color, normal, settings);
+	f32 depth = sortDepth;
+
+	if (depth < 0.0f)
+	{
+		depth = 0.0f;
+
+		for (u32 i = 0; i < clippedCount; i++)
+			depth += clipped[i].z;
+
+		depth /= (f32)clippedCount;
+	}
+
+	for (u32 i = 1; i + 1 < clippedCount; i++)
+	{
+		Plot3DPrimitive primitive;
+
+		primitive.type = Plot3DPrimitive::Type::Triangle;
+		primitive.p0 = camera.projectCamera(clipped[0]);
+		primitive.p1 = camera.projectCamera(clipped[i]);
+		primitive.p2 = camera.projectCamera(clipped[i + 1]);
+		primitive.color = triangleColor;
+		primitive.depth = depth;
+		primitives.push_back(primitive);
+	}
 }
 
 static void plot3dAddLine(
@@ -1245,7 +1278,7 @@ void plot3dEnd()
 
 	if (state.dragMode != Plot3DWidgetState::DragMode::None)
 	{
-		if (event.type == InputEvent::Type::MouseUp)
+		if (event.type == InputEvent::Type::MouseUp || event.type == InputEvent::Type::WindowLostFocus)
 		{
 			state.dragMode = Plot3DWidgetState::DragMode::None;
 			endCapture();
@@ -1291,29 +1324,32 @@ void plot3dEnd()
 		{
 			bool legendHit = false;
 
-			for (size_t i = 0; i < legendLayout.rows.size() && i < legendEntries.size(); i++)
+			if (event.mouse.button == MouseButton::Left)
 			{
-				if (!legendLayout.rows[i].contains(mouse))
-					continue;
-
-				state.legendHidden[legendEntries[i].label] = !legendEntries[i].hidden;
-
-				for (auto& series : build.series)
+				for (size_t i = 0; i < legendLayout.rows.size() && i < legendEntries.size(); i++)
 				{
-					if (series.label == legendEntries[i].label)
-						series.hidden = state.legendHidden[legendEntries[i].label];
-				}
+					if (!legendLayout.rows[i].contains(mouse))
+						continue;
 
-				legendEntries[i].hidden = state.legendHidden[legendEntries[i].label];
-				legendHit = true;
-				consumed = true;
-				forceRepaint();
-				break;
+					state.legendHidden[legendEntries[i].label] = !legendEntries[i].hidden;
+
+					for (auto& series : build.series)
+					{
+						if (series.label == legendEntries[i].label)
+							series.hidden = state.legendHidden[legendEntries[i].label];
+					}
+
+					legendEntries[i].hidden = state.legendHidden[legendEntries[i].label];
+					legendHit = true;
+					consumed = true;
+					forceRepaint();
+					break;
+				}
 			}
 
 			if (!legendHit && mouseInPlot)
 			{
-				if (event.mouse.clickCount == 2)
+				if (event.mouse.button == MouseButton::Left && event.mouse.clickCount == 2)
 				{
 					state.yaw = settings.defaultYaw;
 					state.pitch = settings.defaultPitch;
@@ -1343,7 +1379,12 @@ void plot3dEnd()
 				}
 			}
 		}
-		else if (event.type == InputEvent::Type::Key && event.key.down && event.key.code == KeyCode::A)
+		else if (event.type == InputEvent::Type::Key && event.key.down
+			&& event.key.code == KeyCode::A
+			&& ctx->widget.focusedId == build.id
+			&& !ctx->textInput.id
+			&& !has(event.key.modifiers, KeyModifiers::Control)
+			&& !has(event.key.modifiers, KeyModifiers::Alt))
 		{
 			state.yaw = settings.defaultYaw;
 			state.pitch = settings.defaultPitch;

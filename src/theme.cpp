@@ -28,6 +28,11 @@ Theme::~Theme()
 {
 	deleteImages();
 	deleteFonts();
+
+	for (auto& elem : userElements)
+		delete elem.second;
+
+	userElements.clear();
 }
 
 void Theme::addWhiteImage(u32 width)
@@ -153,6 +158,7 @@ Font* Theme::createFont(const std::string& name, const std::string& filename, u3
 
 	newFont->font.load(filename, size * ctx->scale);
 	newFont->font.precacheLatinAlphabetGlyphs();
+	newFont->id = nextFontVariationId++;
 	newFont->size = size;
 	newFont->usageCount = 1;
 	newFont->filename = filename;
@@ -180,6 +186,7 @@ Font* Theme::createFontFromMemory(const std::string& name, const void* data, u32
 
 	newFont->font.loadFromMemory(data, dataSize, size * ctx->scale);
 	newFont->font.precacheLatinAlphabetGlyphs();
+	newFont->id = nextFontVariationId++;
 	newFont->size = size;
 	newFont->usageCount = 1;
 	newFont->filename = "";
@@ -258,7 +265,12 @@ void Theme::addFontGlyphsToAtlas()
 		{
 			auto fontGlyph = glyphPair.second;
 
-			ImageId imgId = hashString(("__FONTGLYPH__" + std::to_string(fontGlyph->code) + std::string(fontVar->name)).c_str());
+			ImageId imgId = hashString((
+				"__FONTGLYPH__:"
+				+ std::to_string(fontVar->id) + ":"
+				+ std::to_string(fontVar->size) + ":"
+				+ std::to_string(fontGlyph->code) + ":"
+				+ fontVar->name).c_str());
 			
 			// we check for buffer valid, since SPACE glyph might not have one
 			if (fontGlyph->rgbaBuffer)

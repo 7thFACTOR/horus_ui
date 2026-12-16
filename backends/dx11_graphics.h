@@ -40,6 +40,7 @@ struct Dx11VertexBuffer
 	void create(u32 count);
 
 	ID3D11Buffer* handle = nullptr;
+	std::vector<Vertex> shadow;
 	u32 count = 0;
 };
 

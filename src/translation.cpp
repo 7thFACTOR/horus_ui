@@ -161,9 +161,7 @@ bool translationLoadFolder(const char* folderPath)
 		selectedCode = state.languages[state.currentLanguageIndex].code;
 	}
 
-	state.folder = folderPath;
-	state.languages.clear();
-	state.currentLanguageIndex = -1;
+	std::vector<TranslationLanguage> loadedLanguages;
 
 	for (auto iter = fs::directory_iterator(folderPath, errorCode); iter != fs::directory_iterator(); iter.increment(errorCode))
 	{
@@ -182,20 +180,45 @@ bool translationLoadFolder(const char* folderPath)
 		TranslationLanguage language;
 
 		if (parseTranslationFile(path, language))
-			addOrReplaceLanguage(state, std::move(language));
+		{
+			bool replaced = false;
+
+			for (auto& existing : loadedLanguages)
+			{
+				if (existing.code == language.code)
+				{
+					existing = std::move(language);
+					replaced = true;
+					break;
+				}
+			}
+
+			if (!replaced)
+				loadedLanguages.push_back(std::move(language));
+		}
 	}
 
-	std::sort(state.languages.begin(), state.languages.end(), [](const TranslationLanguage& a, const TranslationLanguage& b)
+	if (errorCode)
+		return false;
+
+	if (loadedLanguages.empty())
+		return false;
+
+	std::sort(loadedLanguages.begin(), loadedLanguages.end(), [](const TranslationLanguage& a, const TranslationLanguage& b)
 		{
 			return a.code < b.code;
 		});
+
+	state.folder = folderPath;
+	state.languages = std::move(loadedLanguages);
+	state.currentLanguageIndex = -1;
 
 	if (!selectedCode.empty())
 		translationSetLanguage(selectedCode.c_str());
 
 	selectDefaultLanguage(state);
 
-	return !state.languages.empty();
+	return true;
 }
 
 bool translationLoadFile(const char* filePath)

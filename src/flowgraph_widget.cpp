@@ -669,10 +669,49 @@ static bool flowGraphCanConnectTypes(const FlowGraphState& state, u32 outputType
 	return false;
 }
 
+static bool flowGraphReachesNode(const FlowGraphState& state, i32 fromNode, i32 targetNode)
+{
+	if (fromNode == targetNode)
+		return true;
+
+	std::vector<i32> stack;
+	std::vector<bool> visited(state.nodes.size(), false);
+
+	stack.push_back(fromNode);
+	visited[fromNode] = true;
+
+	while (!stack.empty())
+	{
+		i32 node = stack.back();
+
+		stack.pop_back();
+
+		for (const auto& link : state.links)
+		{
+			if (link.fromNode != node)
+				continue;
+
+			if (link.toNode == targetNode)
+				return true;
+
+			if (link.toNode >= 0 && link.toNode < (i32)visited.size() && !visited[link.toNode])
+			{
+				visited[link.toNode] = true;
+				stack.push_back(link.toNode);
+			}
+		}
+	}
+
+	return false;
+}
+
 static bool flowGraphCanConnect(const FlowGraphState& state, i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot)
 {
 	if (fromNode < 0 || fromNode >= (i32)state.nodes.size()
 		|| toNode < 0 || toNode >= (i32)state.nodes.size())
+		return false;
+
+	if (fromNode == toNode)
 		return false;
 
 	const auto& fromNodeData = state.nodes[fromNode];
@@ -682,7 +721,14 @@ static bool flowGraphCanConnect(const FlowGraphState& state, i32 fromNode, i32 f
 		|| toSlot < 0 || toSlot >= (i32)toNodeData.inputs.size())
 		return false;
 
-	return flowGraphCanConnectTypes(state, fromNodeData.outputs[fromSlot].type, toNodeData.inputs[toSlot].type);
+	if (!flowGraphCanConnectTypes(state, fromNodeData.outputs[fromSlot].type, toNodeData.inputs[toSlot].type))
+		return false;
+
+	// reject links that would close a cycle through existing connections
+	if (flowGraphReachesNode(state, toNode, fromNode))
+		return false;
+
+	return true;
 }
 
 static void flowGraphInsertLink(FlowGraphState& state, i32 fromNode, i32 fromSlot, i32 toNode, i32 toSlot)
@@ -705,7 +751,7 @@ static void flowGraphInsertLink(FlowGraphState& state, i32 fromNode, i32 fromSlo
 	{
 		const auto& link = state.links[i];
 		bool targetInputLink = link.toNode == toNode && link.toSlot == toSlot;
-		bool sourceOutputLink = state.signalOneToOne && signal
+		bool sourceOutputLink = (state.signalOneToOne && signal || fromNodeData.outputs[fromSlot].oneToOne)
 			&& link.fromNode == fromNode && link.fromSlot == fromSlot;
 
 		if (targetInputLink || sourceOutputLink)
@@ -957,6 +1003,12 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 	{
 		runtime.dragType = FlowGraphWidgetState::DragType::None;
 		runtime.dragNode = -1;
+	}
+
+	if (runtime.resizeNode >= (i32)state->nodes.size())
+	{
+		runtime.dragType = FlowGraphWidgetState::DragType::None;
+		runtime.resizeNode = -1;
 	}
 
 	// the draw order is kept internal so dragging a node to the front does not
@@ -1597,7 +1649,9 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				layoutDirty = true;
 				consumed = true;
 			}
-			else if (runtime.dragType == FlowGraphWidgetState::DragType::GroupResize && runtime.resizeNode >= 0)
+			else if (runtime.dragType == FlowGraphWidgetState::DragType::GroupResize
+				&& runtime.resizeNode >= 0
+				&& runtime.resizeNode < (i32)state->nodes.size())
 			{
 				f32 resizeZoom = (std::max)(state->zoom, 0.0001f);
 				f32 resizeScale = (std::max)(uiScale * resizeZoom, 0.0001f);
@@ -1820,6 +1874,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 					runtime.dragNode = -1;
 					runtime.resizeNode = -1;
 					runtime.dragNodes.clear();
+					resetPendingLink();
+					endCapture();
 					changed = true;
 					layoutDirty = true;
 					forceRepaint();

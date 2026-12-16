@@ -106,9 +106,11 @@ bool expandable(const char* label, bool* expandedVar)
 	Rect textRect = {
 		ctx->widget.rect.x + (bodyElemState->border + arrowElemState->image->width + padding.x) * ctx->scale,
 		ctx->widget.rect.y,
-		ctx->widget.rect.width - (padding.x + bodyElemState->border) * 2.0f * ctx->scale,
+		ctx->widget.rect.width - (padding.x * 2.0f + bodyElemState->border * 2.0f + arrowElemState->image->width) * ctx->scale,
 		ctx->widget.rect.height
 	};
+
+	textRect.width = std::max(textRect.width, 0.0f);
 
 	ctx->renderer.pushClipRect(textRect);
 	ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));

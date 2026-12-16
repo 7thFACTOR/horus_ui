@@ -1,5 +1,7 @@
 #include <string.h>
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include "context.h"
 #include "renderer.h"
 #include "atlas.h"
@@ -580,6 +582,23 @@ void Renderer::nativeWindowSetCurrent(HNativeWindow wnd)
 	currentDrawCmdLayer = &currentWindowContext->drawCmdLayers[(u32)currentWindowContext->currentDrawCmdLayer];
 }
 
+void Renderer::windowContextRemove(HNativeWindow wnd)
+{
+	auto iter = windowContexts.find(wnd);
+
+	if (iter == windowContexts.end())
+		return;
+
+	if (currentWindow == wnd)
+	{
+		currentWindow = nullptr;
+		currentWindowContext = nullptr;
+		currentDrawCmdLayer = nullptr;
+	}
+
+	windowContexts.erase(iter);
+}
+
 void Renderer::executeDrawCommands(HNativeWindow wnd)
 {
 	//TODO: should these be per window ?
@@ -765,7 +784,6 @@ Rect Renderer::pushClipRect(const Rect& rect, bool clipToParent)
 	DrawCommand cmd(DrawCommand::Type::ClipRect);
 
 	cmd.data.clipRect = currentClipRect;
-	cmd.data.clipToParent = clipToParent;
 	addDrawCommand(cmd);
 
 	return newRect;
@@ -784,7 +802,6 @@ void Renderer::popClipRect()
 	DrawCommand cmd(DrawCommand::Type::ClipRect);
 
 	cmd.data.clipRect = currentClipRect;
-	cmd.data.popClipRect = true;
 	addDrawCommand(cmd);
 }
 
@@ -923,6 +940,9 @@ void Renderer::cmdSetFillStyle(const FillStyle& style)
 
 void Renderer::cmdDrawImage(Image* image, const Point& position, f32 scale)
 {
+	if (!image)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawRect);
 
 	cmd.data.drawRect.rect = Rect(position.x, position.y, image->rect.width * scale, image->rect.height * scale);
@@ -934,6 +954,9 @@ void Renderer::cmdDrawImage(Image* image, const Point& position, f32 scale)
 
 void Renderer::cmdDrawImage(Image* image, const Rect& rect)
 {
+	if (!image)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawRect);
 
 	cmd.data.drawRect.rect = rect;
@@ -945,6 +968,9 @@ void Renderer::cmdDrawImage(Image* image, const Rect& rect)
 
 void Renderer::cmdDrawImage(Image* image, const Rect& rect, const Rect& uvRect)
 {
+	if (!image)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawRect);
 
 	cmd.data.drawRect.rect = rect;
@@ -956,6 +982,9 @@ void Renderer::cmdDrawImage(Image* image, const Rect& rect, const Rect& uvRect)
 
 void Renderer::cmdDrawQuad(Image* image, const Point& p1, const Point& p2, const Point& p3, const Point& p4)
 {
+	if (!image)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawQuad);
 
 	cmd.data.drawQuad.corners[0] = p1;
@@ -968,6 +997,9 @@ void Renderer::cmdDrawQuad(Image* image, const Point& p1, const Point& p2, const
 
 void Renderer::cmdDrawImageBordered(Image* image, u32 border, const Rect& rect, f32 scale)
 {
+	if (!image)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawImageBordered);
 
 	cmd.data.drawImageBordered.rect = rect;
@@ -979,6 +1011,9 @@ void Renderer::cmdDrawImageBordered(Image* image, u32 border, const Rect& rect, 
 
 void Renderer::cmdDrawImageScaledAligned(Image* image, const Rect& rect, HAlignType halign, VAlignType valign, f32 scale)
 {
+	if (!image)
+		return;
+
 	f32 newWidth = image->rect.width * scale;
 	f32 newHeight = image->rect.height * scale;
 	Rect newRect = { rect.x, rect.y, newWidth, newHeight };
@@ -1016,10 +1051,18 @@ void Renderer::cmdDrawImageScaledAligned(Image* image, const Rect& rect, HAlignT
 
 void Renderer::cmdDrawImageTiled(Image* image, const Rect& destRect, const Point& offset, const Point& scale)
 {
+    if (!image)
+        return;
+
     f32 imageWidth = image->rect.width * scale.x;
     f32 imageHeight = image->rect.height * scale.y;
 
-    if (imageWidth <= 0.0f || imageHeight <= 0.0f)
+    if (!(imageWidth > 0.0f) || !(imageHeight > 0.0f)
+        || !(destRect.width > 0.0f) || !(destRect.height > 0.0f)
+        || !std::isfinite(imageWidth) || !std::isfinite(imageHeight)
+        || !std::isfinite(destRect.x) || !std::isfinite(destRect.y)
+        || !std::isfinite(destRect.width) || !std::isfinite(destRect.height)
+        || !std::isfinite(offset.x) || !std::isfinite(offset.y))
         return;
 
     // normalize offset into [0, imageWidth) / [0, imageHeight)
@@ -1029,13 +1072,28 @@ void Renderer::cmdDrawImageTiled(Image* image, const Rect& destRect, const Point
     if (oy < 0) oy += imageHeight;
 
     // start tiling so pattern is shifted by offset
-    f32 startX = destRect.x - ox;
-    f32 startY = destRect.y - oy;
+    f64 startX = (f64)destRect.x - ox;
+    f64 startY = (f64)destRect.y - oy;
+    f64 tileCountXf = std::ceil(((f64)destRect.width + (f64)ox) / (f64)imageWidth);
+    f64 tileCountYf = std::ceil(((f64)destRect.height + (f64)oy) / (f64)imageHeight);
 
-    for (f32 y = startY; y < destRect.bottom(); y += imageHeight)
+    if (!(tileCountXf > 0.0) || !(tileCountYf > 0.0)
+        || !std::isfinite(tileCountXf) || !std::isfinite(tileCountYf)
+        || tileCountXf > (f64)std::numeric_limits<u32>::max()
+        || tileCountYf > (f64)std::numeric_limits<u32>::max())
+        return;
+
+    u32 tileCountX = (u32)tileCountXf;
+    u32 tileCountY = (u32)tileCountYf;
+
+    for (u32 iy = 0; iy < tileCountY; iy++)
     {
-        for (f32 x = startX; x < destRect.right(); x += imageWidth)
+        f32 y = (f32)(startY + (f64)iy * imageHeight);
+
+        for (u32 ix = 0; ix < tileCountX; ix++)
         {
+            f32 x = (f32)(startX + (f64)ix * imageWidth);
+
             // full tile rect (may extend outside destRect)
             Rect tileRect = { x, y, imageWidth, imageHeight };
 
@@ -1239,7 +1297,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 			return fsize;
 		}
 
-		// measure how many glyphs fit when appending an ellipsis if truncated
+		// measure the raw character prefix that fits when appending an ellipsis if truncated
 		f32 ellWidth = computeEllipsisWidth(fnt);
 		u32 lastChr = 0;
 		f32 currWidth = 0.0f;
@@ -1250,7 +1308,6 @@ FontTextSize Renderer::computeSizeOrDrawText(
 		{
 			f32 w = 0.0f;
 			u32 lChr = 0;
-			u32 cnt = 0;
 
 			for (u32 i = 0; i < lineEnd; ++i)
 			{
@@ -1273,14 +1330,13 @@ FontTextSize Renderer::computeSizeOrDrawText(
 
 				w += adv;
 				lChr = chr;
-				cnt++;
 			}
 
 			// tolerance for floating point precision issues
 			if (w <= rect.width + 0.001f)
 			{
 				currWidth = w;
-				fitCount = cnt;
+				fitCount = lineEnd;
 			}
 			else
 			{
@@ -1293,8 +1349,9 @@ FontTextSize Renderer::computeSizeOrDrawText(
 			currWidth = 0.0f;
 			fitCount = 0;
 			lastChr = 0;
+			bool broke = false;
 
-			// determine how many glyphs can be drawn while leaving room for ellipsis if needed
+			// determine the raw character prefix that can be drawn while leaving room for ellipsis if needed
 			for (u32 i = 0; i < lineEnd; ++i)
 			{
 				auto chr = text[i];
@@ -1315,45 +1372,25 @@ FontTextSize Renderer::computeSizeOrDrawText(
 					adv = glyph->advanceX + kern;
 				}
 
-				// if entire text fits without ellipsis, accept it.
-				// if not, ensure we leave space for ellipsis.
-				bool wouldExceed = (currWidth > rect.width);
-				bool needsEllipsis = (lineEnd > 0 && (lineEnd - 0) > (i + 1)); // more glyphs after this one
+				bool hasMore = (i + 1 < lineEnd);
+				f32 allowedWidth = hasMore ? (rect.width - ellWidth) : rect.width;
 
-				if (wouldExceed)
+				if (allowedWidth < 0.0f)
+					allowedWidth = 0.0f;
+
+				if (currWidth + adv > allowedWidth + 0.001f)
 				{
-					// can't accept this glyph; stop
+					broke = true;
 					break;
-				}
-
-				// if there are remaining glyphs after this and adding them would later overflow,
-				// ensure we have room for ellipsis now. Conservative check: if next glyph would push us
-				// over and we don't have ellipsis room, stop before adding current glyph.
-				if (i + 1 < lineEnd)
-				{
-					// estimate minimal remaining (we don't know exactly next widths) - ensure ellipsis fits after adding this glyph
-					if (currWidth + adv + ellWidth > rect.width)
-					{
-						// if even zero glyphs fit but ellipsis itself fits, show only ellipsis
-						if (fitCount == 0)
-						{
-							// if ellipsis itself doesn't fit, we'll clamp width to rect.width and return
-							if (ellWidth > rect.width)
-							{
-								currWidth = rect.width;
-								fitCount = 0;
-								break;
-							}
-						}
-						// stop before adding this glyph so we can append ellipsis
-						break;
-					}
 				}
 
 				currWidth += adv;
 				lastChr = chr;
-				++fitCount;
+				fitCount = i + 1;
 			}
+
+			if (!broke)
+				fitCount = lineEnd;
 		}
 
 		// decide final displayed width:
@@ -1506,13 +1543,14 @@ FontTextSize Renderer::computeSizeOrDrawText(
 		{
 			// finalize this line
 			f32 segmentWidth = crtLineWidth;
-			lines.push_back({ lineStart, currentLineChars, segmentWidth });
+			u32 lineLen = i > lineStart ? i - lineStart : 0;
+			lines.push_back({ lineStart, lineLen, segmentWidth });
 
 			if (fsize.width < segmentWidth)
 				fsize.width = segmentWidth;
 
-			if (longestLineChars < currentLineChars)
-				longestLineChars = currentLineChars;
+			if (longestLineChars < lineLen)
+				longestLineChars = lineLen;
 
 			// reset for next line
 			crtLineWidth = 0.0f;
@@ -1630,7 +1668,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 
 				if (fsize.width < segmentWidth) fsize.width = segmentWidth;
 
-				if (longestLineChars < currentLineChars) longestLineChars = currentLineChars;
+				if (longestLineChars < lineLen) longestLineChars = lineLen;
 				++lineCount;
 
 				// start new line at breakPos
@@ -1731,7 +1769,8 @@ FontTextSize Renderer::computeSizeOrDrawText(
 
 	// finalize last line
 	if (fsize.width < crtLineWidth) fsize.width = crtLineWidth;
-	lines.push_back({ lineStart, currentLineChars, crtLineWidth });
+	u32 finalLineLen = size > lineStart ? size - lineStart : 0;
+	lines.push_back({ lineStart, finalLineLen, crtLineWidth });
 
 	// if text ends with a trailing newline, remove the artificially pushed empty line
 	if (size > 0 && text[size - 1] == '\n')
@@ -1740,7 +1779,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 	}
 
 	// finalize longest line char count with the last line
-	if (longestLineChars < currentLineChars) longestLineChars = currentLineChars;
+	if (longestLineChars < finalLineLen) longestLineChars = finalLineLen;
 
 	// total height = number of lines * metrics.height
 	fsize.height = (f32)lineCount * fnt->getMetrics().height;
@@ -1812,6 +1851,9 @@ FontTextSize Renderer::computeSizeOrDrawText(
 				u32 idx = start + j;
 				if (idx >= size) break;
 				auto chr = text[idx];
+
+				if (noWordWrap && chr == '\n')
+					chr = ' ';
 
 				auto glyph = fnt->getGlyph(chr);
 				auto img = fnt->getGlyphImage(chr);
@@ -2113,7 +2155,7 @@ void Renderer::drawImageBordered(Image* image, u32 border, const Rect& rect, f32
 	Rect topMiddle = { 0, 0, screenRect.width - borderW2, borderH };
 	Rect topRight = { 0, 0, borderW, borderH };
 
-	Rect middleLeft = { 0, 0, borderW, screenRect.height - borderW2 };
+	Rect middleLeft = { 0, 0, borderW, screenRect.height - borderH2 };
 	Rect middleCenter = { 0, 0, screenRect.width - borderW2, screenRect.height - borderH2 };
 	Rect middleRight = { 0, 0, borderW, screenRect.height - borderH2 };
 
@@ -2429,6 +2471,16 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 	}
 
 	const f32 bodyHalf = lineTex ? half + 0.5f : half;
+	const f32 minJointSinAngle = 0.0001f;
+
+	auto jointExtrudeScale = [minJointSinAngle](f32 sinAngle) -> f32
+	{
+		if (fabsf(sinAngle) < minJointSinAngle)
+			return 1.0f;
+
+		f32 scale = 1.0f / sinAngle;
+		return std::isfinite(scale) ? scale : 1.0f;
+	};
 
 	// p11----------P21
 	// |            |
@@ -2462,10 +2514,9 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 				d1 = seg1 + seg2;
 				d1.normalize();
 				sinAngle = (d1.x * seg2.y - d1.y * seg2.x);
-				extrudeScale1 = 1.0f / sinAngle;
 				auto a = seg1.dot(seg2);
 
-				if (a < -0.9f)
+				if (a < -0.9f || fabsf(sinAngle) < minJointSinAngle)
 				{
 					d1 = Point(pts[p + 1].x - pts[p].x, pts[p + 1].y - pts[p].y);
 					n1 = Point(d1.y, -d1.x).getNormalized();
@@ -2473,6 +2524,7 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 				}
 				else
 				{
+					extrudeScale1 = jointExtrudeScale(sinAngle);
 					n1 = d1;
 				}
 
@@ -2503,18 +2555,21 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 				d1.normalize();
 				sinAngle = (d1.x * seg2.y - d1.y * seg2.x);
 				auto a = seg1.dot(seg2);
-				extrudeScale2 = 1.0f / sinAngle;
-				n2 = d1;
-				lastN2 = n2;
 
-				if (a < -0.9f)
+				if (a < -0.9f || fabsf(sinAngle) < minJointSinAngle)
 				{
 					d1 = Point(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
 					n2 = Point(d1.y, -d1.x);
 					n2.normalize();
-					lastN2 = n2;
 					extrudeScale2 = 1;
 				}
+				else
+				{
+					extrudeScale2 = jointExtrudeScale(sinAngle);
+					n2 = d1;
+				}
+
+				lastN2 = n2;
 			}
 		}
 		// if last point and its closed
@@ -2541,10 +2596,9 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 				d1 = seg1 + seg2;
 				d1.normalize();
 				sinAngle = (d1.x * seg2.y - d1.y * seg2.x);
-				extrudeScale2 = 1.0f / sinAngle;
 				auto a = seg1.dot(seg2);
 
-				if (a < -0.9f)
+				if (a < -0.9f || fabsf(sinAngle) < minJointSinAngle)
 				{
 					d1 = Point(pts[p + 1].x - pts[p].x, pts[p + 1].y - pts[p].y);
 					n2 = Point(d1.y, -d1.x).getNormalized();
@@ -2552,6 +2606,7 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 				}
 				else
 				{
+					extrudeScale2 = jointExtrudeScale(sinAngle);
 					n2 = d1;
 				}
 
@@ -2577,10 +2632,9 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 			d1 = seg1 + seg2;
 			d1.normalize();
 			sinAngle = (d1.x * seg2.y - d1.y * seg2.x);
-			extrudeScale2 = 1.0f / sinAngle;
 			auto a = seg1.dot(seg2);
 
-			if (a < -0.9f)
+			if (a < -0.9f || fabsf(sinAngle) < minJointSinAngle)
 			{
 				d1 = Point(pts[p + 1].x - pts[p].x, pts[p + 1].y - pts[p].y);
 				n2 = Point(d1.y, -d1.x).getNormalized();
@@ -2588,6 +2642,7 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 			}
 			else
 			{
+				extrudeScale2 = jointExtrudeScale(sinAngle);
 				n2 = d1;
 			}
 
@@ -2728,6 +2783,9 @@ void Renderer::drawTriangle(
 
 bool Renderer::clipRectNoRot(Rect& rect, Rect& uvRect, Rgba32* colors) const
 {
+	if (rect.width <= 0.0f || rect.height <= 0.0f)
+		return false;
+
 	if (rect.outside(currentClipRect))
 		return false;
 
@@ -2789,24 +2847,25 @@ bool Renderer::clipRectNoRot(Rect& rect, Rect& uvRect, Rgba32* colors) const
 
 bool Renderer::clipRectRot(Rect& rect, Rect& uvRect, Rgba32* colors) const
 {
+	if (rect.width <= 0.0f || rect.height <= 0.0f)
+		return false;
+
 	if (rect.outside(currentClipRect))
 		return false;
 
 	auto newRect = rect.clipInside(currentClipRect);
+	auto oldUvRect = uvRect;
 
-	// clip left and top UVs (rotated handling)
-	auto tx = (newRect.x - rect.x) / rect.width;
-	auto ty = (newRect.y - rect.y) / rect.height;
-	uvRect.x += uvRect.width * ty;
-	uvRect.width -= uvRect.width * ty;
-	uvRect.height -= uvRect.height * tx;
+	// screen Y maps to U and screen X maps to reversed V on rotated quads
+	f32 leftClip = (newRect.x - rect.x) / rect.width;
+	f32 rightClip = (rect.right() - newRect.right()) / rect.width;
+	f32 topClip = (newRect.y - rect.y) / rect.height;
+	f32 bottomClip = (rect.bottom() - newRect.bottom()) / rect.height;
 
-	// clip right and bottom UVs
-	tx = (rect.right() - newRect.right()) / rect.width;
-	ty = (rect.bottom() - newRect.bottom()) / rect.height;
-	uvRect.y += uvRect.height * tx;
-	uvRect.width -= uvRect.width * ty;
-	uvRect.height -= uvRect.height * tx;
+	uvRect.x = oldUvRect.x + oldUvRect.width * topClip;
+	uvRect.width = oldUvRect.width * (1.0f - topClip - bottomClip);
+	uvRect.y = oldUvRect.y + oldUvRect.height * rightClip;
+	uvRect.height = oldUvRect.height * (1.0f - leftClip - rightClip);
 
 	// if a color array is provided, treat it as in/out and contextUpdate corners.
 	// colors layout: [0]=topLeft, [1]=topRight, [2]=bottomRight, [3]=bottomLeft
@@ -2893,6 +2952,9 @@ void Renderer::cmdDrawTextAt(
 	const char* text,
 	const Point& position)
 {
+	if (!text)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawText);
 	cmd.data.drawText.rect = Rect(position.x, position.y, 0, 0);
 	cmd.data.drawText.horizAlign = HAlignType::Left;
@@ -2916,6 +2978,9 @@ void Renderer::cmdDrawTextInBox(
 	bool singleLineEllipsis,
 	bool noWordWrap)
 {
+	if (!text)
+		return;
+
 	DrawCommand cmd(DrawCommand::Type::DrawText);
 
 	cmd.data.drawText.rect = rect;

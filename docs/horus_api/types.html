@@ -360,8 +360,8 @@
 	</div>
 
 	<div class="member">
-		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphSlot</span> { <span class="kw">std::string</span> name; <span class="kw">u32</span> type; };</code></div>
-		<p class="brief">A flowgraph slot (pin): the label drawn next to it and a user defined type used by the connection rules. Use <code>flowGraphSignalSlotType</code> for logic signal slots; signal slots connect only to other signal slots, signal inputs always take one connection, and <code>FlowGraphState::signalOneToOne</code> (default true) limits each signal output to one connection too.</p>
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphSlot</span> { <span class="kw">std::string</span> name; <span class="kw">u32</span> type; <span class="kw">bool</span> oneToOne; };</code></div>
+		<p class="brief">A flowgraph slot (pin): the label drawn next to it, a user defined type used by the connection rules and a <code>oneToOne</code> flag that limits the slot to one connection (a new link from an output replaces its older links). Use <code>flowGraphSignalSlotType</code> for logic signal slots; signal slots connect only to other signal slots, signal inputs always take one connection, and <code>FlowGraphState::signalOneToOne</code> (default true) limits each signal output to one connection too.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FlowGraphNode</span></code></div>

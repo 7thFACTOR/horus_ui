@@ -8,7 +8,7 @@ void addWidget(f32 height, bool useLineHeight = true);
 /// Returns the font pushed with fontPush, or fallback when no font is pushed
 Font* fontGetCurrent(Font* fallback);
 WidgetId genId(const char* text);
-WidgetId genId(u32 id);
+WidgetId genId(WidgetId id);
 WidgetId genId(void* ptr);
 WidgetId genIdFromPosition(const char* text);
 void widgetSetFocusable();

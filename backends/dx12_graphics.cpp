@@ -62,6 +62,9 @@ static ID3D12Fence* globalFence = nullptr;
 static UINT64 fenceValue = 0;
 static HANDLE fenceEvent = nullptr;
 static UINT64 pendingUploadFenceValue = 0; // tracks last submitted (but not waited) upload
+static std::vector<u32> freeSrvHeapIndices;
+
+static void flushDX12Queue();
 
 Dx12Texture::Dx12Texture(u32 newWidth, u32 newHeight, Rgba32* pixels)
 {
@@ -92,7 +95,7 @@ void Dx12Texture::resize(u32 newWidth, u32 newHeight)
 	width = newWidth;
 	height = newHeight;
 
-	if (srvHeapIndexCount >= maxSrvDescriptors)
+	if (srvHeapIndexCount >= maxSrvDescriptors && freeSrvHeapIndices.empty())
 	{
 		printf("Dx12Texture::resize: descriptor heap exhausted\n");
 		return;
@@ -158,7 +161,19 @@ void Dx12Texture::resize(u32 newWidth, u32 newHeight)
 		printf("Dx12Texture::resize failed to create upload buffer\n");
 	}
 
-	this->srvHeapIndex = srvHeapIndexCount++;
+	u32 assignedSrvIndex = 0;
+
+	if (!freeSrvHeapIndices.empty())
+	{
+		assignedSrvIndex = freeSrvHeapIndices.back();
+		freeSrvHeapIndices.pop_back();
+	}
+	else
+	{
+		assignedSrvIndex = srvHeapIndexCount++;
+	}
+
+	this->srvHeapIndex = assignedSrvIndex;
 
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvViewDesc{};
 	srvViewDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -360,6 +375,17 @@ void Dx12Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 
 void Dx12Texture::destroy()
 {
+	isUploaded = false;
+
+	if ((uploadBuffer || handle) && dx12CommandQueue)
+		flushDX12Queue();
+
+	if (srvHeapIndex != 0)
+	{
+		freeSrvHeapIndices.push_back(srvHeapIndex);
+		srvHeapIndex = 0;
+	}
+
 	if (uploadBuffer)
 	{
 		uploadBuffer->Release();
@@ -650,48 +676,76 @@ void dx12PreparePresent(ID3D12Resource* backBuffer)
 
 void createWindowDx12(HWND hwnd, SdlWindowProxy* proxy, const Rect& rect)
 {
-	if (dx12CommandQueue) {
-		DXGI_SWAP_CHAIN_DESC1 sd{};
-		sd.BufferCount = 2;
-		sd.Width = rect.width;
-		sd.Height = rect.height;
-		sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-		sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-		sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-		sd.SampleDesc.Count = 1;
+	if (!proxy || !dx12CommandQueue || !dx12Device)
+		return;
 
-		IDXGIFactory4* factory = nullptr;
-		IDXGISwapChain1* swapChain1 = nullptr;
-		IDXGISwapChain3* swapchain = nullptr;
+	DXGI_SWAP_CHAIN_DESC1 sd{};
+	sd.BufferCount = 2;
+	sd.Width = rect.width;
+	sd.Height = rect.height;
+	sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+	sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+	sd.SampleDesc.Count = 1;
 
-		CreateDXGIFactory1(IID_PPV_ARGS(&factory));
-		factory->CreateSwapChainForHwnd(dx12CommandQueue, hwnd, &sd, nullptr, nullptr, &swapChain1);
-		swapChain1->QueryInterface(IID_PPV_ARGS(&swapchain));
-		proxy->dx12SwapChain = swapchain;
+	IDXGIFactory4* factory = nullptr;
+	IDXGISwapChain1* swapChain1 = nullptr;
+	IDXGISwapChain3* swapchain = nullptr;
+
+	if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) || !factory)
+	{
+		printf("Dx12 createWindow: CreateDXGIFactory1 failed\n");
+		return;
+	}
+
+	if (FAILED(factory->CreateSwapChainForHwnd(dx12CommandQueue, hwnd, &sd, nullptr, nullptr, &swapChain1)) || !swapChain1)
+	{
+		printf("Dx12 createWindow: CreateSwapChainForHwnd failed\n");
+		factory->Release();
+		return;
+	}
+
+	if (FAILED(swapChain1->QueryInterface(IID_PPV_ARGS(&swapchain))) || !swapchain)
+	{
+		printf("Dx12 createWindow: QueryInterface failed\n");
 		swapChain1->Release();
 		factory->Release();
-
-		D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
-		rtvHeapDesc.NumDescriptors = 2;
-		rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-		rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-		ID3D12DescriptorHeap* rtvHeap = nullptr;
-		dx12Device->CreateDescriptorHeap(&rtvHeapDesc, IID_PPV_ARGS(&rtvHeap));
-		proxy->dx12RTVHeap = rtvHeap;
-
-		SIZE_T rtvDescriptorSize = dx12Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-		D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
-		
-		for (UINT n = 0; n < 2; n++) {
-			ID3D12Resource* backBuffer = nullptr;
-			swapchain->GetBuffer(n, IID_PPV_ARGS(&backBuffer));
-			dx12Device->CreateRenderTargetView(backBuffer, nullptr, rtvHandle);
-			backBuffer->Release();
-			rtvHandle.ptr += rtvDescriptorSize;
-		}
-
-		proxy->dx12CurrentBackBuffer = swapchain->GetCurrentBackBufferIndex();
+		return;
 	}
+
+	proxy->dx12SwapChain = swapchain;
+	swapChain1->Release();
+	factory->Release();
+
+	D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc{};
+	rtvHeapDesc.NumDescriptors = 2;
+	rtvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+	rtvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+	ID3D12DescriptorHeap* rtvHeap = nullptr;
+
+	if (FAILED(dx12Device->CreateDescriptorHeap(&rtvHeapDesc, IID_PPV_ARGS(&rtvHeap))) || !rtvHeap)
+	{
+		printf("Dx12 createWindow: CreateDescriptorHeap failed\n");
+		swapchain->Release();
+		proxy->dx12SwapChain = nullptr;
+		return;
+	}
+
+	proxy->dx12RTVHeap = rtvHeap;
+
+	SIZE_T rtvDescriptorSize = dx12Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+	
+	for (UINT n = 0; n < 2; n++) {
+		ID3D12Resource* backBuffer = nullptr;
+		if (FAILED(swapchain->GetBuffer(n, IID_PPV_ARGS(&backBuffer))) || !backBuffer)
+			continue;
+		dx12Device->CreateRenderTargetView(backBuffer, nullptr, rtvHandle);
+		backBuffer->Release();
+		rtvHandle.ptr += rtvDescriptorSize;
+	}
+
+	proxy->dx12CurrentBackBuffer = swapchain->GetCurrentBackBufferIndex();
 }
 
 void destroyWindowDx12(SdlWindowProxy* proxy)
@@ -729,7 +783,7 @@ void destroyWindowDx12(SdlWindowProxy* proxy)
 
 void setCurrentWindowDx12(SdlWindowProxy* proxy)
 {
-	if (proxy->dx12RTVHeap && proxy->dx12SwapChain)
+	if (proxy && proxy->dx12RTVHeap && proxy->dx12SwapChain && dx12Device)
 	{
 		auto sc = (IDXGISwapChain3*)proxy->dx12SwapChain;
 		proxy->dx12CurrentBackBuffer = sc->GetCurrentBackBufferIndex();
@@ -751,6 +805,9 @@ void setCurrentWindowDx12(SdlWindowProxy* proxy)
 
 void resizeSwapchainForSdlWindowDx12(SdlWindowProxy* proxy)
 {
+	if (!proxy || !proxy->dx12SwapChain || !proxy->dx12RTVHeap || !dx12Device)
+		return;
+
 	auto sc = (IDXGISwapChain3*)proxy->dx12SwapChain;
 
 	ID3D12Resource* b1 = nullptr;
@@ -765,14 +822,19 @@ void resizeSwapchainForSdlWindowDx12(SdlWindowProxy* proxy)
 	if (b1) b1->Release();
 	if (b2) b2->Release();
 
-	sc->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0);
+	if (FAILED(sc->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0)))
+	{
+		printf("Dx12 resizeSwapchain: ResizeBuffers failed\n");
+		return;
+	}
 
 	auto rtvHeap = (ID3D12DescriptorHeap*)proxy->dx12RTVHeap;
 	SIZE_T rtvDescriptorSize = dx12Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
 	for (UINT n = 0; n < 2; n++) {
 		ID3D12Resource* backBuffer = nullptr;
-		sc->GetBuffer(n, IID_PPV_ARGS(&backBuffer));
+		if (FAILED(sc->GetBuffer(n, IID_PPV_ARGS(&backBuffer))) || !backBuffer)
+			continue;
 		dx12Device->CreateRenderTargetView(backBuffer, nullptr, rtvHandle);
 		backBuffer->Release();
 		rtvHandle.ptr += rtvDescriptorSize;
@@ -795,12 +857,27 @@ bool initDx12(Services& services)
 		}
 #endif
 		IDXGIFactory4* factory = nullptr;
-		CreateDXGIFactory1(IID_PPV_ARGS(&factory));
+
+		if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) || !factory)
+		{
+			printf("Direct3D 12: CreateDXGIFactory1 failed!\n");
+			return false;
+		}
+
 		IDXGIAdapter1* adapter = nullptr;
-		for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
+
+		for (UINT i = 0;; ++i) {
+			if (FAILED(factory->EnumAdapters1(i, &adapter)) || !adapter) {
+				adapter = nullptr;
+				break;
+			}
 			DXGI_ADAPTER_DESC1 desc;
 			adapter->GetDesc1(&desc);
-			if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+			if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) {
+				adapter->Release();
+				adapter = nullptr;
+				continue;
+			}
 			if (SUCCEEDED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dx12Device)))) break;
 			adapter->Release(); adapter = nullptr;
 		}
@@ -808,16 +885,39 @@ bool initDx12(Services& services)
 			D3D12_COMMAND_QUEUE_DESC queueDesc{};
 			queueDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;
 			queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-			dx12Device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&dx12CommandQueue));
-			dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&dx12CommandAllocator));
-			dx12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, dx12CommandAllocator, nullptr, IID_PPV_ARGS(&dx12CommandList));
-			dx12CommandList->Close();
-            
-            for (int i = 0; i < HUI_DX12_NUM_FRAMES_IN_FLIGHT; ++i) {
-                dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&frames[i].commandAllocator));
-                frames[i].fenceValue = 0;
-            }
-            currentFrameIndex = 0;
+
+			if (FAILED(dx12Device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&dx12CommandQueue))) || !dx12CommandQueue
+				|| FAILED(dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&dx12CommandAllocator))) || !dx12CommandAllocator
+				|| FAILED(dx12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, dx12CommandAllocator, nullptr, IID_PPV_ARGS(&dx12CommandList))) || !dx12CommandList)
+			{
+				printf("Direct3D 12 command object creation failed!\n");
+				if (dx12CommandList) { dx12CommandList->Release(); dx12CommandList = nullptr; }
+				if (dx12CommandAllocator) { dx12CommandAllocator->Release(); dx12CommandAllocator = nullptr; }
+				if (dx12CommandQueue) { dx12CommandQueue->Release(); dx12CommandQueue = nullptr; }
+				dx12Device->Release();
+				dx12Device = nullptr;
+			}
+			else
+			{
+				dx12CommandList->Close();
+
+				for (int i = 0; i < HUI_DX12_NUM_FRAMES_IN_FLIGHT; ++i) {
+					if (FAILED(dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&frames[i].commandAllocator))) || !frames[i].commandAllocator)
+					{
+						printf("Direct3D 12 frame allocator creation failed!\n");
+						for (int j = 0; j < HUI_DX12_NUM_FRAMES_IN_FLIGHT; ++j)
+							frames[j].destroy();
+						dx12CommandList->Release(); dx12CommandList = nullptr;
+						dx12CommandAllocator->Release(); dx12CommandAllocator = nullptr;
+						dx12CommandQueue->Release(); dx12CommandQueue = nullptr;
+						dx12Device->Release();
+						dx12Device = nullptr;
+						break;
+					}
+					frames[i].fenceValue = 0;
+				}
+				currentFrameIndex = 0;
+			}
 		}
 		if (adapter) adapter->Release();
 		if (factory) factory->Release();
@@ -833,14 +933,25 @@ bool initDx12(Services& services)
 	srvHeapDesc.NumDescriptors = maxSrvDescriptors;
 	srvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 	srvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-	dx12Device->CreateDescriptorHeap(&srvHeapDesc, IID_PPV_ARGS(&srvHeap));
 
-	dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&uploadAllocator));
-	dx12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAllocator, nullptr, IID_PPV_ARGS(&uploadCmdList));
+	if (FAILED(dx12Device->CreateDescriptorHeap(&srvHeapDesc, IID_PPV_ARGS(&srvHeap))) || !srvHeap)
+	{
+		printf("Direct3D 12 SRV heap creation failed!\n");
+		return false;
+	}
+
+	if (FAILED(dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&uploadAllocator))) || !uploadAllocator
+		|| FAILED(dx12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAllocator, nullptr, IID_PPV_ARGS(&uploadCmdList))) || !uploadCmdList)
+	{
+		printf("Direct3D 12 upload command objects creation failed!\n");
+		return false;
+	}
+
 	uploadCmdList->Close();
 
 	// create a 1x1 white default texture, it always owns SRV slot 0
 	// (used when no texture is bound during draw) and must stay alive until shutdown
+	freeSrvHeapIndices.clear();
 	srvHeapIndexCount = 0;
 	dx12WhiteTexture = new Dx12Texture(1, 1);
 
@@ -871,9 +982,9 @@ bool initDx12(Services& services)
 
 	D3D12_STATIC_SAMPLER_DESC sampler{};
 	sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-	sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-	sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
-	sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+	sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+	sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+	sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
 	sampler.MipLODBias = 0;
 	sampler.MaxAnisotropy = 0;
 	sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;

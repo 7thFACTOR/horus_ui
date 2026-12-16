@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <stb/stb_image.h>
 #include <stb/stb_image_write.h>
+#include <limits.h>
 
 namespace hui
 {
@@ -23,42 +24,58 @@ bool loadPngImage(const char* path, ImageData& outImage)
 		return false;
 	}
 
-	if (file)
+	if (!contextGetSettings().services.seek(file, FileSeekMode::End, 0))
 	{
-		contextGetSettings().services.seek(file, FileSeekMode::End, 0);
-		fsize = contextGetSettings().services.tell(file);
+		contextGetSettings().services.close(file);
+		return false;
+	}
 
-		if (fsize == 0)
-		{
-			contextGetSettings().services.close(file);
-			return false;
-		}
+	fsize = contextGetSettings().services.tell(file);
 
-		contextGetSettings().services.seek(file, FileSeekMode::Set, 0);
-		imgFileData = new stbi_uc[fsize];
-		auto readSize = contextGetSettings().services.read(file, imgFileData, fsize);
+	if (fsize == 0 || fsize == (u64)-1 || fsize > (u64)INT_MAX)
+	{
+		contextGetSettings().services.close(file);
+		return false;
+	}
 
-		if (fsize != readSize)
-		{
-			delete[] imgFileData;
-			contextGetSettings().services.close(file);
+	if (!contextGetSettings().services.seek(file, FileSeekMode::Set, 0))
+	{
+		contextGetSettings().services.close(file);
+		return false;
+	}
 
-			return false;
-		}
+	imgFileData = new stbi_uc[(size_t)fsize];
+	auto readSize = contextGetSettings().services.read(file, imgFileData, (size_t)fsize);
+
+	if (fsize != readSize)
+	{
+		delete[] imgFileData;
+		contextGetSettings().services.close(file);
+
+		return false;
 	}
 
 	contextGetSettings().services.close(file);
 
-	stbi_uc* data = stbi_load_from_memory(imgFileData, fsize, &width, &height, &comp, 4);
+	stbi_uc* data = stbi_load_from_memory(imgFileData, (int)fsize, &width, &height, &comp, 4);
 
 	bool result = !(!data || !width || !height || !comp);
 
 	if (result)
 	{
-		outImage.pixels = new Rgba32[width * height];
-		memcpy(outImage.pixels, (Rgba32*)data, sizeof(Rgba32) * width * height);
-		outImage.width = width;
-		outImage.height = height;
+		u64 pixelCount = (u64)width * (u64)height;
+
+		if (pixelCount > (u64)((size_t)-1) / sizeof(Rgba32))
+		{
+			result = false;
+		}
+		else
+		{
+			outImage.pixels = new Rgba32[(size_t)pixelCount];
+			memcpy(outImage.pixels, (Rgba32*)data, sizeof(Rgba32) * (size_t)pixelCount);
+			outImage.width = (u32)width;
+			outImage.height = (u32)height;
+		}
 	}
 
 	if (data)
@@ -73,19 +90,36 @@ bool loadPngImage(const char* path, ImageData& outImage)
 
 bool savePngImage(const char* path, const ImageData& image)
 {
+	struct PngWriteState
+	{
+		const char* path = nullptr;
+		bool ok = false;
+	};
+
 	auto write_func = [](void* context, void* data, int size)
 	{
-		const char* path = (const char*)context;
-		HFile file = contextGetSettings().services.open(path, "wb");
+		PngWriteState* state = (PngWriteState*)context;
+
+		if (!state || !state->path || !data || size < 0)
+			return;
+
+		HFile file = contextGetSettings().services.open(state->path, "wb");
 
 		if (!file)
 			return;
 
-		contextGetSettings().services.write(file, data, size);
+		size_t written = contextGetSettings().services.write(file, data, (size_t)size);
 		contextGetSettings().services.close(file);
+		state->ok = written == (size_t)size;
 	};
 
-	return 0 != stbi_write_png_to_func(write_func, (void*)path, image.width, image.height, 32 / 8, image.pixels, 0);
+	PngWriteState state;
+	state.path = path;
+
+	if (0 == stbi_write_png_to_func(write_func, &state, (int)image.width, (int)image.height, 32 / 8, image.pixels, 0))
+		return false;
+
+	return state.ok;
 }
 
 void deleteImageData(ImageData& image)
@@ -107,10 +141,9 @@ static std::string readTextFile(const char* path)
 	auto size = contextGetSettings().services.tell(file);
 	std::string text;
 
-	if (size != -1)
+	if (size != 0 && size != (size_t)-1
+		&& contextGetSettings().services.seek(file, FileSeekMode::Set, 0))
 	{
-		contextGetSettings().services.seek(file, FileSeekMode::Set, 0);
-
 		char* buffer = new char[size + 1];
 		memset(buffer, 0, size + 1);
 		auto readBytes = contextGetSettings().services.read(file, buffer, size);
@@ -450,7 +483,8 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 	Json::Value root;
 	auto json = readTextFile(filename);
 	bool ok = reader.parse(json, root);
-	std::string themePath = getPath(filename) + "/";
+	std::string themeDir = getPath(filename);
+	std::string themePath = themeDir.empty() ? std::string() : themeDir + "/";
 
 	if (!ok || json.empty())
 	{
@@ -490,7 +524,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 			if (fontFilename.empty() || fontSize == 0)
 				continue;
 
-			if (fontFilename.find_first_of(':') == std::string::npos)
+			if (std::filesystem::path(fontFilename).is_relative())
 			{
 				fontFilename = themePath + fontFilename;
 			}

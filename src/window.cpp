@@ -127,18 +127,26 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 		// the dock node of the window was removed when the window was closed, recreate
 		// it in the remembered slot so the window docks back where it was
 		auto slotIter = ctx->docking.hiddenWindowSlots.find(id);
+		bool restoreAsFloating = false;
 
 		if (!parentNode && slotIter != ctx->docking.hiddenWindowSlots.end())
-			parentNode = windowRestoreDockSlot(slotIter->second);
+		{
+			if (slotIter->second.parentNodeId)
+				parentNode = windowRestoreDockSlot(slotIter->second);
+			else
+				restoreAsFloating = true;
+		}
 
 		ctx->docking.hiddenWindowSlots.erase(id);
 
 		// a window with no remembered place docks into the dock area by default
-		if (!parentNode)
+		if (!parentNode && !restoreAsFloating)
 			parentNode = dockNodeGetDefaultDockTarget();
 
 		if (parentNode)
 			ctx->docking.windowsDockNodeAssignments[id] = parentNode->id;
+		else if (restoreAsFloating)
+			ctx->docking.windowsDockNodeAssignments.erase(id);
 
 		// reopen the window where it was when it was closed
 		Rect rememberedRect;

@@ -25,6 +25,7 @@ struct VulkanTexture
 	VkImage handle = VK_NULL_HANDLE;
 	VkDeviceMemory memory = VK_NULL_HANDLE;
 	VkImageView view = VK_NULL_HANDLE;
+	VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	u32 width = 0;
 	u32 height = 0;
 };

@@ -1,5 +1,5 @@
 # General
-- never build/compile the code, regardless of any condition, user will
+- never build/compile the code (web asm also), regardless of any condition, user will
 - never run the built exe
 - acp = command means add commit and push to github
 - reb = command means rebased onto master so master is in sync with dev branch, push after

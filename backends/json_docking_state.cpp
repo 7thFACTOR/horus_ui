@@ -8,25 +8,40 @@ namespace hui
 {
 static std::string readDockingStateFile(const char* path)
 {
-	auto file = contextGetSettings().services.open(path, "rb");
+	auto& services = contextGetSettings().services;
+	auto file = services.open(path, "rb");
 
 	if (!file)
 		return std::string();
 
-	contextGetSettings().services.seek(file, FileSeekMode::End, 0);
-	auto size = contextGetSettings().services.tell(file);
-	std::string text;
-
-	if (size > 0)
+	if (!services.seek(file, FileSeekMode::End, 0))
 	{
-		contextGetSettings().services.seek(file, FileSeekMode::Set, 0);
-		std::vector<char> buffer(size + 1, 0);
-
-		if (contextGetSettings().services.read(file, buffer.data(), size) == size)
-			text.assign(buffer.data(), size);
+		services.close(file);
+		return std::string();
 	}
 
-	contextGetSettings().services.close(file);
+	auto size = services.tell(file);
+
+	if (size == 0 || size == (size_t)-1)
+	{
+		services.close(file);
+		return std::string();
+	}
+
+	std::string text;
+
+	if (!services.seek(file, FileSeekMode::Set, 0))
+	{
+		services.close(file);
+		return std::string();
+	}
+
+	std::vector<char> buffer(size + 1, 0);
+
+	if (services.read(file, buffer.data(), size) == size)
+		text.assign(buffer.data(), size);
+
+	services.close(file);
 
 	return text;
 }

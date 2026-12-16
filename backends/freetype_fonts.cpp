@@ -1,4 +1,5 @@
 #include "freetype_fonts.h"
+#include <stddef.h>
 #include <freetype/ftglyph.h>
 #include <freetype/ftoutln.h>
 #include <freetype/fttrigon.h>
@@ -37,7 +38,11 @@ static bool loadFont(const char* path, u32 faceSize, FontInfo& outFontInfo)
 
 	// freetype measures fonts in 64ths of pixels
 	//FT_Set_Char_Size(face, faceSize << 6, faceSize << 6, 96, 96);
-	FT_Set_Pixel_Sizes(face, 0, faceSize);
+	if (FT_Set_Pixel_Sizes(face, 0, faceSize))
+	{
+		FT_Done_Face(face);
+		return false;
+	}
 
 	outFontInfo.metrics.ascender = HUI_FT_PIXEL(face->size->metrics.ascender);
 	outFontInfo.metrics.descender = HUI_FT_PIXEL(face->size->metrics.descender);
@@ -73,7 +78,11 @@ static bool loadFontFromMemory(const void* data, size_t size, u32 faceSize, Font
 		return false;
 	}
 
-	FT_Set_Pixel_Sizes(face, 0, faceSize);
+	if (FT_Set_Pixel_Sizes(face, 0, faceSize))
+	{
+		FT_Done_Face(face);
+		return false;
+	}
 
 	outFontInfo.metrics.ascender = HUI_FT_PIXEL(face->size->metrics.ascender);
 	outFontInfo.metrics.descender = HUI_FT_PIXEL(face->size->metrics.descender);
@@ -101,16 +110,20 @@ static void freeFont(HFontFace font)
 
 static f32 getFontKerning(HFontFace font, GlyphCode leftGlyphCode, GlyphCode rightGlyphCode)
 {
-	FT_Vector kerning;
+	if (!font)
+		return 0.0f;
 
-	FT_Get_Kerning(
+	FT_Vector kerning = { 0, 0 };
+
+	if (FT_Get_Kerning(
 		(FT_Face)font,
 		FT_Get_Char_Index((FT_Face)font, leftGlyphCode),
 		FT_Get_Char_Index((FT_Face)font, rightGlyphCode),
 		FT_KERNING_DEFAULT,
-		&kerning);
+		&kerning) != 0)
+		return 0.0f;
 
-	return kerning.x >> 6;
+	return (f32)(kerning.x >> 6);
 }
 
 static bool rasterizeFontGlyph(HFontFace font, GlyphCode glyphCode, FontGlyph& outGlyph)
@@ -151,15 +164,17 @@ static bool rasterizeFontGlyph(HFontFace font, GlyphCode glyphCode, FontGlyph& o
 
 	Rgba32* rgbaBuffer = nullptr;
 
-	if (width && height)
+	if (width && height && bitmap.buffer)
 	{
 		rgbaBuffer = new Rgba32[(size_t)width * height];
 
 		for (int j = 0; j < height; ++j)
 		{
+			const u8* row = bitmap.buffer + (ptrdiff_t)j * (ptrdiff_t)bitmap.pitch;
+
 			for (int i = 0; i < width; ++i)
 			{
-				u8 lum = bitmap.buffer[i + width * j];
+				u8 lum = row[i];
 				u32 index = (i + j * width);
 				rgbaBuffer[index] = ~0;
 				*((u8*)&(rgbaBuffer[index]) + 3) = lum;
@@ -188,7 +203,11 @@ void initFreetype(Services& services, FT_Library context)
 
 	if (!context)
 	{
-		FT_Init_FreeType(&ftContext.libHandle);
+		if (FT_Init_FreeType(&ftContext.libHandle) || !ftContext.libHandle)
+		{
+			ftContext.libHandle = nullptr;
+			return;
+		}
 	}
 
 	services.loadFont = loadFont;
@@ -200,10 +219,11 @@ void initFreetype(Services& services, FT_Library context)
 
 void shutdownFreetype(Services& services)
 {
-	if (!ftContext.hasUserLibHandle)
-	{
+	if (!ftContext.hasUserLibHandle && ftContext.libHandle)
 		FT_Done_FreeType(ftContext.libHandle);
-	}
+
+	ftContext.libHandle = nullptr;
+	ftContext.hasUserLibHandle = false;
 
 	services.loadFont = nullptr;
 	services.loadFontFromMemory = nullptr;

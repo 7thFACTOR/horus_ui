@@ -216,6 +216,7 @@ void Dx11VertexBuffer::resize(u32 count)
 
 	destroy();
 	this->count = count;
+	shadow.resize(count);
 
 	D3D11_BUFFER_DESC desc{};
 	desc.Usage = D3D11_USAGE_DYNAMIC;
@@ -232,12 +233,14 @@ void Dx11VertexBuffer::resize(u32 count)
 void Dx11VertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 count)
 {
 	if (!dx11DeviceContext || !handle || !vertices || count == 0) return;
+	if (startVertexIndex >= shadow.size() || count > shadow.size() - startVertexIndex) return;
+
+	memcpy(shadow.data() + startVertexIndex, vertices + startVertexIndex, sizeof(Vertex) * count);
 
 	D3D11_MAPPED_SUBRESOURCE mappedResource;
 	if (SUCCEEDED(dx11DeviceContext->Map(handle, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)))
 	{
-		Vertex* dest = (Vertex*)mappedResource.pData;
-		memcpy(dest + startVertexIndex, vertices + startVertexIndex, sizeof(Vertex) * count);
+		memcpy(mappedResource.pData, shadow.data(), sizeof(Vertex) * shadow.size());
 		dx11DeviceContext->Unmap(handle, 0);
 	}
 }
@@ -249,6 +252,7 @@ void Dx11VertexBuffer::destroy()
 		handle->Release();
 		handle = nullptr;
 	}
+	shadow.clear();
 	count = 0;
 }
 
@@ -343,6 +347,9 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 
 void resizeSwapchainForSdlWindowDx11(SdlWindowProxy* proxy)
 {
+	if (!proxy || !proxy->dx11SwapChain || !dx11DeviceContext || !dx11Device)
+		return;
+
 	dx11DeviceContext->OMSetRenderTargets(0, nullptr, nullptr);
 	
 	if (proxy->dx11RTV) {
@@ -351,18 +358,25 @@ void resizeSwapchainForSdlWindowDx11(SdlWindowProxy* proxy)
 	}
 
 	auto sc = (IDXGISwapChain*)proxy->dx11SwapChain;
-	sc->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0);
+	if (FAILED(sc->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0)))
+		return;
 
 	ID3D11Texture2D* backBuffer = nullptr;
-	sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backBuffer);
+	if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backBuffer)) || !backBuffer)
+		return;
+
 	ID3D11RenderTargetView* rtv = nullptr;
-	dx11Device->CreateRenderTargetView(backBuffer, nullptr, &rtv);
-	proxy->dx11RTV = rtv;
+	if (SUCCEEDED(dx11Device->CreateRenderTargetView(backBuffer, nullptr, &rtv)))
+		proxy->dx11RTV = rtv;
+
 	backBuffer->Release();
 }
 
 void createWindowDx11(HWND hwnd, SdlWindowProxy* proxy, const Rect& rect)
 {
+	if (!proxy || !dx11Device)
+		return;
+
 	DXGI_SWAP_CHAIN_DESC sd{};
 	sd.BufferCount = 2;
 	sd.BufferDesc.Width = rect.width;
@@ -378,22 +392,44 @@ void createWindowDx11(HWND hwnd, SdlWindowProxy* proxy, const Rect& rect)
 	sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
 	IDXGIDevice* dxgiDevice = nullptr;
-	dx11Device->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgiDevice);
+	if (FAILED(dx11Device->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgiDevice)) || !dxgiDevice)
+		return;
+
 	IDXGIAdapter* dxgiAdapter = nullptr;
-	dxgiDevice->GetParent(__uuidof(IDXGIAdapter), (void**)&dxgiAdapter);
+	if (FAILED(dxgiDevice->GetParent(__uuidof(IDXGIAdapter), (void**)&dxgiAdapter)) || !dxgiAdapter)
+	{
+		dxgiDevice->Release();
+		return;
+	}
+
 	IDXGIFactory* dxgiFactory = nullptr;
-	dxgiAdapter->GetParent(__uuidof(IDXGIFactory), (void**)&dxgiFactory);
+	if (FAILED(dxgiAdapter->GetParent(__uuidof(IDXGIFactory), (void**)&dxgiFactory)) || !dxgiFactory)
+	{
+		dxgiAdapter->Release();
+		dxgiDevice->Release();
+		return;
+	}
 
 	IDXGISwapChain* swapchain = nullptr;
-	dxgiFactory->CreateSwapChain(dx11Device, &sd, &swapchain);
+	if (FAILED(dxgiFactory->CreateSwapChain(dx11Device, &sd, &swapchain)) || !swapchain)
+	{
+		dxgiFactory->Release();
+		dxgiAdapter->Release();
+		dxgiDevice->Release();
+		return;
+	}
+
 	proxy->dx11SwapChain = swapchain;
 
 	ID3D11Texture2D* backBuffer = nullptr;
-	swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backBuffer);
-	ID3D11RenderTargetView* rtv = nullptr;
-	dx11Device->CreateRenderTargetView(backBuffer, nullptr, &rtv);
-	proxy->dx11RTV = rtv;
-	backBuffer->Release();
+	if (SUCCEEDED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backBuffer)) && backBuffer)
+	{
+		ID3D11RenderTargetView* rtv = nullptr;
+		if (SUCCEEDED(dx11Device->CreateRenderTargetView(backBuffer, nullptr, &rtv)))
+			proxy->dx11RTV = rtv;
+
+		backBuffer->Release();
+	}
 
 	dxgiFactory->Release();
 	dxgiAdapter->Release();

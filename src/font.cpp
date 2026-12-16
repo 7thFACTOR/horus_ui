@@ -16,6 +16,8 @@ void Font::load(const std::string& fontFilename, u32 facePointSize)
 {
 	filename = fontFilename;
 	faceSize = facePointSize;
+	fontData = nullptr;
+	fontDataSize = 0;
 
 	if (fontInfo.fontFace)
 	{
@@ -87,6 +89,9 @@ FontGlyph* Font::getGlyph(GlyphCode glyphCode)
 
 f32 Font::getKerning(GlyphCode leftGlyphCode, GlyphCode rightGlyphCode)
 {
+	if (!ctx || !fontInfo.fontFace || !ctx->settings.services.getFontKerning)
+		return 0;
+
 	// compose a 64-bit key: left in high 32 bits, right in low 32 bits.
 	// parentheses are required because << has lower precedence than +.
 	u64 hash = (((u64)leftGlyphCode) << 32) | (u64)rightGlyphCode;
@@ -206,6 +211,7 @@ void Font::deleteGlyphs()
 	for (auto& glyph : glyphs)
 	{
 		delete[] glyph.second->rgbaBuffer;
+		delete (Image*)glyph.second->image;
 		delete glyph.second;
 	}
 
@@ -219,8 +225,7 @@ FontTextSize Font::computeTextSize(const GlyphCode* const text, u32 size, u32 ma
 
 	if (ctx)
 	{
-		// glyph-array overload on renderer expects (text, size, position, outSize, doDraw, font, maxWidth)
-		return ctx->renderer.computeSizeOrDrawText(text, size, Rect(0, 0, FLT_MAX, FLT_MAX), HAlignType::Left, VAlignType::Top, false, this);
+		return ctx->renderer.computeSizeOrDrawText(text, size, Rect(0, 0, (f32)maxWidth, FLT_MAX), HAlignType::Left, VAlignType::Top, false, this);
 	}
 	
 	return fsize;

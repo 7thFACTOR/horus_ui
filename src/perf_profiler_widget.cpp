@@ -148,7 +148,7 @@ static void perfProfilerFinishFrameLocked(PerfProfilerCaptureState& capture)
 	for (auto& block : frame.blocks)
 		frame.duration = std::max(frame.duration, block.start + block.duration);
 
-	u32 maxFinishedFrames = ctx ? std::max(ctx->settings.perfProfiler.maxFinishedFrames, 1u) : 240u;
+	u32 maxFinishedFrames = std::max(capture.maxFinishedFrames, 1u);
 
 	capture.finishedFrames.push_back(std::move(frame));
 
@@ -167,7 +167,7 @@ static void perfProfilerStartFrameLocked(PerfProfilerCaptureState& capture, cons
 
 	capture.frameOpen = true;
 	capture.autoFrame = autoFrame;
-	capture.currentContextFrame = ctx ? ctx->frameCount : 0;
+	capture.currentContextFrame = ctx ? ctx->frameCount.load(std::memory_order_relaxed) : 0;
 	capture.frameStartTime = now;
 	capture.currentFrame = PerfProfilerFrame();
 	capture.currentFrame.number = capture.nextFrameNumber++;
@@ -177,13 +177,25 @@ static void perfProfilerStartFrameLocked(PerfProfilerCaptureState& capture, cons
 
 static void perfProfilerCloseStaleAutoFrameLocked(PerfProfilerCaptureState& capture)
 {
-	if (capture.frameOpen && capture.autoFrame && ctx && capture.currentContextFrame != ctx->frameCount)
+	if (capture.frameOpen && capture.autoFrame && ctx
+		&& capture.currentContextFrame != ctx->frameCount.load(std::memory_order_relaxed))
+	{
 		perfProfilerFinishFrameLocked(capture);
+	}
 }
 
-static u32 perfProfilerFrameBlockLimit()
+static u32 perfProfilerFrameBlockLimit(PerfProfilerCaptureState& capture)
 {
-	return ctx ? std::max(ctx->settings.perfProfiler.maxBlocksPerFrame, 1u) : 50000u;
+	return std::max(capture.maxBlocksPerFrame, 1u);
+}
+
+static void perfProfilerSyncSettingsLocked(PerfProfilerCaptureState& capture)
+{
+	if (!ctx)
+		return;
+
+	capture.maxFinishedFrames = std::max(ctx->settings.perfProfiler.maxFinishedFrames, 1u);
+	capture.maxBlocksPerFrame = std::max(ctx->settings.perfProfiler.maxBlocksPerFrame, 1u);
 }
 
 void perfProfilerFrameBegin(const char* name)
@@ -194,6 +206,7 @@ void perfProfilerFrameBegin(const char* name)
 	auto& capture = ctx->perfProfiler;
 	f64 now = perfProfilerNow();
 	std::lock_guard<std::mutex> lock(capture.mutex);
+	perfProfilerSyncSettingsLocked(capture);
 
 	perfProfilerStartFrameLocked(capture, name, now, false);
 }
@@ -205,6 +218,7 @@ void perfProfilerFrameEnd()
 
 	auto& capture = ctx->perfProfiler;
 	std::lock_guard<std::mutex> lock(capture.mutex);
+	perfProfilerSyncSettingsLocked(capture);
 
 	perfProfilerFinishFrameLocked(capture);
 }
@@ -228,7 +242,7 @@ void perfProfilerBegin(const char* name, const Color& color, const char* file, u
 	auto& blocks = capture.currentFrame.blocks;
 	auto& stack = capture.openBlocks[threadId];
 
-	if (blocks.size() >= perfProfilerFrameBlockLimit())
+	if (blocks.size() >= perfProfilerFrameBlockLimit(capture))
 	{
 		// keep the begin/end pairing intact even when the frame is full
 		PerfProfilerOpenBlock openBlock;
@@ -310,7 +324,7 @@ void perfProfilerAddBlock(
 
 	auto& blocks = capture.currentFrame.blocks;
 
-	if (blocks.size() >= perfProfilerFrameBlockLimit())
+	if (blocks.size() >= perfProfilerFrameBlockLimit(capture))
 		return;
 
 	PerfProfilerBlock block;
@@ -802,10 +816,9 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 	{
 		auto& capture = ctx->perfProfiler;
 		std::lock_guard<std::mutex> lock(capture.mutex);
+		perfProfilerSyncSettingsLocked(capture);
 
 		perfProfilerCloseStaleAutoFrameLocked(capture);
-
-		u32 latestFrameNumber = capture.finishedFrames.empty() ? 0 : capture.finishedFrames.back().number;
 
 		if (!state->paused)
 		{
@@ -814,12 +827,11 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 				if (frame.number > state->lastFrameNumber)
 				{
 					state->frames.push_back(frame);
+					state->lastFrameNumber = frame.number;
 					changed = true;
 				}
 			}
 		}
-
-		state->lastFrameNumber = std::max(state->lastFrameNumber, latestFrameNumber);
 	}
 
 	u32 maxFrames = std::max(state->maxFrames, 1u);
@@ -906,14 +918,18 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 	auto beginCapture = [&]()
 	{
 		focusProfiler();
+		runtime.dragButton = event.mouse.button;
 		ctx->widget.captureId = perfProfilerId;
 		windowSetCapture();
 	};
 
 	auto endCapture = [&]()
 	{
-		ctx->widget.captureId = 0;
-		windowReleaseCapture();
+		if (ctx->widget.captureId == perfProfilerId)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
 	};
 
 	i32 hoveredToolbarButton = -1;
@@ -932,6 +948,14 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 
 	if (!disabled)
 	{
+		if (event.type == InputEvent::Type::WindowLostFocus)
+		{
+			runtime.dragType = PerfProfilerWidgetState::DragType::None;
+			runtime.pressedToolbarButton = -1;
+			endCapture();
+			consumed = true;
+		}
+
 		if (event.type == InputEvent::Type::MouseDown
 			&& event.mouse.button == MouseButton::Left
 			&& hoveredToolbarButton >= 0)
@@ -1060,7 +1084,8 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			consumed = true;
 		}
 
-		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != PerfProfilerWidgetState::DragType::None)
+		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != PerfProfilerWidgetState::DragType::None
+			&& event.mouse.button == runtime.dragButton)
 		{
 			runtime.dragType = PerfProfilerWidgetState::DragType::None;
 			endCapture();

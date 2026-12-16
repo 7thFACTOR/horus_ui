@@ -10,6 +10,16 @@ namespace hui
 static const char* vecEditorAxisImages[4] = { "axisBoxXImage", "axisBoxYImage", "axisBoxZImage", "axisBoxWImage" };
 static const f32 vecEditorAxisIconHeight = 22;
 
+static Image* vecEditorAxisImage(const char* name)
+{
+	auto iter = ctx->theme->userElements.find(name);
+
+	if (iter == ctx->theme->userElements.end() || !iter->second)
+		return nullptr;
+
+	return iter->second->normalState().image;
+}
+
 static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u32 axisCount, VectorEditorFlags flags, u32 precision, const char* indeterminateStr)
 {
 	WidgetId editorId = ctx->idStack.back();
@@ -34,7 +44,12 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 
 	f32 iconsWidthPx = 0.0f;
 	for (u32 i = 0; i < axisCount; i++)
-		iconsWidthPx += ((Image*)ctx->theme->userElements[vecEditorAxisImages[i]]->normalState().image)->width * ctx->scale;
+	{
+		Image* axisImage = vecEditorAxisImage(vecEditorAxisImages[i]);
+
+		if (axisImage)
+			iconsWidthPx += axisImage->width * ctx->scale;
+	}
 
 	// only the gaps between axes use spacing, each axis icon is glued to its edit
 	f32 spacingsWidth = ((f32)axisCount - 1.0f) * spacing;
@@ -80,24 +95,33 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 		else if (!editingIndeterminate)
 			snprintf(strAxis, VectorEditorState::maxStrSize, fmt, *val);
 
-		auto elem = ctx->theme->userElements[imgName];
+		Image* axisImage = vecEditorAxisImage(imgName);
 		bool imageWasSameLine = ctx->sameLine.enabled;
 		f32 imageSpacing = ctx->sameLine.nextSpacing * ctx->scale;
+		WidgetId imageWidgetId = 0;
+		bool imageHovered = false;
+		bool imagePressed = false;
 
-		hui::image(elem->normalState().image, vecEditorAxisIconHeight, hui::HAlignType::Left,
-			hui::VAlignType::Center, hui::ImageFitType::None);
-		WidgetId imageWidgetId = ctx->id;
-		bool imageHovered = hui::widgetIsHovered();
-		bool imagePressed = hui::widgetIsPressed();
+		if (axisImage)
+		{
+			hui::image(axisImage, vecEditorAxisIconHeight, hui::HAlignType::Left,
+				hui::VAlignType::Center, hui::ImageFitType::None);
+			imageWidgetId = ctx->id;
+			imageHovered = hui::widgetIsHovered();
+			imagePressed = hui::widgetIsPressed();
 
-		// cancel the spacing applied after the icon, so it is glued to its edit
-		if (imageWasSameLine)
-			ctx->position.x -= imageSpacing;
+			// cancel the spacing applied after the icon, so it is glued to its edit
+			if (imageWasSameLine)
+				ctx->position.x -= imageSpacing;
+		}
 
 		hui::sameLine(-ctx->sameLine.spacing, 0);
 		hui::widgetSetNextWidth(inputWidthUnscaled);
 		auto tiFlags = has(flags, VectorEditorFlags::AutoSelectAll) ? TextInputFlags::AutoSelectAll : TextInputFlags::None;
-		modified = hui::textInput(inputId, strAxis, VectorEditorState::maxStrSize, tiFlags, hint) || modified;
+		bool axisModified = hui::textInput(inputId, strAxis, VectorEditorState::maxStrSize, tiFlags, hint);
+
+		if (axisModified)
+			modified = true;
 
 		// keep the default spacing between axis groups and after the last edit,
 		// since the icon is glued to its edit
@@ -183,7 +207,7 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 				modified = true;
 			}
 		}
-		else if (modified && !indeterminateAxis)
+		else if (axisModified && !indeterminateAxis)
 		{
 			*val = atof(strAxis);
 		}

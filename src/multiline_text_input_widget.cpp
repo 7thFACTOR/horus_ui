@@ -117,7 +117,7 @@ bool textInputMultiline(
 	if (ctx->focusChanged && ctx->id == ctx->widget.focusedId)
 	{
 		state.editNow = true;
-		isEditingThis = 0 != state.id;
+		isEditingThis = ctx->isActiveLayer() && !ctx->widget.disabled;
 		state.selectAllOnFocus = true;
 
 		if (isEditingThis)
@@ -175,6 +175,11 @@ bool textInputMultiline(
 			state.totalTextLength += state.lines.size() - 1; // newlines
 
 		state.clampCaretAndSelection();
+		state.visualLines.clear();
+		state.lineVisuals.clear();
+		state.caretVisualLineIndex = (size_t)-1;
+		state.firstDirtyLine = 0;
+		state.forceLayoutUpdate = true;
 		state.textChanged = true;
 	}
 
@@ -193,6 +198,7 @@ bool textInputMultiline(
 		else
 		{
 			state.selectionActive = false;
+			state.ensureCaretVisible();
 			state.getCharIndexAtPoint(ctx->mousePosition);
 			state.mouseDown = true;
 			state.mouseDownSelectionStartLine = state.currentLine;

@@ -121,7 +121,7 @@ static Color comboSliderOutOfRangeTextColor()
 	return (colorStr && strcmp(colorStr, "")) ? colorFromText(colorStr) : Color::red;
 }
 
-static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, bool useRange, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, u32 decimalPlaces = 4)
+static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, bool useRange, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id, void* valueId, u32 decimalPlaces = 4)
 {
 	auto& leftButtonElem = ctx->theme->getElement(WidgetElementId::ComboSliderLeftButton);
 	auto& middleButtonElem = ctx->theme->getElement(WidgetElementId::ComboSliderMiddleButton);
@@ -148,16 +148,23 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 	bool hasExternalValue = value != nullptr;
 	ComboSliderFallback* fallback = nullptr;
 
-	if (!hasExternalValue)
+	if (id && id[0])
 	{
-		ctx->id = genId(indeterminateStr ? (void*)indeterminateStr : (void*)"comboSliderEmpty");
-
-		fallback = &ctx->comboSlider.fallbacks[ctx->id];
-		value = &fallback->value;
+		ctx->id = genId(id);
+	}
+	else if (!hasExternalValue)
+	{
+		ctx->id = genIdFromPosition(indeterminateStr ? indeterminateStr : "comboSlider");
 	}
 	else
 	{
-		ctx->id = genId((void*)value);
+		ctx->id = genId(valueId ? valueId : (void*)value);
+	}
+
+	if (!hasExternalValue)
+	{
+		fallback = &ctx->comboSlider.fallbacks[ctx->id];
+		value = &fallback->value;
 	}
 
 	auto comboId = ctx->id;
@@ -267,7 +274,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			ctx->comboSlider.mouseWasDown = false;
 			ctx->comboSlider.dragging = false;
 			ctx->comboSlider.clickedToEditText = true;
-			memset(ctx->comboSlider.text, ctx->comboSlider.maxTextSize, 0);
+			memset(ctx->comboSlider.text, 0, sizeof(ctx->comboSlider.text));
 			stringFromF32(*value, ctx->comboSlider.text, ComboSliderState::maxTextSize, decimalPlaces);
 			
 			// keep the editing field the same height as the combo slider, otherwise the row grows
@@ -630,14 +637,12 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 	return ctx->widget.changeEnded;
 }
 
-bool comboSliderInt(i32* value, f32 stepsPerPixel, i32 arrowStep, const char* formatStr, const char* indeterminateStr)
+bool comboSliderInt(i32* value, f32 stepsPerPixel, i32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
 	f32 fVal = 0;
 	if (value) fVal = *value;
 
-	idPush((void*)value);
-	bool ret = comboSliderInternal(true, value ? &fVal : nullptr, 0, 0, false, stepsPerPixel, (f32)arrowStep, formatStr, indeterminateStr, 0);
-	idPop();
+	bool ret = comboSliderInternal(true, value ? &fVal : nullptr, 0, 0, false, stepsPerPixel, (f32)arrowStep, formatStr, indeterminateStr, id, value, 0);
 
 	if (ret && value)
 		*value = (i32)fVal;
@@ -645,13 +650,11 @@ bool comboSliderInt(i32* value, f32 stepsPerPixel, i32 arrowStep, const char* fo
 	return ret;
 }
 
-bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel, i32 arrowStep, const char* formatStr, const char* indeterminateStr)
+bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel, i32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
 	f32 fVal = 0;
 	if (value) fVal = *value;
-	idPush((void*)value);
-	bool ret = comboSliderInternal(true, value ? &fVal : nullptr, (f32)minVal, (f32)maxVal, true, stepsPerPixel, (f32)arrowStep, formatStr, indeterminateStr, 0);
-	idPop();
+	bool ret = comboSliderInternal(true, value ? &fVal : nullptr, (f32)minVal, (f32)maxVal, true, stepsPerPixel, (f32)arrowStep, formatStr, indeterminateStr, id, value, 0);
 
 	if (ret && value)
 		*value = (i32)fVal;
@@ -659,14 +662,14 @@ bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel,
 	return ret;
 }
 
-bool comboSliderFloat(f32* value, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr)
+bool comboSliderFloat(f32* value, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
-	return comboSliderInternal(false, value, 0, 0, false, stepsPerPixel, arrowStep, formatStr, indeterminateStr);
+	return comboSliderInternal(false, value, 0, 0, false, stepsPerPixel, arrowStep, formatStr, indeterminateStr, id, value);
 }
 
-bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr)
+bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
-	return comboSliderInternal(false, value, minVal, maxVal, true, stepsPerPixel, arrowStep, formatStr, indeterminateStr);
+	return comboSliderInternal(false, value, minVal, maxVal, true, stepsPerPixel, arrowStep, formatStr, indeterminateStr, id, value);
 }
 
 }

@@ -1,8 +1,10 @@
 #include "opengl_graphics.h"
 #include <string.h>
 
+#ifndef __EMSCRIPTEN__
 #define GLAD_GL_IMPLEMENTATION
 #include <glad/gl.h>
+#endif
 
 #ifdef _DEBUG
 #define OGL_CHECK_ERROR { sprintf(errStr, "File: %s, line: %d", __FILE__, __LINE__); checkErrorGL(errStr); };
@@ -17,6 +19,7 @@ static Rect currentViewport;
 static GLuint vertexShader = 0;
 static GLuint pixelShader = 0;
 static GLuint program = 0;
+static GLuint vertexArray = 0;
 static OpenGLVertexBuffer vertexBuffer;
 static char errStr[1024] = { 0 };
 static bool shadersInitialized = false;
@@ -37,18 +40,22 @@ static void checkErrorGL(const char* where)
 	case GL_INVALID_OPERATION:
 		str = "GL_INVALID_OPERATION: The specified operation is not allowed in the current state. The offending command is ignored and has no other side effect than to set the error flag.";
 		break;
+#ifndef __EMSCRIPTEN__
 	case GL_STACK_OVERFLOW:
 		str = "GL_STACK_OVERFLOW: This command would cause a stack overflow. The offending command is ignored and has no other side effect than to set the error flag.";
 		break;
 	case GL_STACK_UNDERFLOW:
 		str = "GL_STACK_UNDERFLOW: This command would cause a stack underflow. The offending command is ignored and has no other side effect than to set the error flag.";
 		break;
+#endif
 	case GL_OUT_OF_MEMORY:
 		str = "GL_OUT_OF_MEMORY: There is not enough memory left to execute the command. The state of the GL is undefined, except for the state of the error flags, after this error is recorded.";
 		break;
+#ifndef __EMSCRIPTEN__
 	case GL_TABLE_TOO_LARGE:
 		str = "GL_TABLE_TOO_LARGE: The specified table exceeds the implementation's maximum supported table size. The offending command is ignored and has no other side effect than to set the error flag.";
 		break;
+#endif
 	};
 
 	if (err != GL_NO_ERROR)
@@ -113,11 +120,29 @@ void OpenGLTexture::updateData(Rgba32* pixels)
 
 void OpenGLTexture::updateRectData(const Rect& rect, Rgba32* pixels)
 {
-	glBindTexture(GL_TEXTURE_2D_ARRAY, handle);
+	if (!handle || !pixels || rect.width <= 0.0f || rect.height <= 0.0f
+		|| rect.x < 0.0f || rect.y < 0.0f)
+		return;
+
+	u32 x = (u32)rect.x;
+	u32 y = (u32)rect.y;
+
+	if (x >= width || y >= height)
+		return;
+
+	f32 remainingW = (f32)(width - x);
+	f32 remainingH = (f32)(height - y);
+	u32 w = (u32)(rect.width < remainingW ? rect.width : remainingW);
+	u32 h = (u32)(rect.height < remainingH ? rect.height : remainingH);
+
+	if (!w || !h)
+		return;
+
+	glBindTexture(GL_TEXTURE_2D, handle);
 	OGL_CHECK_ERROR;
 	glTexSubImage2D(
-		GL_TEXTURE_2D_ARRAY,
-		0, rect.x, rect.y, rect.width, rect.height,
+		GL_TEXTURE_2D,
+		0, x, y, w, h,
 		GL_RGBA, GL_UNSIGNED_BYTE, pixels);
 	OGL_CHECK_ERROR;
 }
@@ -177,6 +202,14 @@ void OpenGLVertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 
 	glBindBuffer(GL_ARRAY_BUFFER, handle);
 	OGL_CHECK_ERROR;
 
+#ifdef __EMSCRIPTEN__
+	glBufferSubData(
+		GL_ARRAY_BUFFER,
+		sizeof(Vertex) * startVertexIndex,
+		sizeof(Vertex) * count,
+		&vertices[startVertexIndex]);
+	OGL_CHECK_ERROR;
+#else
 	u8* data = (u8*)glMapBufferRange(
 		GL_ARRAY_BUFFER,
 		sizeof(Vertex) * startVertexIndex,
@@ -196,6 +229,7 @@ void OpenGLVertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 
 
 	glUnmapBuffer(GL_ARRAY_BUFFER);
 	OGL_CHECK_ERROR;
+#endif
 }
 
 void OpenGLVertexBuffer::destroy()
@@ -245,6 +279,38 @@ static void setIntValueInGpuProgram(
 	OGL_CHECK_ERROR;
 }
 
+#ifdef __EMSCRIPTEN__
+static const char* uiVertexShaderSource =
+"#version 300 es\n"
+"precision highp float;\n"
+"precision highp int;\n"
+"in vec2 inPOSITION;\n"
+"in vec2 inTEXCOORD0;\n"
+"in uint inCOLOR;\n"
+"uniform mat4 mvp;\n"
+"out vec2 outTEXCOORD;\n"
+"out vec4 outCOLOR;\n"
+"void main()\n"
+"{\n"
+"	vec4 v = mvp * vec4(inPOSITION.x, inPOSITION.y, 0, 1);\n"
+"	gl_Position = v;\n"
+"	outTEXCOORD = inTEXCOORD0;\n"
+"	vec4 color = vec4(float(inCOLOR & 0x000000FFu)/255.0, float((inCOLOR & 0x0000FF00u) >> 8u)/255.0, float((inCOLOR & 0x00FF0000u) >> 16u)/255.0, float((inCOLOR & 0xFF000000u) >> 24u)/255.0);\n"
+"	outCOLOR = color;\n"
+"}\n";
+
+static const char* uiPixelShaderSource =
+"#version 300 es\n"
+"precision highp float;\n"
+"uniform sampler2D diffuseSampler;\n"
+"in vec2 outTEXCOORD;\n"
+"in vec4 outCOLOR;\n"
+"out vec4 finalCOLOR;\n"
+"void main()\n"
+"{\n"
+"	finalCOLOR = outCOLOR * texture(diffuseSampler, outTEXCOORD.xy);\n"
+"}\n";
+#else
 static const char* uiVertexShaderSource =
 "\
 #version 130\r\n\
@@ -281,14 +347,17 @@ void main()\
 	finalCOLOR = outCOLOR * texture2D(diffuseSampler, outTEXCOORD.xy);\
 }\
 ";
+#endif
 
 static void commitRenderState()
 {
 	glEnable(GL_BLEND);
 	glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	glDisable(GL_CULL_FACE);
+#ifndef __EMSCRIPTEN__
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+#endif
 	glDisable(GL_DEPTH_TEST);
 }
 
@@ -317,6 +386,8 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 
 	lazyInitShaders();
 	glUseProgram(program);
+	OGL_CHECK_ERROR;
+	glBindVertexArray(vertexArray);
 	OGL_CHECK_ERROR;
 
 	if (vertexBuffer.count < vertexCount)
@@ -556,6 +627,9 @@ static void lazyInitShaders()
 		OGL_CHECK_ERROR;
 	}
 
+	glGenVertexArrays(1, &vertexArray);
+	glBindVertexArray(vertexArray);
+
 	vertexBuffer.create(10000);
 	
 	shadersInitialized = true;
@@ -574,9 +648,34 @@ bool initOpenGL(Services& services)
 
 void shutdownOpenGL(Services& services)
 {
-	glDeleteShader(vertexShader);
-	glDeleteShader(pixelShader);
-	glDeleteProgram(program);
+	vertexBuffer.destroy();
+
+	if (vertexArray)
+	{
+		glDeleteVertexArrays(1, &vertexArray);
+		vertexArray = 0;
+	}
+
+	if (vertexShader)
+	{
+		glDeleteShader(vertexShader);
+		vertexShader = 0;
+	}
+
+	if (pixelShader)
+	{
+		glDeleteShader(pixelShader);
+		pixelShader = 0;
+	}
+
+	if (program)
+	{
+		glDeleteProgram(program);
+		program = 0;
+	}
+
+	shadersInitialized = false;
+	currentViewport = Rect();
 
 	services.setViewport = nullptr;
 	services.clearBackbuffer = nullptr;

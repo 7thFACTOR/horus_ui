@@ -30,7 +30,7 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 	f32 totalHeight = itemHeight * itemCount;
 	Point scrollOffset;
 
-	u32 listId = genId(id);
+	WidgetId listId = genId(id);
 		
 	ctx->id = listId;
 
@@ -172,7 +172,7 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 
 	if (dragDropUserType > 0)
 	{
-		u32 savedId = ctx->id;
+		WidgetId savedId = ctx->id;
 		ctx->id = listId;
 
 		ctx->widget.hovered = ctx->hoveringThisWindow && listRect.contains(ctx->mousePosition);
@@ -244,13 +244,14 @@ bool selectableInternal(const char* label, SelectableFlags stateFlags)
 		ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
 		if (fnt)
 			ctx->renderer.cmdSetFont(fnt);
+		f32 borderPx = bodyElemState->border * ctx->scale;
 		ctx->renderer.cmdDrawTextInBox(
 			ctx->widgetLabel.c_str(),
 			Rect(
-				ctx->widget.rect.x + bodyElemState->border,
-				ctx->widget.rect.y + bodyElemState->border,
-				ctx->widget.rect.width - bodyElemState->border * 2,
-				ctx->widget.rect.height - bodyElemState->border * 2)
+				ctx->widget.rect.x + borderPx,
+				ctx->widget.rect.y + borderPx,
+				ctx->widget.rect.width - borderPx * 2.0f,
+				ctx->widget.rect.height - borderPx * 2.0f)
 			,
 			HAlignType::Left,
 			VAlignType::Center, true);
@@ -258,7 +259,7 @@ bool selectableInternal(const char* label, SelectableFlags stateFlags)
 
 	widgetSetFocusable();
 	if (fnt)
-		ctx->menuItemTextWidth = fnt->computeTextSize(ctx->widgetLabel.c_str()).width + bodyElemState->border * 2.0f;
+		ctx->menuItemTextWidth = fnt->computeTextSize(ctx->widgetLabel.c_str()).width + bodyElemState->border * 2.0f * ctx->scale;
 
 	return ctx->widget.clicked;
 }

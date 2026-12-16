@@ -36,6 +36,7 @@ struct Renderer
 	Renderer();
 	virtual ~Renderer();
 	void nativeWindowSetCurrent(HNativeWindow wnd);
+	void windowContextRemove(HNativeWindow wnd);
 	void executeDrawCommands(HNativeWindow wnd);
 	Rect pushClipRect(const Rect& rect, bool clipToParent = true);
 	void popClipRect();

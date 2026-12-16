@@ -9,16 +9,22 @@ static HFile open(const char* path, const char* mode)
 
 static size_t read(HFile file, void* outData, size_t bytesToRead)
 {
+	if (!file || !outData || bytesToRead == 0)
+		return 0;
+
 #ifdef _WINDOWS
-	return fread_s(outData, bytesToRead, bytesToRead, 1, (FILE*)file) * bytesToRead;
+	return fread_s(outData, bytesToRead, 1, bytesToRead, (FILE*)file);
 #else
-	return fread(outData, bytesToRead, 1, (FILE*)file) * bytesToRead;
+	return fread(outData, 1, bytesToRead, (FILE*)file);
 #endif
 }
 
 static size_t write(HFile file, void* data, size_t bytesToWrite)
 {
-	return fwrite(data, bytesToWrite, 1, (FILE*)file) * bytesToWrite;
+	if (!file || !data || bytesToWrite == 0)
+		return 0;
+
+	return fwrite(data, 1, bytesToWrite, (FILE*)file);
 }
 
 static void close(HFile file)
@@ -43,11 +49,16 @@ static bool seek(HFile file, FileSeekMode mode, size_t pos)
 
 static size_t tell(HFile file)
 {
+	if (!file)
+		return (size_t)-1;
+
 #ifdef _WIN64
-	return _ftelli64((FILE*)file);
+	auto pos = _ftelli64((FILE*)file);
 #else
-	return ftell((FILE*)file);
+	auto pos = ftell((FILE*)file);
 #endif
+
+	return pos < 0 ? (size_t)-1 : (size_t)pos;
 }
 
 void initStdioFileIO(Services& services)

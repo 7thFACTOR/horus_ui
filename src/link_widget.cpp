@@ -70,6 +70,7 @@ bool link(const char* label, HAlignType horizontalAlign)
 			VAlignType::Center, true);
 
 		// draw underline
+		LineStyle previousLineStyle = ctx->renderer.currentLineStyle;
 		LineStyle underlineStyle;
 		underlineStyle.color = finalColor;
 		underlineStyle.width = 1.0f;
@@ -77,9 +78,16 @@ bool link(const char* label, HAlignType horizontalAlign)
 
 		f32 underlineY = textRc.y + textRc.height - 2.0f * ctx->scale;
 		f32 underlineStartX = textRc.x;
-		f32 underlineEndX = textRc.x + fsize.width;
+
+		if (horizontalAlign == HAlignType::Center)
+			underlineStartX += (textRc.width - fsize.width) * 0.5f;
+		else if (horizontalAlign == HAlignType::Right)
+			underlineStartX = textRc.right() - fsize.width;
+
+		f32 underlineEndX = underlineStartX + fsize.width;
 
 		ctx->renderer.cmdDrawLine(Point(underlineStartX, underlineY), Point(underlineEndX, underlineY));
+		ctx->renderer.cmdSetLineStyle(previousLineStyle);
 	}
 
 	return ctx->widget.clicked;

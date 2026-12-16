@@ -29,7 +29,7 @@ void Atlas::create(u32 textureWidth, u32 textureHeight, u32 spacing, const Color
 	this->spacing = spacing;
 	this->bgColor = bgColor;
 	atlasImageData.resize((size_t)width * height);
-	memset(atlasImageData.data(), 0, atlasImageData.size());
+	std::fill(atlasImageData.begin(), atlasImageData.end(), bgColor.getRgba());
 }
 
 bool Atlas::addImage(ImageId id, Rgba32* imageData, u32 width, u32 height, bool halfTexelInset)
@@ -39,11 +39,9 @@ bool Atlas::addImage(ImageId id, Rgba32* imageData, u32 width, u32 height, bool 
 
 bool Atlas::addImageInternal(ImageId imgId, Rgba32* imageData, u32 imageWidth, u32 imageHeight, bool halfTexelInset)
 {
-	if (!imageWidth || !imageHeight)
+	if (!imageWidth || !imageHeight || !imageData)
 		return false;
 
-	HUI_ASSERT(imageData);
-	u32 imageSize = imageWidth * imageHeight;
 	AtlasImage image;
 
 	image.id = imgId;
@@ -53,9 +51,8 @@ bool Atlas::addImageInternal(ImageId imgId, Rgba32* imageData, u32 imageWidth, u
 	image.uvRect.set(0, 0, 0, 0);
 	image.rect.set(0, 0, 0, 0);
 	image.halfTexelInset = halfTexelInset;
-	images.insert(std::make_pair(imgId, image));
 
-	return true;
+	return images.insert(std::make_pair(imgId, image)).second;
 }
 
 bool Atlas::pack()

@@ -18,6 +18,11 @@ Context::~Context()
 
 	themes.clear();
 	theme = nullptr;
+
+	for (auto& dialog : customFileDialogs)
+		delete dialog.second;
+
+	customFileDialogs.clear();
 }
 
 void Context::setLabelAndId(const char* text)
@@ -43,7 +48,7 @@ void Context::setLabelAndId(const char* text)
 
 	widgetLabel.assign(textPtr, idStart ? idStart : textPtr + strlen(textPtr));
 
-	if (widgetLabel == "" || id == 0)
+	if (id == 0)
 	{
 		id = genIdFromPosition("fromPos");
 	}

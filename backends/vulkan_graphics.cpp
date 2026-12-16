@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <algorithm>
+#include <utility>
 
 namespace hui
 {
@@ -252,6 +253,14 @@ static void transitionImageLayout(VkImage image, VkFormat format, VkImageLayout 
 		sourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 		destinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 	}
+	else if (oldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+	{
+		barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+		barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+
+		sourceStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+		destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	}
 	else
 	{
 		barrier.srcAccessMask = 0;
@@ -376,14 +385,25 @@ void VulkanTexture::updateData(Rgba32* pixels)
 	VkDeviceMemory stagingBufferMemory = VK_NULL_HANDLE;
 	createBuffer(imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuffer, stagingBufferMemory);
 
-	void* data;
-	vkMapMemory(device, stagingBufferMemory, 0, imageSize, 0, &data);
+	if (stagingBuffer == VK_NULL_HANDLE || stagingBufferMemory == VK_NULL_HANDLE)
+		return;
+
+	void* data = nullptr;
+
+	if (vkMapMemory(device, stagingBufferMemory, 0, imageSize, 0, &data) != VK_SUCCESS || !data)
+	{
+		vkDestroyBuffer(device, stagingBuffer, nullptr);
+		vkFreeMemory(device, stagingBufferMemory, nullptr);
+		return;
+	}
+
 	memcpy(data, pixels, (size_t)imageSize);
 	vkUnmapMemory(device, stagingBufferMemory);
 
-	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	copyBufferToImage(stagingBuffer, handle, width, height);
 	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	if (stagingBuffer != VK_NULL_HANDLE) vkDestroyBuffer(device, stagingBuffer, nullptr);
 	if (stagingBufferMemory != VK_NULL_HANDLE) vkFreeMemory(device, stagingBufferMemory, nullptr);
@@ -405,22 +425,36 @@ void VulkanTexture::updateRectData(const Rect& rect, Rgba32* pixels)
 		if (y + h > height) h = height - y;
 	}
 
+	if (w == 0 || h == 0)
+		return;
+
 	VkDeviceSize regionSize = (VkDeviceSize)w * (VkDeviceSize)h * sizeof(Rgba32);
 
 	VkBuffer stagingBuffer = VK_NULL_HANDLE;
 	VkDeviceMemory stagingBufferMemory = VK_NULL_HANDLE;
 	createBuffer(regionSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuffer, stagingBufferMemory);
 
-	void* data;
-	vkMapMemory(device, stagingBufferMemory, 0, regionSize, 0, &data);
+	if (stagingBuffer == VK_NULL_HANDLE || stagingBufferMemory == VK_NULL_HANDLE)
+		return;
+
+	void* data = nullptr;
+
+	if (vkMapMemory(device, stagingBufferMemory, 0, regionSize, 0, &data) != VK_SUCCESS || !data)
+	{
+		vkDestroyBuffer(device, stagingBuffer, nullptr);
+		vkFreeMemory(device, stagingBufferMemory, nullptr);
+		return;
+	}
+
 	memcpy(data, pixels, (size_t)regionSize);
 	vkUnmapMemory(device, stagingBufferMemory);
 
-	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
 	copyBufferToImage(stagingBuffer, handle, w, h, 0, 0, 0, (int32_t)x, (int32_t)y);
 
 	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
 	if (stagingBuffer != VK_NULL_HANDLE) vkDestroyBuffer(device, stagingBuffer, nullptr);
 	if (stagingBufferMemory != VK_NULL_HANDLE) vkFreeMemory(device, stagingBufferMemory, nullptr);
@@ -446,6 +480,7 @@ void VulkanTexture::destroy()
 		memory = VK_NULL_HANDLE;
 	}
 	width = height = 0;
+	layout = VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
 // vulkanVertexBuffer
@@ -458,7 +493,6 @@ void VulkanVertexBuffer::resize(u32 count)
 	if (!device) return;
 	if (count == 0) return;
 	destroy();
-	this->count = count;
 	VkDeviceSize bufferSize = sizeof(Vertex) * count;
 	VkBufferCreateInfo bufferInfo{};
 	bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -486,15 +520,29 @@ void VulkanVertexBuffer::resize(u32 count)
 		return;
 	}
 
-	vkBindBufferMemory(device, handle, memory, 0);
+	if (!checkErrorVK(vkBindBufferMemory(device, handle, memory, 0), "VulkanVertexBuffer::resize vkBindBufferMemory"))
+	{
+		vkDestroyBuffer(device, handle, nullptr);
+		vkFreeMemory(device, memory, nullptr);
+		handle = VK_NULL_HANDLE;
+		memory = VK_NULL_HANDLE;
+		return;
+	}
+
+	this->count = count;
 }
 void VulkanVertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 count)
 {
-	if (!device || !vertices || count == 0) return;
+	if (!device || !handle || !memory || !vertices || count == 0) return;
+	if (startVertexIndex >= this->count || count > this->count - startVertexIndex) return;
+
 	VkDeviceSize bufferSize = sizeof(Vertex) * count;
 	VkDeviceSize offset = sizeof(Vertex) * startVertexIndex;
-	void* data;
-	vkMapMemory(device, memory, offset, bufferSize, 0, &data);
+	void* data = nullptr;
+
+	if (vkMapMemory(device, memory, offset, bufferSize, 0, &data) != VK_SUCCESS || !data)
+		return;
+
 	memcpy(data, &vertices[startVertexIndex], (size_t)bufferSize);
 	vkUnmapMemory(device, memory);
 }
@@ -1509,8 +1557,16 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 		vkResetDescriptorPool(device, ctx.descriptorPools[ctx.currentFrame], 0);
 
 	void* key = sdlWindow;
+	DrawSubmission submission;
 	auto dit = g_drawSubmissions.find(key);
-	DrawSubmission* sub = (dit != g_drawSubmissions.end()) ? &dit->second : nullptr;
+
+	if (dit != g_drawSubmissions.end())
+	{
+		submission = std::move(dit->second);
+		g_drawSubmissions.erase(dit);
+	}
+
+	DrawSubmission* sub = &submission;
 
 	if (sub && !sub->vertices.empty())
 	{

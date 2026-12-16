@@ -85,7 +85,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	{
 		knobRect = {
 			ctx->widget.rect.x + valueWidth * percentFilled - knobElemState->image->width / 2.0f * ctx->scale,
-			ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->height) / 2.0f * ctx->scale,
+			ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->height * ctx->scale) * 0.5f,
 			knobElemState->image->width * ctx->scale,
 			knobElemState->image->height * ctx->scale
 		};
@@ -151,7 +151,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	{
 		knobRect = {
 			ctx->widget.rect.x + valueWidth * percentFilled - knobElemState->image->rect.width / 2.0f * ctx->scale,
-			ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->rect.height) / 2.0f * ctx->scale,
+			ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->rect.height * ctx->scale) * 0.5f,
 			knobElemState->image->rect.width * ctx->scale,
 			knobElemState->image->rect.height * ctx->scale
 		};
@@ -176,7 +176,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		bodyElemState->border,
 		{
 			ctx->widget.rect.x,
-			ctx->widget.rect.y + (ctx->widget.rect.height - bodyImage->height) / 2.0f * ctx->scale,
+			ctx->widget.rect.y + (ctx->widget.rect.height - bodyImage->height * ctx->scale) * 0.5f,
 			ctx->widget.rect.width,
 			bodyImage->height * ctx->scale
 		},
@@ -190,7 +190,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		bodyFilledElemState->border,
 		{
 			ctx->widget.rect.x,
-			ctx->widget.rect.y + (ctx->widget.rect.height - bodyFilledImage->height) / 2.f * ctx->scale,
+			ctx->widget.rect.y + (ctx->widget.rect.height - bodyFilledImage->height * ctx->scale) * 0.5f,
 			ctx->widget.rect.width * percentFilled,
 			bodyFilledImage->height * ctx->scale
 		},

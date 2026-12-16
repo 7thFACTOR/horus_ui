@@ -17,6 +17,20 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 	bool wasModified = false;
 	auto& padding = widgetGetPadding();
 
+	if (!value)
+		return false;
+
+	if (*value < minVal)
+	{
+		*value = minVal;
+		wasModified = true;
+	}
+	else if (*value > maxVal)
+	{
+		*value = maxVal;
+		wasModified = true;
+	}
+
 	if (!ctx->widget.hasNextWidth)
 	{
 		ctx->widget.customWidth = bodyElem.normalState().image->width;
@@ -89,8 +103,10 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 			break;
 		}
 
+		f32 oldValue = *value;
 		*value += deltaValue * step * ((bool)(ctx->event.mouse.modifiers & KeyModifiers::Control) ? 1.0f / fineStepDivideFactor : 1.0f);
-		wasModified = clampValue(*value, minVal, maxVal);
+		clampValue(*value, minVal, maxVal);
+		wasModified = *value != oldValue;
 
 		if (ctx->lastHoveredNativeWindow)
 		{
@@ -149,9 +165,13 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 		Point center = rc.center();
 		f32 percent = maxVal != minVal ? 1.0f - (maxVal - *value) / (maxVal - minVal) : 0.0f;
-		
+		percent = std::clamp(percent, 0.0f, 1.0f);
+
 		f32 limitOffset = valueDotElem.currentStyle->getParameter("limitOffset", 0.3f);
 		f32 dotCount = valueDotElem.currentStyle->getParameter("count", 20);
+		if (!(dotCount > 0.0f))
+			dotCount = 1.0f;
+
 		f32 dotPlacementRadius = valueDotElem.currentStyle->getParameter("placementRadius", 35);
 		f32 markPlacementRadius = markElem.currentStyle->getParameter("placementRadius", 25);
 		f32 lowLimitRadians;
@@ -171,7 +191,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 		f32 radians = lowLimitRadians + percent * (highLimitRadians - lowLimitRadians);
 		f32 step = (highLimitRadians - lowLimitRadians) / dotCount;
 		f32 angle = lowLimitRadians;
-		i32 activeDots = dotCount * percent;
+		i32 activeDots = std::clamp((i32)(dotCount * percent), 0, (i32)dotCount);
 		Point pos;
 		Color dotColor;
 
@@ -182,7 +202,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 			angle = 1.5f * M_PI;
 			step = (highLimitRadians - lowLimitRadians) / dotCount;
-			activeDots = fabs(dotCount * (percent - 0.5f));
+			activeDots = std::clamp((i32)fabs(dotCount * (percent - 0.5f)), 0, (i32)dotCount);
 			dotColor = ctx->widget.disabled ? valueDotElemState->color : (*value < 0 ? negativeColor : positiveColor);
 			ctx->renderer.cmdSetColor(dotColor);
 
@@ -191,7 +211,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 				pos.x = cosf(angle) * dotPlacementRadius * ctx->scale + center.x - valueDotElemState->image->width * ctx->scale / 2;
 				pos.y = sinf(angle) * dotPlacementRadius * ctx->scale + center.y - valueDotElemState->image->height * ctx->scale / 2;
 				ctx->renderer.cmdDrawImage(valueDotElemState->image, pos, ctx->scale);
-				angle += step * (value ? sgn(*value) : 1.0f);
+				angle += step * (*value != 0.0f ? sgn(*value) : 1.0f);
 			}
 
 			pos.x = cosf(radians) * dotPlacementRadius * ctx->scale + center.x - valueDotElemState->image->width * ctx->scale / 2;
