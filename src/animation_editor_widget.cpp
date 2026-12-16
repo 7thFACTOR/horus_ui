@@ -1771,7 +1771,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 							if (onComponentLane)
 								key.selectedComponents ^= componentBit;
 							else
+							{
 								key.selected = !key.selected;
+								key.selectedComponents = key.selected && hit.component >= 0 ? (1u << hit.component) : 0;
+							}
 
 							state->selectedChannel = hit.channel;
 							changed = true;
@@ -1779,6 +1782,9 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 						else if (keepSelection)
 						{
 							state->selectedChannel = hit.channel;
+
+							if (key.selected && hit.component >= 0)
+								key.selectedComponents = (1u << hit.component);
 						}
 						else if (onComponentLane)
 						{
@@ -1791,6 +1797,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 						{
 							animationEditorClearSelection(*state);
 							key.selected = true;
+
+							if (hit.component >= 0)
+								key.selectedComponents = (1u << hit.component);
+
 							state->selectedChannel = hit.channel;
 							changed = true;
 						}
@@ -2477,7 +2487,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 	animationEditorClampView(*state, plotRect, animationEditorSettings);
 
-	if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys && state->viewMode == AnimationEditorViewMode::Curves)
+	if (state->viewMode == AnimationEditorViewMode::Curves
+		&& (runtime.dragType == AnimationEditorWidgetState::DragType::Keys
+			|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentIn
+			|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentOut))
 	{
 		valueMin = runtime.dragValueMin;
 		valueMax = runtime.dragValueMax;

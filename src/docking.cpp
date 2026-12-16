@@ -2902,9 +2902,13 @@ void handleDockingMouseDown(const InputEvent& event, DockNode* node)
 	ds.dragWindow = nullptr;
 	ds.dragStarted = false;
 
-	// a splitter drag must not also start a tab/window undock
+	// a splitter drag must not also start a tab/window undock or reach the widgets
+	// underneath the splitter hit area
 	if (ds.resizingNode)
+	{
+		ctx->event.type = InputEvent::Type::None;
 		return;
+	}
 
 	//TODO: we could check just the tabs of the current os window clicked on
 	for (auto& wnd : ds.windows)

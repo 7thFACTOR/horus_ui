@@ -123,6 +123,95 @@ static void drawSmileyIcon(Rgba32* pixels, u32 w, u32 h)
 	}
 }
 
+template <typename F>
+static void drawIconSdf(Rgba32* pixels, u32 w, u32 h, F distanceAt)
+{
+	const f32 unit = (f32)std::min(w, h) / 32.0f;
+
+	for (u32 y = 0; y < h; y++)
+	{
+		for (u32 x = 0; x < w; x++)
+		{
+			f32 cov = 0.5f - distanceAt(((f32)x + 0.25f) / unit, ((f32)y + 0.25f) / unit) * unit;
+			cov += 0.5f - distanceAt(((f32)x + 0.75f) / unit, ((f32)y + 0.25f) / unit) * unit;
+			cov += 0.5f - distanceAt(((f32)x + 0.25f) / unit, ((f32)y + 0.75f) / unit) * unit;
+			cov += 0.5f - distanceAt(((f32)x + 0.75f) / unit, ((f32)y + 0.75f) / unit) * unit;
+			cov *= 0.25f;
+
+			if (cov <= 0.0f)
+				continue;
+
+			if (cov > 1.0f)
+				cov = 1.0f;
+
+			u32 alpha = (u32)(cov * 255.0f + 0.5f);
+			pixels[y * w + x] = 0x00FFFFFFu | (alpha << 24);
+		}
+	}
+}
+
+static f32 iconCircleSdf(f32 px, f32 py, f32 cx, f32 cy, f32 r)
+{
+	f32 dx = px - cx;
+	f32 dy = py - cy;
+
+	return std::sqrt(dx * dx + dy * dy) - r;
+}
+
+static f32 iconRoundedBoxSdf(f32 px, f32 py, f32 cx, f32 cy, f32 hw, f32 hh, f32 r)
+{
+	f32 qx = std::fabs(px - cx) - hw + r;
+	f32 qy = std::fabs(py - cy) - hh + r;
+	f32 ox = std::max(qx, 0.0f);
+	f32 oy = std::max(qy, 0.0f);
+
+	return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - r;
+}
+
+static f32 iconBoxSdf(f32 px, f32 py, f32 x0, f32 y0, f32 x1, f32 y1)
+{
+	return iconRoundedBoxSdf(px, py, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (x1 - x0) * 0.5f, (y1 - y0) * 0.5f, 0.0f);
+}
+
+static f32 iconRingSdf(f32 px, f32 py, f32 cx, f32 cy, f32 r, f32 halfThickness)
+{
+	return std::fabs(iconCircleSdf(px, py, cx, cy, r)) - halfThickness;
+}
+
+static f32 hierarchyEyeDistanceAt(f32 px, f32 py)
+{
+	f32 lens = std::max(iconCircleSdf(px, py, 16.0f, 6.0f, 16.5f), iconCircleSdf(px, py, 16.0f, 26.0f, 16.5f));
+
+	return std::min(std::fabs(lens) - 1.1f, iconCircleSdf(px, py, 16.0f, 16.0f, 3.2f));
+}
+
+static void drawEyeIcon(Rgba32* pixels, u32 w, u32 h)
+{
+	drawIconSdf(pixels, w, h, hierarchyEyeDistanceAt);
+}
+
+static f32 hierarchyLockDistanceAt(f32 px, f32 py)
+{
+	f32 body = iconRoundedBoxSdf(px, py, 16.0f, 21.0f, 9.0f, 6.0f, 2.4f);
+	f32 cx = 16.0f;
+	f32 cy = 12.8f;
+	f32 archR = 4.7f;
+	f32 archHalf = 1.2f;
+	f32 arch = std::max(iconRingSdf(px, py, cx, cy, archR, archHalf), py - cy);
+	f32 rightLeg = iconBoxSdf(px, py, cx + archR - archHalf, cy, cx + archR + archHalf, 16.5f);
+	f32 leftLeg = iconBoxSdf(px, py, cx - archR - archHalf, cy, cx - archR + archHalf, 16.5f);
+	f32 shackle = std::min(arch, std::min(leftLeg, rightLeg));
+	f32 d = std::min(body, shackle);
+	f32 keyhole = std::min(iconCircleSdf(px, py, 16.0f, 19.8f, 1.35f), iconBoxSdf(px, py, 15.25f, 19.8f, 16.75f, 22.6f));
+
+	return std::max(d, -keyhole);
+}
+
+static void drawLockIcon(Rgba32* pixels, u32 w, u32 h)
+{
+	drawIconSdf(pixels, w, h, hierarchyLockDistanceAt);
+}
+
 // a node of the hierarchy widget demo tree
 struct DemoHierarchyNode
 {
@@ -429,6 +518,8 @@ struct DemoState
 	// icons
 	HImage iconSmiley = 0;
 	HImage iconLockOverlay = 0;
+	HImage iconEye = 0;
+	HImage iconLock = 0;
 
 	// link demo
 	int linkClickCount = 0;
@@ -486,6 +577,9 @@ struct DemoState
 	// Animation editor
 	AnimationEditorState animationEditorState;
 	bool animationEditorInitialized = false;
+	char animationEditorTag[AnimationEditorKey::maxTagSize] = { 0 };
+	i32 animationEditorTagChannel = -1;
+	i32 animationEditorTagKey = -1;
 
 	// Sequencer
 	SequencerState sequencerState;
@@ -923,12 +1017,12 @@ static bool demoHierarchyItem(void* userData, u32 index, HierarchyItemInfo& outI
 	if (demoHierarchyIsSelected(*state, nodeIndex))
 		outItem.flags = outItem.flags | HierarchyItemFlags::Selected;
 
-	// left gutter flags: visibility and lock, dimmed while off
+	// left gutter icons: visibility and lock, dimmed on hover while the flag is off
 	outItem.leftIconCount = 2;
-	outItem.leftIcons[0].image = demo.iconSmiley;
+	outItem.leftIcons[0].image = demo.iconEye;
 	outItem.leftIcons[0].visible = !node.visible;
 	outItem.leftIcons[0].dimmed = node.visible;
-	outItem.leftIcons[1].image = demo.iconSmiley;
+	outItem.leftIcons[1].image = demo.iconLock;
 	outItem.leftIcons[1].visible = node.locked;
 	outItem.leftIcons[1].dimmed = !node.locked;
 
@@ -1386,7 +1480,6 @@ static void demoInitAnimationEditor(AnimationEditorState& state)
 struct DemoAnimationEditorSelection
 {
 	i32 selectedKeyCount = 0;
-	i32 selectedComponentCount = 0;
 	i32 channel = -1;
 	i32 key = -1;
 	i32 component = -1;
@@ -1433,34 +1526,31 @@ static DemoAnimationEditorSelection demoAnimationEditorGetSelection(AnimationEdi
 				result.channel = channelIndex;
 				result.key = keyIndex;
 				result.time = key.time;
+
+				u32 componentMask = key.selectedComponents ? key.selectedComponents : key.components;
+
+				if (componentMask)
+				{
+					for (i32 component = 0; component < components; component++)
+					{
+						if (componentMask & (1u << component))
+						{
+							singleComponent = component;
+							break;
+						}
+					}
+				}
+				else
+				{
+					singleComponent = 0;
+				}
 			}
 
 			result.selectedKeyCount++;
-
-			if (key.selected)
-			{
-				result.selectedComponentCount += components;
-
-				if (components == 1 && singleComponent < 0)
-					singleComponent = 0;
-			}
-			else
-			{
-				for (i32 component = 0; component < components; component++)
-				{
-					if (key.selectedComponents & (1u << component))
-					{
-						result.selectedComponentCount++;
-
-						if (singleComponent < 0)
-							singleComponent = component;
-					}
-				}
-			}
 		}
 	}
 
-	if (result.selectedKeyCount == 1 && result.selectedComponentCount == 1 && singleComponent >= 0)
+	if (result.selectedKeyCount == 1 && singleComponent >= 0)
 	{
 		result.component = singleComponent;
 		result.type = state.channels[result.channel].type;
@@ -2111,6 +2201,8 @@ void showDemo()
 		// Create a single smiley icon
 		demo.iconSmiley = createIcon("demo/icon_smiley", 32, drawSmileyIcon);
 		demo.iconLockOverlay = createIcon("demo/icon_lock_overlay", 32, drawLockOverlayIcon);
+		demo.iconEye = createIcon("demo/icon_eye", 32, drawEyeIcon);
+		demo.iconLock = createIcon("demo/icon_lock", 32, drawLockIcon);
 		demo.iconPrefabArrow = createIcon("demo/icon_prefab_arrow", 32, drawPrefabArrowIcon);
 	}
 
@@ -2214,9 +2306,30 @@ void showDemo()
 			animationEditorAction(&demo.animationEditorState, AnimationEditorAction::FitView, layoutGetSize().x);
 
 		DemoAnimationEditorSelection animSelection = demoAnimationEditorGetSelection(demo.animationEditorState);
+		bool animHasSingleKey = animSelection.selectedKeyCount == 1
+			&& animSelection.channel >= 0 && animSelection.channel < (i32)demo.animationEditorState.channels.size()
+			&& animSelection.key >= 0
+			&& animSelection.key < (i32)demo.animationEditorState.channels[animSelection.channel].keys.size();
+		AnimationEditorKey* animSelectedKey = animHasSingleKey
+			? &demo.animationEditorState.channels[animSelection.channel].keys[animSelection.key]
+			: nullptr;
 		f32 animTime = animSelection.time;
 		f32 animValue = animSelection.value;
 		f32 animFrameStep = demo.animationEditorState.frameRate > 0.0f ? 1.0f / demo.animationEditorState.frameRate : 0.01f;
+
+		if (animSelectedKey && (demo.animationEditorTagChannel != animSelection.channel
+			|| demo.animationEditorTagKey != animSelection.key))
+		{
+			snprintf(demo.animationEditorTag, sizeof(demo.animationEditorTag), "%s", animSelectedKey->tag);
+			demo.animationEditorTagChannel = animSelection.channel;
+			demo.animationEditorTagKey = animSelection.key;
+		}
+		else if (!animSelectedKey)
+		{
+			demo.animationEditorTag[0] = 0;
+			demo.animationEditorTagChannel = -1;
+			demo.animationEditorTagKey = -1;
+		}
 
 		sameLine();
 		label("Time##Animation Editor Toolbar");
@@ -2253,6 +2366,16 @@ void showDemo()
 
 		if (animTimeChanged)
 			demoAnimationEditorSetSelectionTime(demo.animationEditorState, animTime);
+
+		sameLine();
+		label("Tag##Animation Editor Toolbar");
+		sameLine();
+		widgetSetNextWidth(140.0f);
+		widgetSetNextDisabled(!animSelectedKey);
+		bool animTagChanged = textInput("##demoAnimationEditorTag", demo.animationEditorTag, sizeof(demo.animationEditorTag));
+
+		if (animTagChanged && animSelectedKey)
+			snprintf(animSelectedKey->tag, sizeof(animSelectedKey->tag), "%s", demo.animationEditorTag);
 
 		{
 			HUI_PERF_SCOPE("Animation editor timeline");

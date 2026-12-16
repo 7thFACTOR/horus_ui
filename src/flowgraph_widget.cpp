@@ -2267,6 +2267,10 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		}
 	}
 
+	const FlowGraphLink* hoveredLink = hoverLink >= 0 && hoverLink < (i32)state->links.size()
+		? &state->links[hoverLink]
+		: nullptr;
+
 	for (size_t orderIndex = 0; orderIndex < runtime.drawOrder.size(); orderIndex++)
 	{
 		i32 index = runtime.drawOrder[orderIndex];
@@ -2344,9 +2348,11 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				&& runtime.linkFromInput && runtime.linkNode == (i32)index && runtime.linkSlot == (i32)slot;
 			bool linkTarget = runtime.dragType == FlowGraphWidgetState::DragType::Link
 				&& !runtime.linkFromInput && hoverInputNode == (i32)index && hoverInputSlot == (i32)slot;
-			bool hoveredSlot = hoverInputNode == (i32)index && hoverInputSlot == (i32)slot;
+			bool hoveredSlot = (hoverInputNode == (i32)index && hoverInputSlot == (i32)slot)
+				|| (hoverInputLabelNode == (i32)index && hoverInputLabelSlot == (i32)slot);
+			bool hoveredLinkEndpoint = hoveredLink && hoveredLink->toNode == (i32)index && hoveredLink->toSlot == (i32)slot;
 			bool connected = flowGraphInputConnected(*state, (i32)index, (i32)slot);
-			bool highlighted = hoveredSlot || linkFromThisInput || linkTarget;
+			bool highlighted = hoveredSlot || linkFromThisInput || linkTarget || hoveredLinkEndpoint;
 			ThemeElement::State* slotState = highlighted ? &inputSlotElem.hoveredState() : &inputSlotElem.normalState();
 			Color slotColor = flowGraphResolveSlotColor(*state, settings, inputSlotElem, node.inputs[slot].type, connected, highlighted);
 
@@ -2359,7 +2365,10 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			flowGraphDrawSlot(*slotState, center, layout.slotRadius, slotColor, uiScale * viewZoom);
 
 			if (showSlotLabels)
-				flowGraphDrawText(bodyFont, node.inputs[slot].name.c_str(), layout.inputLabels[slot], settings.dimTextColor, HAlignType::Left, textScale);
+			{
+				Color labelColor = highlighted ? settings.textColor : settings.dimTextColor;
+				flowGraphDrawText(bodyFont, node.inputs[slot].name.c_str(), layout.inputLabels[slot], labelColor, HAlignType::Left, textScale);
+			}
 		}
 
 		for (size_t slot = 0; slot < node.outputs.size(); slot++)
@@ -2369,9 +2378,11 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				&& !runtime.linkFromInput && runtime.linkNode == (i32)index && runtime.linkSlot == (i32)slot;
 			bool linkTarget = runtime.dragType == FlowGraphWidgetState::DragType::Link
 				&& runtime.linkFromInput && hoverOutputNode == (i32)index && hoverOutputSlot == (i32)slot;
-			bool hoveredSlot = hoverOutputNode == (i32)index && hoverOutputSlot == (i32)slot;
+			bool hoveredSlot = (hoverOutputNode == (i32)index && hoverOutputSlot == (i32)slot)
+				|| (hoverOutputLabelNode == (i32)index && hoverOutputLabelSlot == (i32)slot);
+			bool hoveredLinkEndpoint = hoveredLink && hoveredLink->fromNode == (i32)index && hoveredLink->fromSlot == (i32)slot;
 			bool connected = flowGraphOutputConnected(*state, (i32)index, (i32)slot);
-			bool highlighted = linkSource || linkTarget || hoveredSlot;
+			bool highlighted = linkSource || linkTarget || hoveredSlot || hoveredLinkEndpoint;
 			ThemeElement::State* slotState = highlighted ? &outputSlotElem.hoveredState() : &outputSlotElem.normalState();
 			Color slotColor = flowGraphResolveSlotColor(*state, settings, outputSlotElem, node.outputs[slot].type, connected, highlighted);
 
@@ -2384,7 +2395,10 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			flowGraphDrawSlot(*slotState, center, layout.slotRadius, slotColor, uiScale * viewZoom);
 
 			if (showSlotLabels)
-				flowGraphDrawText(bodyFont, node.outputs[slot].name.c_str(), layout.outputLabels[slot], settings.dimTextColor, HAlignType::Right, textScale);
+			{
+				Color labelColor = highlighted ? settings.textColor : settings.dimTextColor;
+				flowGraphDrawText(bodyFont, node.outputs[slot].name.c_str(), layout.outputLabels[slot], labelColor, HAlignType::Right, textScale);
+			}
 		}
 
 		if (node.previewHeight > 0.0f && node.drawPreview)
