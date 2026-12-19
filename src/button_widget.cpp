@@ -342,10 +342,13 @@ IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButtonFlags f
 
 void buttonBehavior(bool menuItem, bool allowFocus)
 {
+	if (ctx->keyboardPressedId && ctx->keyboardPressedId != ctx->widget.focusedId)
+		ctx->keyboardPressedId = 0;
+
 	ctx->widget.hovered = (ctx->id == ctx->widget.hoveredId);
 	ctx->widget.focused = (ctx->id == ctx->widget.focusedId);
 	ctx->widget.clicked = false;
-	ctx->widget.pressed = ctx->widget.captureId == ctx->id;
+	ctx->widget.pressed = ctx->widget.captureId == ctx->id || ctx->keyboardPressedId == ctx->id;
 	ctx->widget.visible = true;
 	ctx->dragDrop.allowDrop = false;
 
@@ -353,7 +356,15 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 		return;
 
 	if (ctx->widget.disabled)
+	{
+		if (ctx->keyboardPressedId == ctx->id)
+		{
+			ctx->keyboardPressedId = 0;
+			ctx->widget.pressed = false;
+		}
+
 		return;
+	}
 
 	if (ctx->id == ctx->widget.focusedId
 		&& ctx->event.type == InputEvent::Type::Key
@@ -363,12 +374,14 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 		if (ctx->event.key.down)
 		{
 			ctx->widget.pressed = true;
+			ctx->keyboardPressedId = ctx->id;
 			return;
 		}
 		else
 		{
-			if (ctx->widget.pressed)
+			if (ctx->keyboardPressedId == ctx->id)
 			{
+				ctx->keyboardPressedId = 0;
 				ctx->widget.pressed = false;
 				ctx->widget.clicked = true;
 				return;

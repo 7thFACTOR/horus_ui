@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <stdio.h>
 #include <stdint.h>
 #include <math.h>
@@ -170,6 +170,8 @@ typedef void* HFontFace;
 typedef void* HOverlayToolbar;
 /// Opaque handle to a widget element in an overlay toolbar
 typedef void* HOverlayToolbarWidget;
+/// Opaque handle to a loaded Lottie animation
+typedef void* HLottieAnimation;
 
 /// A 32bit RGBA color
 typedef u32 Rgba32;
@@ -2535,6 +2537,31 @@ struct AnimationEditorSettings
 	Color disabledOverlayColor = Color::fromU8(0, 0, 0, 90); /// the overlay drawn over a disabled Animation editor
 };
 
+/// Flags for the Lottie player widget
+enum class LottiePlayerFlags : u32
+{
+	None = 0,
+	Stretch = HUI_BIT(0), /// stretch the animation to fill the widget rectangle instead of keeping its aspect ratio
+	NoClip = HUI_BIT(1) /// do not clip the animation to the widget rectangle
+};
+HUI_ENUM_AS_FLAGS(LottiePlayerFlags);
+
+/// The playback state of a Lottie player widget, owned by the caller and passed to lottiePlayer()
+struct LottiePlayerState
+{
+	f32 time = 0.0f; /// the current playback time in seconds
+	f32 speed = 1.0f; /// the playback speed multiplier, negative values play backwards
+	bool playing = true; /// true if playback advances using Settings::deltaTime
+	bool loop = true; /// true if playback wraps at the animation end
+};
+
+/// Settings for the Lottie player widget
+struct LottieSettings
+{
+	f32 defaultHeight = 240.0f; /// the default widget height when no height is provided
+	f32 curveTolerance = 1.5f; /// the maximum distance in pixels between curve samples
+};
+
 /// A segment (clip) of a sequencer track
 struct SequencerSegment
 {
@@ -3087,6 +3114,7 @@ struct Settings
 	u32 defaultAtlasSize = 4096; /// default atlas textures size in pixels
 	OverlayToolbarSettings overlayToolbars; /// settings for overlay toolbars
 	AnimationEditorSettings animationEditor; /// settings for the Animation editor widget
+	LottieSettings lottie; /// settings for the Lottie player widget
 	SequencerSettings sequencer; /// settings for the sequencer widget
 	PerfProfilerSettings perfProfiler; /// settings for the performance profiler widget
 	FlowGraphSettings flowgraph; /// settings for the flowgraph widget
@@ -4104,9 +4132,9 @@ HUI_API void layoutPop();
 /// Push an id on the id stack, all widgets after this will have ids generated under this scope
 /// \param id the id to push
 HUI_API void idPush(const char* id);
-/// Push an id on the id stack, all widgets after this will have ids generated under this scope
-/// \param id the id to push
-HUI_API void idPush(u32 id);
+/// Push a widget id on the id stack, all widgets after this will have ids generated under this scope
+/// \param id the widget id to push
+HUI_API void idPush(WidgetId id);
 /// Push a pointer id on the id stack, all widgets after this will have ids generated under this scope
 /// \param id the pointer id to push
 HUI_API void idPush(void* id);
@@ -5733,6 +5761,51 @@ HUI_API bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTi
 /// \param createFolderUserData user data passed to createFolderCallback
 /// \return true when a path was chosen, in this case outResult is filled with the chosen path
 HUI_API bool customFileDialog(const char* id, CustomFileDialogListCallback listCallback, void* userData, char* outResult, u32 resultBufferSize, CustomFileDialogFlags flags = CustomFileDialogFlags::None, CustomFileDialogPreviewCallback previewCallback = nullptr, void* previewUserData = nullptr, CustomFileDialogCreateFolderCallback createFolderCallback = nullptr, void* createFolderUserData = nullptr);
+
+/// Load a Lottie animation from a JSON file
+/// \param path the path to the Lottie JSON file
+/// \return the loaded animation handle, or null on failure
+HUI_API HLottieAnimation lottieAnimationLoadFromFile(const char* path);
+
+/// Load a Lottie animation from an in-memory JSON string
+/// \param jsonText the Lottie JSON text
+/// \param jsonSize the size of the JSON text in bytes
+/// \return the loaded animation handle, or null on failure
+HUI_API HLottieAnimation lottieAnimationLoadFromMemory(const char* jsonText, u32 jsonSize);
+
+/// Destroy a loaded Lottie animation
+/// \param animation the animation handle to destroy
+HUI_API void lottieAnimationDestroy(HLottieAnimation animation);
+
+/// \return the width of the Lottie animation in composition units
+HUI_API f32 lottieAnimationGetWidth(HLottieAnimation animation);
+/// \return the height of the Lottie animation in composition units
+HUI_API f32 lottieAnimationGetHeight(HLottieAnimation animation);
+/// \return the duration of the Lottie animation in seconds
+HUI_API f32 lottieAnimationGetDuration(HLottieAnimation animation);
+/// \return the frame rate of the Lottie animation
+HUI_API f32 lottieAnimationGetFrameRate(HLottieAnimation animation);
+/// \return the number of frames in the Lottie animation
+HUI_API f32 lottieAnimationGetTotalFrames(HLottieAnimation animation);
+
+/// Draw a Lottie animation player widget. The animation is scaled to fit the widget
+/// rectangle and clipped to it, unless disabled by the flags. Lottie support is limited:
+/// shape layers (groups, rect, ellipse, star, paths, solid and gradient fills and strokes,
+/// trim paths, transforms, parenting, solid layers, precompositions and basic alpha mattes)
+/// are supported; text, image, masks, effects, blend modes, merge paths, round corners,
+/// offset paths, expressions and other advanced features are not.
+/// \param id unique widget id
+/// \param animation the loaded Lottie animation
+/// \param state the playback state, owned by the caller; may be null to draw the first frame statically
+/// \param height the widget height, if zero it takes the settings default height
+/// \param flags the player flags
+/// \return true if the widget was clicked
+HUI_API bool lottiePlayer(
+	const char* id,
+	HLottieAnimation animation,
+	LottiePlayerState* state = nullptr,
+	f32 height = 0.0f,
+	LottiePlayerFlags flags = LottiePlayerFlags::None);
 
 /// Draw a 3D double vector editor widget
 /// \param id unique widget id

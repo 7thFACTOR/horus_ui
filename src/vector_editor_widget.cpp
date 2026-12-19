@@ -27,6 +27,28 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 
 	bool modified = false;
 	bool changedEnded[4] = { false, false, false, false };
+	bool editorDisabled = ctx->widget.nextDisabled || (ctx->disabledNesting > 0);
+
+	auto endDrag = [&](bool markChangeEnded)
+	{
+		if (!editIndeterminate.draggingValue
+			|| (editIndeterminate.draggedEditorId != 0 && editIndeterminate.draggedEditorId != editorId))
+			return;
+
+		WidgetId draggedId = editIndeterminate.draggedId;
+		editIndeterminate.draggingValue = false;
+		editIndeterminate.draggedId = 0;
+		editIndeterminate.draggedEditorId = 0;
+		ctx->widget.pressed = false;
+		ctx->settings.services.setAbsoluteMousePosition(editIndeterminate.hiddenCursorPos);
+		ctx->settings.services.showMouseCursor();
+
+		if (ctx->widget.captureId == draggedId || ctx->widget.captureId == 0)
+			hui::windowReleaseCapture();
+
+		if (markChangeEnded)
+			changedEnded[0] = changedEnded[1] = changedEnded[2] = changedEnded[3] = true;
+	};
 
 	char fmt[16];
 	snprintf(fmt, sizeof(fmt), "%%.%ug", precision);
@@ -58,14 +80,12 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 	f32 inputWidthUnscaled = inputWidthPx / ctx->scale;
 
 	if (editIndeterminate.draggingValue
-		&& hui::inputEventGet().type == hui::InputEvent::Type::MouseUp)
+		&& (!ctx->isActiveLayer()
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus
+			|| (ctx->event.type == InputEvent::Type::MouseUp
+				&& ctx->event.mouse.button == MouseButton::Left)))
 	{
-		editIndeterminate.draggingValue = false;
-		editIndeterminate.draggedId = 0;
-		ctx->settings.services.setAbsoluteMousePosition(editIndeterminate.hiddenCursorPos);
-		ctx->settings.services.showMouseCursor();
-		hui::windowReleaseCapture();
-		changedEnded[0] = changedEnded[1] = changedEnded[2] = changedEnded[3] = true;
+		endDrag(true);
 	}
 
 	f64* vals[4] = { &x, &y, &z, &w };
@@ -110,6 +130,15 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 			imageHovered = hui::widgetIsHovered();
 			imagePressed = hui::widgetIsPressed();
 
+			if (editIndeterminate.draggingValue
+				&& editIndeterminate.draggedId == imageWidgetId
+				&& (editorDisabled || ctx->widget.disabled))
+			{
+				endDrag(true);
+				imageHovered = false;
+				imagePressed = false;
+			}
+
 			// cancel the spacing applied after the icon, so it is glued to its edit
 			if (imageWasSameLine)
 				ctx->position.x -= imageSpacing;
@@ -143,6 +172,7 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 			{
 				editIndeterminate.draggingValue = true;
 				editIndeterminate.draggedId = imageWidgetId;
+				editIndeterminate.draggedEditorId = editorId;
 				editIndeterminate.lastMousePos = ctx->mousePosition;
 				editIndeterminate.hiddenCursorPos = ctx->settings.services.getAbsoluteMousePosition();
 				ctx->settings.services.hideMouseCursor();
@@ -153,13 +183,15 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 
 		if (!indeterminateAxis
 			&& editIndeterminate.draggingValue
-			&& editIndeterminate.draggedId == imageWidgetId)
+			&& editIndeterminate.draggedId == imageWidgetId
+			&& ctx->isActiveLayer())
 		{
-			*val = atof(strAxis);
 			f32 dx = ctx->mousePosition.x - editIndeterminate.lastMousePos.x;
-			f32 unitPerPixel = (f32)scrollStep;
+			f64 previousValue = *val;
 
-			*val += (f64)dx * unitPerPixel;
+			if (dx != 0.0f)
+				*val += (f64)dx * scrollStep;
+
 			editIndeterminate.lastMousePos = ctx->mousePosition;
 
 			if (ctx->lastHoveredNativeWindow)
@@ -179,8 +211,11 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 				}
 			}
 
-			snprintf(strAxis, VectorEditorState::maxStrSize, fmt, *val);
-			modified = true;
+			if (*val != previousValue)
+			{
+				snprintf(strAxis, VectorEditorState::maxStrSize, fmt, *val);
+				modified = true;
+			}
 		}
 
 		if (widgetIsChangeEnded())

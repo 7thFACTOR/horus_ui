@@ -368,7 +368,7 @@ static void stopTextInput()
 
 static bool sdl3ClipboardSetText(const char* text)
 {
-	return 0 == SDL_SetClipboardText(text);
+	return text != nullptr && SDL_SetClipboardText(text);
 }
 
 static bool sdl3ClipboardGetText(char* outText, u32 maxTextSize)
@@ -563,7 +563,6 @@ static void addSdlEvent(SDL_Event& ev)
 		outEvent.type = InputEvent::Type::Text;
 		copyTextInput(outEvent.text.text, sizeof(outEvent.text.text), ev.text.text);
 		outEvent.window = findSdlWindow(SDL_GetWindowFromID(ev.text.windowID));
-		outEvent.key.modifiers = KeyModifiers::None;
 		break;
 	case SDL_EVENT_TEXT_EDITING:
 		outEvent.type = InputEvent::Type::TextEditing;

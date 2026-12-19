@@ -169,6 +169,9 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 
 	if (ctx->widget.focused
 		&& *outObject
+		&& !ctx->widget.disabled
+		&& ctx->isActiveLayer()
+		&& (!ctx->currentWindow || ctx->docking.focusedWindow == ctx->currentWindow)
 		&& ctx->event.type == InputEvent::Type::Key
 		&& (ctx->event.key.code == KeyCode::Delete || ctx->event.key.code == KeyCode::Backspace)
 		&& ctx->event.key.down)

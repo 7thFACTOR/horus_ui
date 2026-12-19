@@ -66,17 +66,20 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	result.indentWidth = indentWidth;
 	result.leftGutterWidth = gutterWidth;
 
-	u32 widgetId = genId(id);
+	WidgetId widgetId = genId(id);
+	bool widgetDisabled = widgetGetDisabled();
 	auto savedWidgetState = ctx->widget;
 
 	// auto scroll the rows while a drag is active and the pointer is close to the
 	// top or bottom edge, the offset is adjusted before the scroll view begins so
 	// the rows and the drop target under the pointer are resolved against it
-	if (drag && drag->dragging)
+	if (drag && drag->dragging && !widgetDisabled)
 	{
 		const Point dragMouse = ctx->mousePosition;
 		f32 viewWidth = ctx->widget.hasNextWidth
-			? ctx->widget.nextWidth * scale
+			? (ctx->widget.nextWidth > 1.0f
+				? ctx->widget.nextWidth * scale
+				: ctx->widget.nextWidth * ctx->layout.width)
 			: (ctx->widget.hasCustomWidth ? ctx->widget.customWidth * scale : ctx->layout.width);
 		f32 top = ctx->position.y;
 		f32 bottom = ctx->position.y + widgetHeight;
@@ -85,7 +88,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 
 		// the scroll view is created under the hierarchy id scope below, use the
 		// same id to read its cached scroll range
-		idPush(widgetId);
+		ctx->idStack.push_back(widgetId);
 		WidgetId scrollViewId = genId(id);
 		idPop();
 		f32 maxScrollY = ctx->scrollViewState[scrollViewId].vertical.scrollMax;
@@ -118,7 +121,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 
 	paddingPush(PaddingType::Layout, Point(0, 0));
 	paddingPush(PaddingType::ScrollView, Point(0, 0));
-	idPush(widgetId);
+	ctx->idStack.push_back(widgetId);
 
 	scrollViewBegin(id, widgetHeight, scrollOffset, Point(0, 0), ScrollViewFlags::NoHorizontalScroll);
 
@@ -176,6 +179,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	bool mouseDownLeft = ev.type == InputEvent::Type::MouseDown && ev.mouse.button == MouseButton::Left;
 	bool mouseUpLeft = ev.type == InputEvent::Type::MouseUp && ev.mouse.button == MouseButton::Left;
 	bool mouseUpRight = ev.type == InputEvent::Type::MouseUp && ev.mouse.button == MouseButton::Right;
+	bool mouseDownRight = ev.type == InputEvent::Type::MouseDown && ev.mouse.button == MouseButton::Right;
 
 	// regenerate the drop target every frame while dragging, if the pointer is not
 	// over a row the target stays empty and a release drops nothing
@@ -188,7 +192,8 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	if (drag && drag->draggedRow >= 0)
 	{
 		bool leftDownNow = HUI_SERVICES.isMouseButtonDownNow && HUI_SERVICES.isMouseButtonDownNow(MouseButton::Left);
-		bool cancelDrag = ev.type == InputEvent::Type::Key && ev.key.down && ev.key.code == KeyCode::Esc;
+		bool cancelDrag = widgetDisabled
+			|| (ev.type == InputEvent::Type::Key && ev.key.down && ev.key.code == KeyCode::Esc);
 
 		// a drag whose button got released somewhere else is abandoned without a move
 		if (cancelDrag || (!leftDownNow && ev.type != InputEvent::Type::MouseUp))
@@ -207,9 +212,21 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	// keyboard navigation, up/down move the selection, left/right collapse or expand
 	f32 pendingScrollY = -1.0f;
 
+	auto hierarchyRowDisabled = [&](i32 row) -> bool
+	{
+		if (widgetDisabled || row < 0 || (u32)row >= itemCount)
+			return true;
+
+		HierarchyItemInfo probe;
+
+		return !dataSource.getItem(dataSource.userData, (u32)row, probe)
+			|| has(probe.flags, HierarchyItemFlags::Disabled);
+	};
+
 	// the widget owns the keys when it has the widget focus and its dock window
 	// (or tab) is the focused one, otherwise the focus is clearly elsewhere
-	result.focused = ctx->widget.focusedId == widgetId
+	result.focused = !widgetDisabled
+		&& ctx->widget.focusedId == widgetId
 		&& (!ctx->currentWindow || ctx->docking.focusedWindow == ctx->currentWindow);
 
 	if (result.focused && activeLayer && ev.type == InputEvent::Type::Key && ev.key.down
@@ -232,24 +249,84 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 
 		if (ev.key.code == KeyCode::ArrowUp)
 		{
-			targetRow = currentRow > 0 ? currentRow - 1 : 0;
+			i32 start = currentRow > 0 ? currentRow - 1 : 0;
+			targetRow = -1;
+
+			for (i32 row = start; row >= 0; row--)
+			{
+				if (!hierarchyRowDisabled(row))
+				{
+					targetRow = row;
+					break;
+				}
+			}
+
+			if (targetRow < 0 && currentRow <= 0)
+			{
+				for (u32 row = 0; row < itemCount; row++)
+				{
+					if (!hierarchyRowDisabled((i32)row))
+					{
+						targetRow = (i32)row;
+						break;
+					}
+				}
+			}
+
 			result.keyFocusRow = targetRow;
 		}
 		else if (ev.key.code == KeyCode::ArrowDown)
 		{
-			targetRow = currentRow < 0 ? (i32)firstRow : (i32)std::min((u32)currentRow + 1, itemCount - 1);
+			i32 start = currentRow < 0 ? (i32)firstRow : (i32)std::min((u32)currentRow + 1, itemCount - 1);
+			targetRow = -1;
+
+			for (i32 row = start; row < (i32)itemCount; row++)
+			{
+				if (!hierarchyRowDisabled(row))
+				{
+					targetRow = row;
+					break;
+				}
+			}
+
 			result.keyFocusRow = targetRow;
 		}
 		else if (ev.key.code == KeyCode::PgUp || ev.key.code == KeyCode::PgDown)
 		{
 			i32 pageRows = (i32)fmaxf(1.0f, floorf(viewHeight / rowHeightPixels));
+			i32 candidate = -1;
 
 			if (currentRow < 0)
-				targetRow = ev.key.code == KeyCode::PgDown ? (i32)firstRow : 0;
+				candidate = ev.key.code == KeyCode::PgDown ? (i32)firstRow : 0;
 			else if (ev.key.code == KeyCode::PgUp)
-				targetRow = (i32)std::max(currentRow - pageRows, 0);
+				candidate = (i32)std::max(currentRow - pageRows, 0);
 			else
-				targetRow = (i32)std::min((u32)(currentRow + pageRows), itemCount - 1);
+				candidate = (i32)std::min((u32)(currentRow + pageRows), itemCount - 1);
+
+			targetRow = -1;
+
+			if (ev.key.code == KeyCode::PgUp)
+			{
+				for (i32 row = candidate; row >= 0; row--)
+				{
+					if (!hierarchyRowDisabled(row))
+					{
+						targetRow = row;
+						break;
+					}
+				}
+			}
+			else
+			{
+				for (i32 row = candidate; row < (i32)itemCount; row++)
+				{
+					if (!hierarchyRowDisabled(row))
+					{
+						targetRow = row;
+						break;
+					}
+				}
+			}
 
 			result.keyFocusRow = targetRow;
 		}
@@ -266,20 +343,25 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 					row = (i32)std::min((u32)floorf(rel / rowHeightPixels), itemCount - 1);
 			}
 
-			result.keyRenameRow = row;
+			if (row >= 0 && !hierarchyRowDisabled(row))
+				result.keyRenameRow = row;
 		}
 		else if (currentRow >= 0)
 		{
 			HierarchyItemInfo probe;
 			bool valid = dataSource.getItem(dataSource.userData, (u32)currentRow, probe);
 
-			if (valid && ev.key.code == KeyCode::ArrowLeft
+			if (valid
+				&& !has(probe.flags, HierarchyItemFlags::Disabled)
+				&& ev.key.code == KeyCode::ArrowLeft
 				&& has(probe.flags, HierarchyItemFlags::HasChildren)
 				&& has(probe.flags, HierarchyItemFlags::Expanded))
 			{
 				result.keyCollapseRow = currentRow;
 			}
-			else if (valid && ev.key.code == KeyCode::ArrowRight
+			else if (valid
+				&& !has(probe.flags, HierarchyItemFlags::Disabled)
+				&& ev.key.code == KeyCode::ArrowRight
 				&& has(probe.flags, HierarchyItemFlags::HasChildren)
 				&& !has(probe.flags, HierarchyItemFlags::Expanded))
 			{
@@ -327,7 +409,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 		Rect rowRect(contentStart.x, rowTop, contentWidth, rowHeightPixels);
 
 		bool rowHovered = activeLayer && mouseOverWindow && rowRect.contains(mouse);
-		bool disabled = has(item.flags, HierarchyItemFlags::Disabled);
+		bool disabled = widgetDisabled || has(item.flags, HierarchyItemFlags::Disabled);
 		bool selected = has(item.flags, HierarchyItemFlags::Selected);
 		bool hasChildren = has(item.flags, HierarchyItemFlags::HasChildren);
 		bool expanded = has(item.flags, HierarchyItemFlags::Expanded);
@@ -486,7 +568,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 
 		// interactions, in visual priority order, skipping the arrow press that
 		// already cancelled the event for this frame
-		if (!rowHovered || renaming)
+		if (!rowHovered || disabled || renaming)
 			continue;
 
 		i32 hitLeftIcon = -1;
@@ -569,6 +651,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 		}
 		else if (mouseDownLeft)
 		{
+			ctx->hierarchyPressedElements[widgetId] = ((u64)i << 32) | (1ull << 61);
 			result.pressed = (i32)i;
 			result.pressedOnLabel = mouse.x >= labelRect.x;
 
@@ -593,18 +676,28 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 				drag->dropMode = HierarchyDropMode::None;
 			}
 		}
-		else if (mouseUpLeft && !(drag && drag->dragging))
+		else if (mouseDownRight)
+		{
+			ctx->hierarchyPressedElements[widgetId] = ((u64)i << 32) | (1ull << 60);
+		}
+		else if (mouseUpLeft
+			&& !(drag && drag->dragging)
+			&& (!ctx->widget.captureId || ctx->widget.captureId == widgetId)
+			&& pressedElement == (((u64)i << 32) | (1ull << 61)))
 		{
 			result.clicked = (i32)i;
 		}
-		else if (mouseUpRight)
+		else if (mouseUpRight
+			&& !(drag && drag->dragging)
+			&& (!ctx->widget.captureId || ctx->widget.captureId == widgetId)
+			&& pressedElement == (((u64)i << 32) | (1ull << 60)))
 		{
 			result.rightClicked = (i32)i;
 		}
 	}
 
 	// a mouse release ends the pressed element tracking of this widget
-	if (ev.type == InputEvent::Type::MouseUp)
+	if (ev.type == InputEvent::Type::MouseUp || ev.type == InputEvent::Type::WindowLostFocus)
 		ctx->hierarchyPressedElements.erase(widgetId);
 
 	// draw the drop indicator of an active drag
@@ -664,6 +757,10 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 
 	ctx->id = widgetId;
 	ctx->widget = savedWidgetState;
+	ctx->widget.hasNextWidth = false;
+	ctx->widget.hasCustomWidth = false;
+	ctx->widget.hasNextHeight = false;
+	ctx->widget.nextDisabled = false;
 	ctx->widget.focusedId = focusedId;
 	ctx->widget.focused = focused;
 

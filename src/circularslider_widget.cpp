@@ -55,7 +55,11 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 	addWidget(bodyElem.normalState().height + padding.y * 2.0f + labelSpace, false);
 	buttonBehavior();
 
-	if (!ctx->widget.disabled && widgetIsHovered() && ctx->event.type == InputEvent::Type::MouseDown)
+	if (!ctx->widget.disabled
+		&& ctx->isActiveLayer()
+		&& widgetIsHovered()
+		&& ctx->event.type == InputEvent::Type::MouseDown
+		&& ctx->event.mouse.button == MouseButton::Left)
 	{
 		ctx->circularSlider.lastMousePos = ctx->mousePosition;
 		ctx->circularSlider.id = ctx->id;
@@ -64,13 +68,33 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 		windowSetCapture();
 	}
 
-	if (ctx->event.type == InputEvent::Type::MouseUp && ctx->circularSlider.id == ctx->id && !ctx->widget.disabled)
+	if (ctx->circularSlider.id == ctx->id
+		&& (ctx->widget.disabled
+			|| !ctx->isActiveLayer()
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+	{
+		ctx->circularSlider.id = 0;
+		ctx->widget.pressed = false;
+		ctx->widget.changeEnded = true;
+		ctx->settings.services.setAbsoluteMousePosition(ctx->circularSlider.hiddenCursorPos);
+		ctx->settings.services.showMouseCursor();
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
+	}
+
+	if (ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left
+		&& ctx->circularSlider.id == ctx->id
+		&& !ctx->widget.disabled)
 	{
 		ctx->circularSlider.id = 0;
 		ctx->widget.changeEnded = true;
 		ctx->settings.services.setAbsoluteMousePosition(ctx->circularSlider.hiddenCursorPos);
 		ctx->settings.services.showMouseCursor();
-		windowReleaseCapture();
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
 	}
 
 	if (ctx->event.type == InputEvent::Type::MouseMove

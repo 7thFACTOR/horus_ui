@@ -173,7 +173,7 @@ static void customFileDialogBreadcrumbs(CustomFileDialogState& state)
 
 	std::string remainder = state.currentPath;
 
-	if (remainder.size() > 1 && (remainder.front() == '/' || remainder.front() == '\\'))
+	if (!remainder.empty() && (remainder.front() == '/' || remainder.front() == '\\'))
 		remainder.erase(0, 1);
 
 	std::string accumulated = "/";
@@ -623,7 +623,8 @@ bool customFileDialog(
 				if (clicked)
 				{
 					state.selectedIndex = (i32)i;
-					bool doubleClicked = ctx->event.mouse.clickCount >= 2;
+					bool doubleClicked = ctx->event.type != InputEvent::Type::Key
+						&& ctx->event.mouse.clickCount >= 2;
 
 					if (entry.isDirectory)
 					{

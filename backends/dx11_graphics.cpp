@@ -3,6 +3,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <string.h>
+#include <cmath>
+#include <limits>
 #include <d3dcompiler.h>
 #include "sdl3_input.h"
 
@@ -150,16 +152,31 @@ void Dx11Texture::updateData(Rgba32* pixels)
 
 void Dx11Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 {
-	if (!dx11DeviceContext || !handle || !pixels) return;
+	if (!dx11DeviceContext || !handle || !pixels
+		|| !std::isfinite(rect.x) || !std::isfinite(rect.y)
+		|| !std::isfinite(rect.width) || !std::isfinite(rect.height)
+		|| rect.width <= 0.0f || rect.height <= 0.0f
+		|| rect.x < 0.0f || rect.y < 0.0f)
+		return;
+
+	if ((f64)rect.x >= (f64)width || (f64)rect.y >= (f64)height)
+		return;
+
+	if ((f64)rect.width >= (f64)((std::numeric_limits<size_t>::max)() / sizeof(Rgba32)))
+		return;
 
 	u32 x = (u32)rect.x;
 	u32 y = (u32)rect.y;
-	u32 w = (u32)rect.width;
-	u32 h = (u32)rect.height;
 
-	if (x >= width || y >= height) return;
-	if (x + w > width) w = width - x;
-	if (y + h > height) h = height - y;
+	f64 remainingW = (f64)(width - x);
+	f64 remainingH = (f64)(height - y);
+	u32 w = (u32)((f64)rect.width < remainingW ? (f64)rect.width : remainingW);
+	u32 h = (u32)((f64)rect.height < remainingH ? (f64)rect.height : remainingH);
+
+	if (!w || !h)
+		return;
+
+	const size_t srcStride = (size_t)rect.width * sizeof(Rgba32);
 
 	D3D11_MAPPED_SUBRESOURCE mappedResource;
 	if (SUCCEEDED(dx11DeviceContext->Map(handle, 0, D3D11_MAP_WRITE, 0, &mappedResource)))
@@ -170,7 +187,7 @@ void Dx11Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 		{
 			memcpy(dest, src, w * sizeof(Rgba32));
 			dest += mappedResource.RowPitch;
-			src += w * sizeof(Rgba32);
+			src += srcStride;
 		}
 		dx11DeviceContext->Unmap(handle, 0);
 	}

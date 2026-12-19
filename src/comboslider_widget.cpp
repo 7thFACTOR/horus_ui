@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 #include "context.h"
 #include "theme.h"
@@ -121,7 +123,63 @@ static Color comboSliderOutOfRangeTextColor()
 	return (colorStr && strcmp(colorStr, "")) ? colorFromText(colorStr) : Color::red;
 }
 
-static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, bool useRange, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id, void* valueId, u32 decimalPlaces = 4)
+struct ComboSliderValue
+{
+	f32* floatValue = nullptr;
+	i32* intValue = nullptr;
+	ComboSliderFallback* intFallback = nullptr;
+
+	f32 getFloat() const
+	{
+		return *floatValue;
+	}
+
+	void setFloat(f32 value)
+	{
+		*floatValue = value;
+	}
+
+	i32 getInt() const
+	{
+		if (intValue)
+			return *intValue;
+
+		i32 value = 0;
+
+		memcpy(&value, &intFallback->value, sizeof(value));
+
+		return value;
+	}
+
+	void setInt(i32 value)
+	{
+		if (intValue)
+		{
+			*intValue = value;
+			return;
+		}
+
+		memcpy(&intFallback->value, &value, sizeof(value));
+	}
+};
+
+static i64 comboSliderParseInt(const char* text)
+{
+	return (i64)strtoll(text, nullptr, 10);
+}
+
+static i64 comboSliderClampInt(i64 value, i32 minVal, i32 maxVal)
+{
+	if (value < (i64)minVal)
+		return (i64)minVal;
+
+	if (value > (i64)maxVal)
+		return (i64)maxVal;
+
+	return value;
+}
+
+static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 minVal, f32 maxVal, i32 intMinVal, i32 intMaxVal, bool useRange, f32 stepsPerPixel, f32 arrowStep, i32 intArrowStep, const char* formatStr, const char* indeterminateStr, const char* id, void* valueId, u32 decimalPlaces = 4)
 {
 	auto& leftButtonElem = ctx->theme->getElement(WidgetElementId::ComboSliderLeftButton);
 	auto& middleButtonElem = ctx->theme->getElement(WidgetElementId::ComboSliderMiddleButton);
@@ -145,7 +203,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 	// value yet (nullptr) use per-widget storage that starts at 0 and persists
 	// while the caller keeps passing nullptr. the indeterminate text is shown
 	// only until the user edits the value.
-	bool hasExternalValue = value != nullptr;
+	bool hasExternalValue = isInt ? intValue != nullptr : floatValue != nullptr;
 	ComboSliderFallback* fallback = nullptr;
 
 	if (id && id[0])
@@ -158,14 +216,46 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 	}
 	else
 	{
-		ctx->id = genId(valueId ? valueId : (void*)value);
+		ctx->id = genId(valueId ? valueId : (isInt ? (void*)intValue : (void*)floatValue));
 	}
+
+	ComboSliderValue value;
 
 	if (!hasExternalValue)
 	{
 		fallback = &ctx->comboSlider.fallbacks[ctx->id];
-		value = &fallback->value;
+
+		if (isInt)
+			value.intFallback = fallback;
+		else
+			value.floatValue = &fallback->value;
 	}
+	else if (isInt)
+	{
+		value.intValue = intValue;
+	}
+	else
+	{
+		value.floatValue = floatValue;
+	}
+
+	i32 intLower = useRange ? intMinVal : INT_MIN;
+	i32 intUpper = useRange ? intMaxVal : INT_MAX;
+
+	auto getPercentFilled = [&]() -> f32
+	{
+		if (isInt)
+		{
+			if (!useRange || intLower == intUpper)
+				return 0.0f;
+
+			return 1.0f - (f32)((f64)intUpper - (f64)value.getInt()) / (f32)((f64)intUpper - (f64)intLower);
+		}
+
+		f32 floatVal = value.getFloat();
+
+		return maxVal != minVal ? 1.0f - (maxVal - floatVal) / (maxVal - minVal) : 0.0f;
+	};
 
 	auto comboId = ctx->id;
 
@@ -228,6 +318,14 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			middleBgRect.width = 0;
 		}
 
+		if ((ctx->event.type == InputEvent::Type::WindowLostFocus
+				|| ctx->widget.disabled
+				|| !ctx->isActiveLayer())
+			&& (ctx->comboSlider.pressedElementId == leftButtonId
+				|| ctx->comboSlider.pressedElementId == middleButtonId
+				|| ctx->comboSlider.pressedElementId == rightButtonId))
+			ctx->comboSlider.pressedElementId = 0;
+
 		// update each element's hover and press state
 		comboSliderElementBehavior(leftButtonId, leftBgRect, leftButton);
 		comboSliderElementBehavior(middleButtonId, middleBgRect, middleButton);
@@ -242,15 +340,39 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 
 		if (leftButton.clicked)
 		{
-			*value -= arrowStep;
-			if (useRange) clampValue(*value, minVal, maxVal);
+			if (isInt)
+			{
+				value.setInt((i32)comboSliderClampInt((i64)value.getInt() - (i64)intArrowStep, intLower, intUpper));
+			}
+			else
+			{
+				f32 floatVal = value.getFloat() - arrowStep;
+
+				if (useRange)
+					clampValue(floatVal, minVal, maxVal);
+
+				value.setFloat(floatVal);
+			}
+
 			ctx->widget.changeEnded = true;
 			if (fallback) fallback->touched = true;
 		}
 		else if (rightButton.clicked)
 		{
-			*value += arrowStep;
-			if (useRange) clampValue(*value, minVal, maxVal);
+			if (isInt)
+			{
+				value.setInt((i32)comboSliderClampInt((i64)value.getInt() + (i64)intArrowStep, intLower, intUpper));
+			}
+			else
+			{
+				f32 floatVal = value.getFloat() + arrowStep;
+
+				if (useRange)
+					clampValue(floatVal, minVal, maxVal);
+
+				value.setFloat(floatVal);
+			}
+
 			ctx->widget.changeEnded = true;
 			if (fallback) fallback->touched = true;
 		}
@@ -275,7 +397,11 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			ctx->comboSlider.dragging = false;
 			ctx->comboSlider.clickedToEditText = true;
 			memset(ctx->comboSlider.text, 0, sizeof(ctx->comboSlider.text));
-			stringFromF32(*value, ctx->comboSlider.text, ComboSliderState::maxTextSize, decimalPlaces);
+
+			if (isInt)
+				snprintf(ctx->comboSlider.text, ComboSliderState::maxTextSize, "%d", value.getInt());
+			else
+				stringFromF32(value.getFloat(), ctx->comboSlider.text, ComboSliderState::maxTextSize, decimalPlaces);
 			
 			// keep the editing field the same height as the combo slider, otherwise the row grows
 			ctx->comboSlider.editHeight = ctx->widget.rect.height / ctx->scale;
@@ -321,11 +447,24 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		else
 			strncpy(typedText, ctx->comboSlider.text, sizeof(typedText) - 1);
 
-		f32 typedValue = (f32)atof(typedText);
-		bool outOfRange = useRange
+		bool outOfRange = false;
+
+		if (useRange
 			&& !ctx->widget.disabled
-			&& strpbrk(typedText, "0123456789") != nullptr
-			&& (typedValue < minVal || typedValue > maxVal);
+			&& strpbrk(typedText, "0123456789") != nullptr)
+		{
+			if (isInt)
+			{
+				i64 typedValue = comboSliderParseInt(typedText);
+				outOfRange = typedValue < (i64)intLower || typedValue > (i64)intUpper;
+			}
+			else
+			{
+				f32 typedValue = (f32)atof(typedText);
+				outOfRange = typedValue < minVal || typedValue > maxVal;
+			}
+		}
+
 		Color outOfRangeColor = comboSliderOutOfRangeTextColor();
 
 		ctx->textInputCenterText = true;
@@ -344,7 +483,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			ctx->textInput.mouseDown = false;
 		}
 
-		bool isKeyEvent = ctx->event.key.down && ctx->event.type == InputEvent::Type::Key;
+		bool isKeyEvent = ctx->event.type == InputEvent::Type::Key && ctx->event.key.down;
 		bool isEscPressed = isKeyEvent && ctx->event.key.code == KeyCode::Esc;
 		bool isEnterPressed = isKeyEvent && ctx->event.key.code == KeyCode::Enter;
 
@@ -355,14 +494,34 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		{
 			ctx->comboSlider.editingText = false;
 			ctx->comboSlider.id = 0;
-			ctx->widget.changeEnded = true;
-			windowReleaseCapture();
+
+			if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+				windowReleaseCapture();
 
 			if (!isEscPressed)
 			{
-				*value = atof(ctx->comboSlider.text);
-				if (useRange) clampValue(*value, minVal, maxVal);
+				ctx->widget.changeEnded = true;
+
+				if (isInt)
+				{
+					i64 parsed = comboSliderClampInt(comboSliderParseInt(ctx->comboSlider.text), intLower, intUpper);
+					value.setInt((i32)parsed);
+				}
+				else
+				{
+					f32 floatVal = (f32)atof(ctx->comboSlider.text);
+
+					if (useRange)
+						clampValue(floatVal, minVal, maxVal);
+
+					value.setFloat(floatVal);
+				}
+
 				if (fallback) fallback->touched = true;
+			}
+			else
+			{
+				ctx->widget.changeEnded = false;
 			}
 
 			if (ctx->comboSlider.requestChangeToOtherComboSlider)
@@ -376,9 +535,10 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		
 	if (notEditingText)
 	{
-		f32 percentFilled = maxVal != minVal ? 1.0f - (maxVal - *value) / (maxVal - minVal) : 0.0f;
+		f32 percentFilled = getPercentFilled();
 
 		if (ctx->event.type == InputEvent::Type::MouseDown
+			&& ctx->event.mouse.button == MouseButton::Left
 			&& widgetIsHovered()
 			&& !ctx->comboSlider.dragging
 			&& ctx->isActiveLayer()
@@ -403,6 +563,27 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 			windowSetCapture();
 		}
 
+		if (ctx->comboSlider.id == ctx->id
+			&& (ctx->comboSlider.dragging || ctx->comboSlider.mouseWasDown)
+			&& (ctx->widget.disabled
+				|| !ctx->isActiveLayer()
+				|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+		{
+			if (ctx->comboSlider.dragging)
+			{
+				ctx->settings.services.setAbsoluteMousePosition(ctx->comboSlider.hiddenCursorPos);
+				ctx->settings.services.showMouseCursor();
+			}
+
+			ctx->comboSlider.dragging = false;
+			ctx->comboSlider.mouseWasDown = false;
+			ctx->comboSlider.id = 0;
+			ctx->widget.pressed = false;
+
+			if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+				windowReleaseCapture();
+		}
+
 		if (ctx->comboSlider.mouseWasDown
 			&& ctx->event.type == InputEvent::Type::MouseMove
 			&& ctx->comboSlider.id == ctx->id)
@@ -412,7 +593,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 				ctx->comboSlider.dragging = true;
 				ctx->comboSlider.dragLastMousePos = ctx->mousePosition;
 				ctx->comboSlider.mouseWasDown = false;
-				ctx->comboSlider.currentValue = *value;
+				ctx->comboSlider.currentValue = isInt ? 0.0f : value.getFloat();
 				ctx->comboSlider.hiddenCursorPos = ctx->settings.services.getAbsoluteMousePosition();
 				ctx->settings.services.hideMouseCursor();
 				ctx->widget.captureId = ctx->id;
@@ -445,19 +626,47 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 				break;
 			}
 
+			if (isInt)
+			{
+				f32 total = ctx->comboSlider.currentValue + deltaValue * stepsPerPixel;
+				f32 rounded = roundf(total);
+				i64 intDelta = 0;
+
+				if (rounded >= (f32)INT_MAX)
+					intDelta = INT_MAX;
+				else if (rounded <= (f32)INT_MIN)
+					intDelta = INT_MIN;
+				else
+					intDelta = (i64)rounded;
+
+				ctx->comboSlider.currentValue = total - rounded;
+
+				i32 current = value.getInt();
+				i32 next = (i32)comboSliderClampInt((i64)current + intDelta, intLower, intUpper);
+
+				if (next != current)
+				{
+					value.setInt(next);
+					ctx->widget.changeEnded = true;
+				}
+
+				if (useRange)
+					percentFilled = getPercentFilled();
+			}
+			else
 			if (useRange)
 			{
 				ctx->comboSlider.currentValue += deltaValue * stepsPerPixel;
 				clampValue(ctx->comboSlider.currentValue, minVal, maxVal);
 				ctx->widget.changeEnded = true;
 				percentFilled = maxVal != minVal ? 1.0f - (maxVal - ctx->comboSlider.currentValue) / (maxVal - minVal) : 0.0f;
-				*value = ctx->comboSlider.currentValue;
+				value.setFloat(ctx->comboSlider.currentValue);
 			}
 			else
 			{
 				ctx->comboSlider.currentValue += deltaValue * stepsPerPixel;
 				ctx->widget.changeEnded = true;
-				*value = ctx->comboSlider.currentValue;
+				value.setFloat(ctx->comboSlider.currentValue);
 			}
 
 			if (ctx->lastHoveredNativeWindow)
@@ -479,6 +688,7 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		}
 
 		if (ctx->event.type == InputEvent::Type::MouseUp
+			&& ctx->event.mouse.button == MouseButton::Left
 			&& (ctx->comboSlider.dragging || ctx->comboSlider.mouseWasDown)
 			&& ctx->isActiveLayer()
 			&& ctx->comboSlider.id == ctx->id
@@ -486,7 +696,9 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		{
 		if (ctx->comboSlider.dragging)
 		{
-			*value = ctx->comboSlider.currentValue;
+			if (!isInt)
+				value.setFloat(ctx->comboSlider.currentValue);
+
 			ctx->widget.changeEnded = true;
 			ctx->settings.services.setAbsoluteMousePosition(ctx->comboSlider.hiddenCursorPos);
 			ctx->settings.services.showMouseCursor();
@@ -495,7 +707,6 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		ctx->comboSlider.mouseWasDown = false;
 		ctx->comboSlider.id = 0;
 		ctx->widget.captureId = 0;
-		if (isInt) *value = roundf(*value);
 		windowReleaseCapture();
 		}
 
@@ -615,16 +826,35 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 		}
 		else
 		{
-			stringFromF32(*value, outStr, ComboSliderState::maxTextSize, decimalPlaces);
-
-			if (!comboSliderFormatIsSafe(formatStr))
+			if (isInt)
 			{
-				str = outStr;
+				i32 intVal = value.getInt();
+				snprintf(outStr, sizeof(outStr), "%d", intVal);
+
+				if (!comboSliderFormatIsSafe(formatStr))
+				{
+					str = outStr;
+				}
+				else
+				{
+					snprintf(outStrFormatted, sizeof(outStrFormatted), formatStr, (f64)intVal);
+					str = outStrFormatted;
+				}
 			}
 			else
 			{
-				snprintf(outStrFormatted, sizeof(outStrFormatted), formatStr, *value);
-				str = outStrFormatted;
+				f32 floatVal = value.getFloat();
+				stringFromF32(floatVal, outStr, ComboSliderState::maxTextSize, decimalPlaces);
+
+				if (!comboSliderFormatIsSafe(formatStr))
+				{
+					str = outStr;
+				}
+				else
+				{
+					snprintf(outStrFormatted, sizeof(outStrFormatted), formatStr, floatVal);
+					str = outStrFormatted;
+				}
 			}
 
 			ctx->renderer.cmdSetColor(tintApply(middleButtonState->textColor, TintColorType::Body));
@@ -639,37 +869,22 @@ static bool comboSliderInternal(bool isInt, f32* value, f32 minVal, f32 maxVal, 
 
 bool comboSliderInt(i32* value, f32 stepsPerPixel, i32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
-	f32 fVal = 0;
-	if (value) fVal = *value;
-
-	bool ret = comboSliderInternal(true, value ? &fVal : nullptr, 0, 0, false, stepsPerPixel, (f32)arrowStep, formatStr, indeterminateStr, id, value, 0);
-
-	if (ret && value)
-		*value = (i32)fVal;
-
-	return ret;
+	return comboSliderInternal(true, nullptr, value, 0, 0, INT_MIN, INT_MAX, false, stepsPerPixel, 0, arrowStep, formatStr, indeterminateStr, id, value, 0);
 }
 
 bool comboSliderIntRanged(i32* value, i32 minVal, i32 maxVal, f32 stepsPerPixel, i32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
-	f32 fVal = 0;
-	if (value) fVal = *value;
-	bool ret = comboSliderInternal(true, value ? &fVal : nullptr, (f32)minVal, (f32)maxVal, true, stepsPerPixel, (f32)arrowStep, formatStr, indeterminateStr, id, value, 0);
-
-	if (ret && value)
-		*value = (i32)fVal;
-	
-	return ret;
+	return comboSliderInternal(true, nullptr, value, 0, 0, minVal, maxVal, true, stepsPerPixel, 0, arrowStep, formatStr, indeterminateStr, id, value, 0);
 }
 
 bool comboSliderFloat(f32* value, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
-	return comboSliderInternal(false, value, 0, 0, false, stepsPerPixel, arrowStep, formatStr, indeterminateStr, id, value);
+	return comboSliderInternal(false, value, nullptr, 0, 0, 0, 0, false, stepsPerPixel, arrowStep, 0, formatStr, indeterminateStr, id, value);
 }
 
 bool comboSliderFloatRanged(f32* value, f32 minVal, f32 maxVal, f32 stepsPerPixel, f32 arrowStep, const char* formatStr, const char* indeterminateStr, const char* id)
 {
-	return comboSliderInternal(false, value, minVal, maxVal, true, stepsPerPixel, arrowStep, formatStr, indeterminateStr, id, value);
+	return comboSliderInternal(false, value, nullptr, minVal, maxVal, 0, 0, true, stepsPerPixel, arrowStep, 0, formatStr, indeterminateStr, id, value);
 }
 
 }

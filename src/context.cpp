@@ -23,6 +23,8 @@ Context::~Context()
 		delete dialog.second;
 
 	customFileDialogs.clear();
+
+	markdownDestroyStates();
 }
 
 void Context::setLabelAndId(const char* text)

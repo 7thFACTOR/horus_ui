@@ -5,7 +5,6 @@
 #include "types.h"
 #include "text_input_state.h"
 #include "multiline_text_input_state.h"
-#include "md_render_widget.h"
 #include "history.h"
 #include "renderer.h"
 #include "atlas.h"
@@ -73,7 +72,9 @@ struct Context
 
 	// Widgets
 	WidgetId id = 42;
+	WidgetId keyboardPressedId = 0;
 	WidgetState widget;
+	std::unordered_map<WidgetId, Rect> lastWidgetRects;
 	TextInputState textInput;
 	bool textInputCenterText = false;
 	std::unordered_map<WidgetId, MultilineTextInputState> textMultilineInput;
@@ -226,7 +227,7 @@ struct Context
 	WidgetId lastPlot3DId = 0;
 
 	// Markdown
-	std::unordered_map<WidgetId, MarkdownWidgetState> markdownStates;
+	std::unordered_map<WidgetId, void*> markdownStates;
 
 	// Input
 	InputEvent event;
@@ -289,5 +290,8 @@ struct Context
 
 /// the current context, used internally
 extern Context* ctx;
+
+/// release the markdown widget states stored in the current context
+void markdownDestroyStates();
 
 }

@@ -117,7 +117,7 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 
 	if (!isIndeterminate && showText)
 	{
-		FontTextSize fsize = fillElemState->font->computeTextSize(text.c_str());
+		FontTextSize fsize = useFont ? useFont->computeTextSize(text.c_str()) : FontTextSize();
 		Rect textRc = fillRc;
 		f32 spacing = fillElem.currentStyle->getParameter("barTextSpacing", 4.0f);
 

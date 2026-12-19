@@ -529,14 +529,16 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	for (auto& column : persistent.columns)
 		column.minWidth = minColumnWidth;
 
-	// a resize in progress on a column that no longer exists would keep the capture stuck
-	if (persistent.resizingColumn && persistent.resizingColumnIndex >= columnCount)
+	if (persistent.resizingColumn
+		&& (persistent.resizingColumnIndex >= columnCount
+			|| ctx->widget.disabled
+			|| !ctx->isActiveLayer()))
 	{
 		persistent.resizingColumn = false;
 		persistent.resizingColumnIndex = ~0;
 		persistent.resizeAbsorbIndex = ~0;
 
-		if (ctx->widget.captureId == tableId)
+		if (ctx->widget.captureId == tableId || ctx->widget.captureId == 0)
 		{
 			windowReleaseCapture();
 			ctx->widget.captureId = 0;
@@ -577,6 +579,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	
 	state.id = tableId;
 	state.idString = id ? id : "";
+	state.disabled = ctx->widget.disabled;
 	state.persistent = &persistent;
 	state.flags = flags;
 	state.savedLayoutWidth = ctx->layout.width; // save the layout width to restore it in tableEnd
@@ -819,6 +822,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	// so resizing wins over spanning widgets like expandables
 	if (has(flags, TableFlags::Resizable)
 		&& !ctx->widget.disabled
+		&& ctx->isActiveLayer()
 		&& !persistent.resizingColumn
 		&& ctx->widget.captureId == 0
 		&& ctx->hoveringThisWindow
@@ -1029,13 +1033,14 @@ void tableEnd()
 	}
 	
 	// handle column resizing
-	if (has(state.flags, TableFlags::Resizable) && !ctx->widget.disabled)
+	if (has(state.flags, TableFlags::Resizable))
 	{
 		auto& persistent = *state.persistent;
 
-		// finish an active resize on release anywhere, not just over the table
+		// finish an active resize on left button release anywhere, not just over the table
 		if (persistent.resizingColumn
-			&& (ctx->event.type == InputEvent::Type::MouseUp
+			&& ((ctx->event.type == InputEvent::Type::MouseUp
+					&& ctx->event.mouse.button == MouseButton::Left)
 				|| ctx->event.type == InputEvent::Type::WindowLostFocus))
 		{
 			windowReleaseCapture();
@@ -1058,8 +1063,10 @@ void tableEnd()
 			visibleHeight = ctx->currentWindow->clientRect.bottom() - state.tableRect.y;
 		}
 		
-		// check if mouse is within table bounds AND hovering this window
-		if (ctx->hoveringThisWindow
+		// check if mouse is within table bounds AND hovering this window on the active layer
+		if (!state.disabled
+			&& ctx->isActiveLayer()
+			&& ctx->hoveringThisWindow
 			&& ctx->mousePosition.y >= state.tableRect.y
 			&& ctx->mousePosition.y <= state.tableRect.y + visibleHeight)
 		{

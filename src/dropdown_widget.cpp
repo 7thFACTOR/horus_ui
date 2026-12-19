@@ -16,9 +16,31 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 	ctx->id = genId(id);
 
-	if (ctx->sameLine.enabled)
+	if (ctx->sameLine.enabled && !ctx->widget.hasNextWidth)
 	{
-		ctx->widget.customWidth = 80; //TODO: compute based on text size
+		f32 maxTextWidth = 0.0f;
+
+		if (useFont)
+		{
+			for (u32 i = 0; i < itemCount; ++i)
+			{
+				if (items && items[i])
+					maxTextWidth = std::max(maxTextWidth, useFont->computeTextSize(items[i]).width);
+			}
+
+			if ((selectedIndex < 0 || selectedIndex >= (i32)itemCount) && indeterminateStr)
+				maxTextWidth = std::max(maxTextWidth, useFont->computeTextSize(indeterminateStr).width);
+		}
+
+		auto& listBodyElem = ctx->theme->getElement(WidgetElementId::DropdownListBody);
+		auto& selectableElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
+		f32 listPaddingX = listBodyElem.currentStyle ? listBodyElem.currentStyle->getParameter("paddingX", 0.0f) : 0.0f;
+		f32 bodyChrome = bodyElem.normalState().border * 2.0f + padding.x + arrowBoxElem.normalState().width;
+		f32 listChrome = (listBodyElem.normalState().border + selectableElem.normalState().border) * 2.0f + listPaddingX * 2.0f;
+		f32 customWidth = maxTextWidth / ctx->scale + std::max(bodyChrome, listChrome);
+		f32 maxWidth = ctx->layout.width / ctx->scale;
+
+		ctx->widget.customWidth = std::max(80.0f, std::min(customWidth, maxWidth));
 		ctx->widget.hasCustomWidth = true;
 	}
 

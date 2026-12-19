@@ -24,6 +24,10 @@ void popupBegin(
 	popup.savedWidgetRect = ctx->widget.rect;
 	popup.lastUsedFrame = ctx->frameCount;
 	popup.flags = flags;
+	popup.beginFocusedId = ctx->widget.focusedId;
+	popup.beginCaptureId = ctx->widget.captureId;
+	popup.beginTextInputId = ctx->textInput.id;
+	popup.beginMultilineInputId = ctx->activeMultilineInputId;
 
 	if (!has(flags, PopupFlags::NoScale))
 		width *= ctx->scale;
@@ -56,6 +60,10 @@ void popupBegin(
 		popup.height = 0;
 		popup.widgetElementId = widgetElementId;
 		popup.discardDrawCommands = true;
+		popup.lastFocusedId = 0;
+		popup.lastCaptureId = 0;
+		popup.lastTextInputId = 0;
+		popup.lastMultilineInputId = 0;
 	}
 
 	if (has(flags, PopupFlags::BelowLastWidget))
@@ -272,6 +280,21 @@ void popupEnd()
 	ctx->widget.rect = popup.savedWidgetRect;
 	layoutPop();
 
+	auto updateOwned = [](WidgetId current, WidgetId begin, WidgetId& owned)
+	{
+		if (!current)
+			owned = 0;
+		else if (current != begin)
+			owned = current;
+		else if (owned != current)
+			owned = 0;
+	};
+
+	updateOwned(ctx->widget.focusedId, popup.beginFocusedId, popup.lastFocusedId);
+	updateOwned(ctx->widget.captureId, popup.beginCaptureId, popup.lastCaptureId);
+	updateOwned(ctx->textInput.id, popup.beginTextInputId, popup.lastTextInputId);
+	updateOwned(ctx->activeMultilineInputId, popup.beginMultilineInputId, popup.lastMultilineInputId);
+
 	if (popup.layerIncremented)
 		layerIndexDecrement();
 
@@ -301,13 +324,45 @@ void popupClose()
 	ctx->event.type = InputEvent::Type::None;
 
 	// tooltips are transient and must not steal focus or capture from the widget
-	// the user was editing; other popups release any capture they held so the
-	// window does not stay captured after they close
+	// the user was editing; other popups release focus/capture/editor state only
+	// for widgets that were actually owned by the popup
 	if (popup.widgetElementId != WidgetElementId::TooltipBody)
 	{
-		ctx->widget.focusedId = 0;
-		ctx->widget.captureId = 0;
-		windowReleaseCapture();
+		if (popup.lastTextInputId && ctx->textInput.id == popup.lastTextInputId)
+		{
+			ctx->textInput.changeEndedId = ctx->textInput.id;
+			ctx->textInput.id = 0;
+			ctx->textInput.editNow = false;
+			ctx->textInput.composing = false;
+			ctx->textInput.compositionText.clear();
+			ctx->settings.services.stopTextInput();
+		}
+
+		if (popup.lastMultilineInputId && ctx->activeMultilineInputId == popup.lastMultilineInputId)
+		{
+			auto iter = ctx->textMultilineInput.find(popup.lastMultilineInputId);
+
+			if (iter != ctx->textMultilineInput.end())
+			{
+				iter->second.changeEndedId = iter->second.id;
+				iter->second.id = 0;
+				iter->second.editNow = false;
+				iter->second.composing = false;
+				iter->second.compositionText.clear();
+			}
+
+			ctx->activeMultilineInputId = 0;
+			ctx->settings.services.stopTextInput();
+		}
+
+		if (popup.lastFocusedId && ctx->widget.focusedId == popup.lastFocusedId)
+			ctx->widget.focusedId = 0;
+
+		if (popup.lastCaptureId && ctx->widget.captureId == popup.lastCaptureId)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
 	}
 
 	forceRepaint();

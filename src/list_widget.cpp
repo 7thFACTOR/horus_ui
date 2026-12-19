@@ -101,6 +101,8 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 	}
 	spacingPush(0.0f);
 	i32 hoveredItem = -1;
+	i32 pressedItem = -1;
+
 	for (u32 i = 0; i < itemCount; i++)
 	{
 		bool isSelected = selectedItems[i];
@@ -109,9 +111,14 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 		if (ctx->widget.hovered)
 			hoveredItem = (i32)i;
 
+		if (ctx->widget.pressed)
+			pressedItem = (i32)i;
+
 		if (itemClicked)
 		{
-			auto mods = ctx->event.mouse.modifiers;
+			auto mods = ctx->event.type == InputEvent::Type::Key
+				? ctx->event.key.modifiers
+				: ctx->event.mouse.modifiers;
 
 			if (selectionType == ListSelectionMode::Single)
 			{
@@ -175,19 +182,37 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 		WidgetId savedId = ctx->id;
 		ctx->id = listId;
 
-		ctx->widget.hovered = ctx->hoveringThisWindow && listRect.contains(ctx->mousePosition);
+		bool dragDropHovered = !ctx->widget.disabled
+			&& ctx->isActiveLayer()
+			&& ctx->hoveringThisWindow
+			&& listRect.contains(ctx->mousePosition);
 
-		if (dragDropWantsTo() && hoveredItem >= 0)
-			dragDropBegin(dragDropUserType, (void*)items[hoveredItem]);
+		ctx->widget.hovered = dragDropHovered;
 
-		if (dragDropGetObjectType() == dragDropUserType)
+		bool canStartDrag = !ctx->widget.disabled
+			&& ctx->isActiveLayer()
+			&& pressedItem >= 0;
+		bool wantsToDrag = false;
+
+		if (canStartDrag || ctx->event.type == InputEvent::Type::MouseUp)
+			wantsToDrag = dragDropWantsTo();
+
+		if (wantsToDrag && pressedItem >= 0)
+			dragDropBegin(dragDropUserType, (void*)items[pressedItem]);
+
+		if (dragDropHovered && dragDropGetObjectType() == dragDropUserType)
 		{
 			bool isSourceList = ctx->dragDrop.dragging && ctx->dragDrop.id == listId;
+
 			if (!isSourceList)
 			{
 				bool isSelf = false;
+
 				for (u32 j = 0; j < itemCount; j++)
+				{
 					if (items[j] == (const char*)dragDropGetObject()) { isSelf = true; break; }
+				}
+
 				if (!isSelf)
 					dragDropAllow();
 			}

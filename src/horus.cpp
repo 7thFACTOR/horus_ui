@@ -223,22 +223,21 @@ void addWidget(f32 height, bool useLineHeight)
 		height = (height + widgetGetPadding().y * 2.0f) * ctx->scale;
 
 	// next width has priority over custom width
+	f32 pixelWidth = ctx->layout.width;
+
 	if (ctx->widget.hasNextWidth)
 	{
 		// nextWidth specifies the TOTAL widget width (including padding)
-		// values under 1 are a fraction of the layout width and are already in pixels after this
-		ctx->widget.width = ctx->widget.nextWidth > 1.0f
+		// values at or under 1 are a fraction of the layout width
+		pixelWidth = ctx->widget.nextWidth > 1.0f
 			? ctx->widget.nextWidth * ctx->scale
 			: ctx->widget.nextWidth * ctx->layout.width;
 	}
-	else
+	else if (ctx->widget.hasCustomWidth)
 	{
-		ctx->widget.width = ctx->widget.hasCustomWidth ? ctx->widget.customWidth * ctx->scale : ctx->layout.width;
+		pixelWidth = ctx->widget.customWidth * ctx->scale;
 	}
 
-	// if width is under 1, then it's a percentage of the layout width
-	// otherwise it's a fixed pixel width
-	auto pixelWidth = ctx->widget.width > 1 ? ctx->widget.width : ctx->widget.width * ctx->layout.width;
 	f32 spacing = ctx->spacing * ctx->scale;
 
 	// handle transition from sameLine back to normal layout
@@ -285,6 +284,7 @@ void addWidget(f32 height, bool useLineHeight)
 		ctx->position.y,
 		pixelWidth,
 		height);
+	ctx->lastWidgetRects[ctx->id] = ctx->widget.rect;
 
 	// advance cursor after placing widget
 	if (!ctx->sameLine.enabled)
@@ -375,6 +375,10 @@ void frameBegin()
 {
 	ctx->frameStartTime = std::chrono::high_resolution_clock::now();
 	ctx->frameTimeRecorded = false;
+	ctx->lastWidgetRects.clear();
+
+	if (ctx->event.type == InputEvent::Type::WindowLostFocus)
+		ctx->keyboardPressedId = 0;
 
 	// swap focusable widgets lists
 	std::swap(ctx->focusableWidgets, ctx->lastFrameFocusableWidgets);
@@ -650,7 +654,52 @@ void frameEnd()
 		popup.startedToDrag = false;
 		popup.draggingPopup = false;
 		popup.opened = false;
-		popup.layerIncremented = false;
+
+		if (popup.layerIncremented)
+		{
+			layerDecrementWindowMaxLayerIndex();
+			popup.layerIncremented = false;
+		}
+
+		// mirror popupClose: non-tooltip popups release only focus/capture/editor state they owned
+		if (popup.widgetElementId != WidgetElementId::TooltipBody)
+		{
+			if (popup.lastTextInputId && ctx->textInput.id == popup.lastTextInputId)
+			{
+				ctx->textInput.changeEndedId = ctx->textInput.id;
+				ctx->textInput.id = 0;
+				ctx->textInput.editNow = false;
+				ctx->textInput.composing = false;
+				ctx->textInput.compositionText.clear();
+				ctx->settings.services.stopTextInput();
+			}
+
+			if (popup.lastMultilineInputId && ctx->activeMultilineInputId == popup.lastMultilineInputId)
+			{
+				auto iter = ctx->textMultilineInput.find(popup.lastMultilineInputId);
+
+				if (iter != ctx->textMultilineInput.end())
+				{
+					iter->second.changeEndedId = iter->second.id;
+					iter->second.id = 0;
+					iter->second.editNow = false;
+					iter->second.composing = false;
+					iter->second.compositionText.clear();
+				}
+
+				ctx->activeMultilineInputId = 0;
+				ctx->settings.services.stopTextInput();
+			}
+
+			if (popup.lastFocusedId && ctx->widget.focusedId == popup.lastFocusedId)
+				ctx->widget.focusedId = 0;
+
+			if (popup.lastCaptureId && ctx->widget.captureId == popup.lastCaptureId)
+			{
+				ctx->widget.captureId = 0;
+				windowReleaseCapture();
+			}
+		}
 
 		if (!has(popup.flags, PopupFlags::SameLayer))
 		{
@@ -1932,7 +1981,7 @@ void idPush(const char* id)
 	ctx->idStack.push_back(genId(id));
 }
 
-void idPush(u32 id)
+void idPush(WidgetId id)
 {
 	ctx->idStack.push_back(genId(id));
 }

@@ -932,6 +932,23 @@ static void cancelOverlayToolbarPendingDrag()
 	}
 }
 
+static void cancelOverlayToolbarActiveDrag()
+{
+	for (auto& toolbar : ctx->overlayToolbars.toolbars)
+	{
+		toolbar.dragging = false;
+		toolbar.showDockPreview = false;
+	}
+
+	ctx->overlayToolbars.activeToolbarId = 0;
+
+	if (ctx->widget.captureId == ctx->overlayToolbars.dragCaptureId)
+	{
+		ctx->widget.captureId = 0;
+		windowReleaseCapture();
+	}
+}
+
 void overlayToolbarsBegin(const Rect& viewportRect)
 {
 	if (!ctx)
@@ -941,8 +958,31 @@ void overlayToolbarsBegin(const Rect& viewportRect)
 	ctx->overlayToolbars.overlayActive = true;
 	ctx->overlayToolbars.dragCaptureId = genId("##overlayToolbarDrag");
 
-	if (ctx->event.type == InputEvent::Type::WindowLostFocus)
-		cancelOverlayToolbarPendingDrag();
+	bool leftReleaseEvent = ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left;
+	bool leftButtonLost = ctx->settings.services.isMouseButtonDownNow
+		&& !leftReleaseEvent
+		&& !ctx->settings.services.isMouseButtonDownNow(MouseButton::Left);
+
+	if (ctx->event.type == InputEvent::Type::WindowLostFocus || leftButtonLost)
+	{
+		bool hasDrag = ctx->overlayToolbars.pendingDrag;
+
+		for (auto& toolbar : ctx->overlayToolbars.toolbars)
+		{
+			if (toolbar.dragging)
+			{
+				hasDrag = true;
+				break;
+			}
+		}
+
+		if (hasDrag)
+		{
+			cancelOverlayToolbarPendingDrag();
+			cancelOverlayToolbarActiveDrag();
+		}
+	}
 }
 
 void overlayToolbarsEnd()
@@ -1002,11 +1042,25 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 
 	if (!toolbar->visible)
 	{
+		bool wasDragging = toolbar->dragging;
 		toolbar->dragging = false;
 		toolbar->showDockPreview = false;
 
-		if (ctx->overlayToolbars.activeToolbarId == (WidgetId)toolbar)
+		if (wasDragging)
+		{
+			if (ctx->overlayToolbars.activeToolbarId == (WidgetId)toolbar)
+				ctx->overlayToolbars.activeToolbarId = 0;
+
+			if (ctx->widget.captureId == ctx->overlayToolbars.dragCaptureId)
+			{
+				ctx->widget.captureId = 0;
+				windowReleaseCapture();
+			}
+		}
+		else if (ctx->overlayToolbars.activeToolbarId == (WidgetId)toolbar)
+		{
 			cancelOverlayToolbarPendingDrag();
+		}
 
 		return false;
 	}
@@ -1093,8 +1147,14 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 			}
 			toolbar->dragging = false;
 			toolbar->showDockPreview = false;
-			ctx->widget.captureId = 0;
+			ctx->overlayToolbars.activeToolbarId = 0;
 			ctx->widget.hoveredId = 0;
+
+			if (ctx->widget.captureId == ctx->overlayToolbars.dragCaptureId)
+				windowReleaseCapture();
+			else
+				ctx->widget.captureId = 0;
+
 			ctx->event = InputEvent();
 			forceRepaint();
 		}
@@ -1426,8 +1486,8 @@ void overlayToolbarEnd()
 			{
 				// double click on grip collapses the toolbar
 				toolbar->collapsed = true;
-				ctx->overlayToolbars.pendingDrag = false;
-				ctx->widget.captureId = 0;
+				cancelOverlayToolbarPendingDrag();
+				cancelOverlayToolbarActiveDrag();
 				ctx->event = InputEvent();
 				forceRepaint();
 			}
@@ -1466,8 +1526,7 @@ void overlayToolbarEnd()
 		{
 			// double clicking a collapsed toolbar expands it again
 			toolbar->collapsed = false;
-			ctx->overlayToolbars.pendingDrag = false;
-			ctx->widget.captureId = 0;
+			cancelOverlayToolbarPendingDrag();
 			ctx->event = InputEvent();
 			forceRepaint();
 		}
@@ -1482,6 +1541,7 @@ void overlayToolbarEnd()
 
 			ctx->widget.captureId = ctx->overlayToolbars.dragCaptureId;
 			ctx->widget.hoveredId = ctx->overlayToolbars.dragCaptureId;
+			windowSetCapture();
 			ctx->alreadyClickedOnSomething = true;
 			ctx->event = InputEvent();
 			forceRepaint();
@@ -1544,6 +1604,7 @@ void overlayToolbarEnd()
 				toolbar->dragStartToolbarPos = { toolbar->rect.x, toolbar->rect.y };
 				ctx->widget.captureId = ctx->overlayToolbars.dragCaptureId;
 				ctx->widget.hoveredId = ctx->overlayToolbars.dragCaptureId;
+				windowSetCapture();
 				ctx->overlayToolbars.pendingDrag = false;
 				forceRepaint();
 			}

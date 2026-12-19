@@ -79,7 +79,7 @@ bool MemoryStream::beginRead(const u8* data, size_t dataSize)
 
 void MemoryStream::writeData(const u8* data, size_t dataSize)
 {
-	if (!data && dataSize > 0)
+	if (!data)
 		return;
 
 	if (this->data.capacity() < this->data.size() + dataSize)

@@ -129,7 +129,13 @@ f32 tabMeasureWidth(const char* label, HImage img)
 	f32 tabPaddingX = tabActiveElem.currentStyle->getParameter("paddingX", padding.x);
 
 	Utf32String uniStr;
-	ctx->settings.services.utf8To32(label, uniStr);
+	std::string display = label ? label : "";
+	size_t idStart = display.find("##");
+
+	if (idStart != std::string::npos)
+		display.resize(idStart);
+
+	ctx->settings.services.utf8To32(display.c_str(), uniStr);
 	FontTextSize fsize = tabElemState.font->computeTextSize(uniStr);
 	Image* image = (Image*)img;
 	f32 imageWidth = image ? image->rect.width : 0.0f;
@@ -141,6 +147,12 @@ f32 tabMeasureWidth(const char* label, HImage img)
 void tab(const char* label, HImage img)
 {
 	ctx->setLabelAndId(label);
+
+	std::string rawLabel = label ? label : "";
+
+	// keep explicit ##/### ids, but same-title implicit tabs need position-scoped ids
+	if (rawLabel.find("##") == std::string::npos)
+		ctx->id = genIdFromPosition(ctx->widgetLabel.c_str());
 
 	ctx->widget.disabled = widgetGetDisabled();
 	ctx->widget.nextDisabled = false;
@@ -155,7 +167,9 @@ void tab(const char* label, HImage img)
 	auto tabElemState = &tabActiveElem.normalState();
 
 	if (ctx->widget.disabled)
-		tabElemState = &tabInactiveElem.getState(WidgetStateType::Disabled);
+		tabElemState = ctx->selectedTabIndex == ctx->currentTabIndex
+			? &tabActiveElem.getState(WidgetStateType::Disabled)
+			: &tabInactiveElem.getState(WidgetStateType::Disabled);
 
 	auto& padding = widgetGetPadding();
 	f32 tabPaddingX = tabActiveElem.currentStyle->getParameter("paddingX", padding.x);
@@ -163,7 +177,7 @@ void tab(const char* label, HImage img)
 
 	Utf32String uniStr;
 
-	ctx->settings.services.utf8To32(label, uniStr);
+	ctx->settings.services.utf8To32(ctx->widgetLabel.c_str(), uniStr);
 	FontTextSize fsize = tabElemState->font->computeTextSize(uniStr);
 	Image* image = (Image*)img;
 
@@ -180,8 +194,6 @@ void tab(const char* label, HImage img)
 	width = textAndImageWidth + (tabElemState->border + tabPaddingX) * 2.0f * ctx->scale;
 
 	f32 height = (tabElemState->height + tabPaddingY * 2.0f) * ctx->scale;
-
-	ctx->id = genIdFromPosition(label);
 
 	ctx->widget.rect.set(
 		ctx->position.x,
@@ -202,7 +214,9 @@ void tab(const char* label, HImage img)
 
 	if (isActive)
 	{
-		if (isFocused)
+		if (ctx->widget.disabled)
+			tabElemState = &tabActiveElem.getState(WidgetStateType::Disabled);
+		else if (isFocused)
 			tabElemState = &tabActiveElem.focusedState();
 		else if (ctx->widget.hovered)
 			tabElemState = &tabActiveElem.hoveredState();
@@ -211,7 +225,9 @@ void tab(const char* label, HImage img)
 	}
 	else
 	{
-		if (ctx->widget.hovered)
+		if (ctx->widget.disabled)
+			tabElemState = &tabInactiveElem.getState(WidgetStateType::Disabled);
+		else if (ctx->widget.hovered)
 			tabElemState = &tabInactiveElem.hoveredState();
 		else
 			tabElemState = &tabInactiveElem.normalState();
@@ -221,7 +237,7 @@ void tab(const char* label, HImage img)
 	ctx->renderer.cmdDrawImageBordered(tabElemState->image, tabElemState->border, ctx->widget.rect, ctx->scale);
 
 	// optional accent line across the top of the active tab, themes set tabAccentColor
-	if (isActive && isFocused)
+	if (isActive && isFocused && !ctx->widget.disabled)
 	{
 		auto& tabGroupElem = ctx->theme->getElement(WidgetElementId::TabGroupBody);
 		Color accentColor = tabGroupElem.currentStyle->getColorParameter("tabAccentColor", Color::transparent);
@@ -270,7 +286,7 @@ void tab(const char* label, HImage img)
 
 	ctx->renderer.pushClipRect(textRc);
 	ctx->renderer.cmdDrawTextInBox(
-		label,
+		ctx->widgetLabel.c_str(),
 		textRc,
 		HAlignType::Left,
 		VAlignType::Center);

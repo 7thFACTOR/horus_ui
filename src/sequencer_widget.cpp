@@ -45,6 +45,9 @@ struct SequencerTrackScrollbar
 	f32 maxScroll = 0.0f;
 };
 
+// snap guide is drawn only while it is valid, timeline times can be negative
+constexpr f32 sequencerInvalidSnapGuideTime = FLT_MAX;
+
 static f32 sequencerClamp(f32 value, f32 minValue, f32 maxValue)
 {
 	return std::max(minValue, std::min(maxValue, value));
@@ -301,17 +304,19 @@ static bool sequencerIsExcludedSnapSegment(
 }
 
 // returns the closest segment edge to the given time among all the tracks,
-// -1 when nothing is within the snap distance, the excluded segments are the
-// ones being dragged or resized
-static f32 sequencerFindClosestSegmentEdge(
+// false when nothing is within the snap distance, the excluded segments are
+// the ones being dragged or resized
+static bool sequencerFindClosestSegmentEdge(
 	const SequencerState& state,
 	f32 time,
 	f32 snapDistanceSeconds,
 	const std::vector<SequencerSegmentDragItem>* exclude,
 	i32 singleTrack,
-	i32 singleSegment)
+	i32 singleSegment,
+	f32& outTarget)
 {
-	f32 best = -1.0f;
+	bool found = false;
+	f32 best = 0.0f;
 	f32 bestDistance = snapDistanceSeconds;
 
 	for (i32 trackIndex = 0; trackIndex < (i32)state.tracks.size(); trackIndex++)
@@ -337,12 +342,15 @@ static f32 sequencerFindClosestSegmentEdge(
 				{
 					bestDistance = distance;
 					best = edge;
+					found = true;
 				}
 			}
 		}
 	}
 
-	return best;
+	outTarget = best;
+
+	return found;
 }
 
 // collects the valid movement delta ranges of one dragged segment, from the
@@ -617,7 +625,7 @@ static bool sequencerApplyPushDelta(
 	f32& outSnapGuideTime,
 	f32& pushAppliedDelta)
 {
-	outSnapGuideTime = -1.0f;
+	outSnapGuideTime = sequencerInvalidSnapGuideTime;
 
 	if (dragItems.empty())
 		return false;
@@ -625,10 +633,11 @@ static bool sequencerApplyPushDelta(
 	f32 delta = rawDelta - pushAppliedDelta;
 
 	// snap the closest dragged edge to the closest other segment edge
-	if (snapDistanceSeconds > 0.0f)
+	if (snapDistanceSeconds > 0.0f && rawDelta != 0.0f)
 	{
 		f32 bestAdjust = 0.0f;
-		f32 bestTarget = -1.0f;
+		f32 bestTarget = 0.0f;
+		bool foundTarget = false;
 		f32 bestDistance = snapDistanceSeconds;
 
 		for (auto& item : dragItems)
@@ -640,9 +649,9 @@ static bool sequencerApplyPushDelta(
 
 			for (f32 edge : edges)
 			{
-				f32 target = sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, -1, -1);
+				f32 target;
 
-				if (target < 0.0f)
+				if (!sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, -1, -1, target))
 					continue;
 
 				f32 distance = fabsf(target - edge);
@@ -652,11 +661,12 @@ static bool sequencerApplyPushDelta(
 					bestDistance = distance;
 					bestAdjust = target - edge;
 					bestTarget = target;
+					foundTarget = true;
 				}
 			}
 		}
 
-		if (bestTarget >= 0.0f)
+		if (foundTarget)
 		{
 			f32 candidate = delta + bestAdjust;
 
@@ -686,7 +696,7 @@ static bool sequencerApplyPushDelta(
 
 	if (delta == 0.0f)
 	{
-		outSnapGuideTime = -1.0f;
+		outSnapGuideTime = sequencerInvalidSnapGuideTime;
 		return false;
 	}
 
@@ -719,7 +729,7 @@ static bool sequencerApplyPushDelta(
 
 	if (!moved)
 	{
-		outSnapGuideTime = -1.0f;
+		outSnapGuideTime = sequencerInvalidSnapGuideTime;
 		return false;
 	}
 
@@ -758,9 +768,9 @@ static bool sequencerApplyPushDelta(
 // leaves the track time range or overlaps a non-dragged segment, segments may
 // cross non-dragged ones when there is free space for them, returns true if
 // anything moved. The dragged edges snap to the closest other segment edges
-// within the snap distance, outSnapGuideTime receives the snapped time or -1.
-// In push mode pushAppliedDelta tracks the applied part of the accumulated
-// drag delta.
+// within the snap distance, outSnapGuideTime receives the snapped time or
+// sequencerInvalidSnapGuideTime. In push mode pushAppliedDelta tracks the
+// applied part of the accumulated drag delta.
 static bool sequencerApplyMoveDelta(
 	SequencerState& state,
 	std::vector<SequencerSegmentDragItem>& dragItems,
@@ -773,7 +783,7 @@ static bool sequencerApplyMoveDelta(
 	f32 clampedDelta = rawDelta;
 	std::vector<std::pair<f32, f32>> allowedRanges;
 
-	outSnapGuideTime = -1.0f;
+	outSnapGuideTime = sequencerInvalidSnapGuideTime;
 
 	if (state.push)
 		return sequencerApplyPushDelta(state, dragItems, rawDelta, snapDistanceSeconds, outSnapGuideTime, pushAppliedDelta);
@@ -812,11 +822,12 @@ static bool sequencerApplyMoveDelta(
 
 	bool snapped = false;
 
-	if (snapDistanceSeconds > 0.0f && !dragItems.empty())
+	if (snapDistanceSeconds > 0.0f && !dragItems.empty() && rawDelta != 0.0f)
 	{
 		// snap the closest dragged edge to the closest other segment edge
 		f32 bestAdjust = 0.0f;
-		f32 bestTarget = -1.0f;
+		f32 bestTarget = 0.0f;
+		bool foundTarget = false;
 		f32 bestDistance = snapDistanceSeconds;
 
 		for (auto& item : dragItems)
@@ -833,9 +844,9 @@ static bool sequencerApplyMoveDelta(
 
 			for (f32 edge : edges)
 			{
-				f32 target = sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, -1, -1);
+				f32 target;
 
-				if (target < 0.0f)
+				if (!sequencerFindClosestSegmentEdge(state, edge, snapDistanceSeconds, &dragItems, -1, -1, target))
 					continue;
 
 				f32 distance = fabsf(target - edge);
@@ -845,11 +856,12 @@ static bool sequencerApplyMoveDelta(
 					bestDistance = distance;
 					bestAdjust = target - edge;
 					bestTarget = target;
+					foundTarget = true;
 				}
 			}
 		}
 
-		if (bestTarget >= 0.0f)
+		if (foundTarget)
 		{
 			f32 candidate = clampedDelta + bestAdjust;
 
@@ -899,9 +911,14 @@ static bool sequencerApplyMoveDelta(
 				gapEnd = std::min(gapEnd, other.start);
 		}
 
-		f32 newStart = snapped
-			? sequencerClamp(desired, gapStart, gapEnd - duration)
-			: sequencerClamp(state.extendEndTime ? sequencerSnapTimeNoMax(state, desired) : sequencerSnapTime(state, desired), gapStart, gapEnd - duration);
+		f32 newStart;
+
+		if (rawDelta == 0.0f)
+			newStart = item.start;
+		else
+			newStart = snapped
+				? sequencerClamp(desired, gapStart, gapEnd - duration)
+				: sequencerClamp(state.extendEndTime ? sequencerSnapTimeNoMax(state, desired) : sequencerSnapTime(state, desired), gapStart, gapEnd - duration);
 		f32 newEnd = newStart + duration;
 
 		newStarts[i] = newStart;
@@ -1439,20 +1456,47 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 
 	SequencerTrackScrollbar trackScrollbar = sequencerGetTrackScrollbar(*state, sequencerSettings, listRect, rowHeight);
 
+	if (event.type == InputEvent::Type::WindowLostFocus)
+	{
+		bool hadActiveState = runtime.dragType != SequencerWidgetState::DragType::None
+			|| runtime.pressedToolbarButton >= 0
+			|| ctx->widget.captureId == sequencerId;
+
+		runtime.dragType = SequencerWidgetState::DragType::None;
+		runtime.dragItems.clear();
+		runtime.pushAppliedDelta = 0.0f;
+		runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
+		runtime.pressedToolbarButton = -1;
+		endCapture();
+
+		if (hadActiveState)
+			consumed = true;
+	}
+	else if (event.type == InputEvent::Type::MouseUp
+		&& runtime.dragType != SequencerWidgetState::DragType::None
+		&& event.mouse.button == runtime.dragButton)
+	{
+		runtime.dragType = SequencerWidgetState::DragType::None;
+		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragItems.clear();
+		runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
+		endCapture();
+		consumed = true;
+	}
+	else if (disabled
+		&& event.type == InputEvent::Type::MouseUp
+		&& event.mouse.button == MouseButton::Left
+		&& runtime.pressedToolbarButton >= 0)
+	{
+		runtime.pressedToolbarButton = -1;
+		endCapture();
+		consumed = true;
+	}
+
 	if (!disabled)
 	{
-		if (event.type == InputEvent::Type::WindowLostFocus)
-		{
-			runtime.dragType = SequencerWidgetState::DragType::None;
-			runtime.dragItems.clear();
-			runtime.pushAppliedDelta = 0.0f;
-			runtime.snapGuideTime = -1.0f;
-			runtime.pressedToolbarButton = -1;
-			endCapture();
-			consumed = true;
-		}
-
-		if (event.type == InputEvent::Type::MouseDown
+		if (!consumed
+			&& event.type == InputEvent::Type::MouseDown
 			&& event.mouse.button == MouseButton::Left
 			&& hoveredToolbarButton >= 0)
 		{
@@ -1493,7 +1537,9 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			consumed = true;
 		}
 
-		if (!consumed && mouseInSequencer && event.type == InputEvent::Type::MouseDown)
+		if (!consumed
+			&& runtime.dragType == SequencerWidgetState::DragType::None
+			&& mouseInSequencer && event.type == InputEvent::Type::MouseDown)
 		{
 			if (event.mouse.button == MouseButton::Middle
 				&& (canvasRect.contains(mouse) || rulerRect.contains(mouse)))
@@ -1611,7 +1657,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 								runtime.dragStartMouse = mouse;
 								runtime.dragStartTime = sequencerXToTime(*state, canvasRect, mouse.x);
 								runtime.dragItems.clear();
-								runtime.snapGuideTime = -1.0f;
+								runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
 								runtime.pushAppliedDelta = 0.0f;
 
 								for (i32 trackIndex = 0; trackIndex < (i32)state->tracks.size(); trackIndex++)
@@ -1643,7 +1689,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 								runtime.dragSegment = hit.segment;
 								runtime.dragStartMouse = mouse;
 								runtime.dragStartTime = sequencerXToTime(*state, canvasRect, mouse.x);
-								runtime.snapGuideTime = -1.0f;
+								runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
 								runtime.pushAppliedDelta = 0.0f;
 							}
 
@@ -1755,7 +1801,9 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					? sequencerSettings.snapDistance / std::max(state->pixelsPerSecond, 0.0001f)
 					: 0.0f;
 
-				if (rawDelta != 0.0f && !runtime.dragItems.empty())
+				// apply even with a zero delta so returning to the start restores
+				// the original positions and undoes any applied push delta
+				if (!runtime.dragItems.empty())
 				{
 					if (sequencerApplyMoveDelta(*state, runtime.dragItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
 						changed = true;
@@ -1784,13 +1832,12 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					: 0.0f;
 
 				// snap the resized edge to the closest other segment edge
-				f32 snapTarget = snapSeconds > 0.0f
-					? sequencerFindClosestSegmentEdge(*state, mouseTime, snapSeconds, nullptr, runtime.dragTrack, runtime.dragSegment)
-					: -1.0f;
-				bool snapped = snapTarget >= 0.0f;
+				f32 snapTarget = 0.0f;
+				bool snapped = snapSeconds > 0.0f
+					&& sequencerFindClosestSegmentEdge(*state, mouseTime, snapSeconds, nullptr, runtime.dragTrack, runtime.dragSegment, snapTarget);
 				f32 edgeTime = snapped ? snapTarget : mouseTime;
 
-				runtime.snapGuideTime = snapped ? snapTarget : -1.0f;
+				runtime.snapGuideTime = snapped ? snapTarget : sequencerInvalidSnapGuideTime;
 
 				if (runtime.dragType == SequencerWidgetState::DragType::SegmentResizeLeft)
 				{
@@ -1989,17 +2036,6 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			}
 		}
 
-		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != SequencerWidgetState::DragType::None
-			&& event.mouse.button == runtime.dragButton)
-		{
-			runtime.dragType = SequencerWidgetState::DragType::None;
-			runtime.pushAppliedDelta = 0.0f;
-			runtime.dragItems.clear();
-			runtime.snapGuideTime = -1.0f;
-			endCapture();
-			consumed = true;
-		}
-
 		if (!consumed
 			&& event.type == InputEvent::Type::Key
 			&& event.key.down
@@ -2069,7 +2105,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					}
 				}
 
-				f32 noSnapGuide = -1.0f;
+				f32 noSnapGuide = sequencerInvalidSnapGuideTime;
 				f32 noPushAppliedDelta = 0.0f;
 
 				if (sequencerApplyMoveDelta(*state, nudgeItems, delta, 0.0f, noSnapGuide, noPushAppliedDelta))
@@ -2387,7 +2423,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 	}
 
 	// snap guide
-	if (runtime.snapGuideTime >= 0.0f
+	if (runtime.snapGuideTime != sequencerInvalidSnapGuideTime
 		&& (runtime.dragType == SequencerWidgetState::DragType::Segments
 			|| runtime.dragType == SequencerWidgetState::DragType::SegmentResizeLeft
 			|| runtime.dragType == SequencerWidgetState::DragType::SegmentResizeRight))

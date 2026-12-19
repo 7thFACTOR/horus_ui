@@ -109,11 +109,11 @@ void spinner(SpinnerStyle style, f32 size, f32 speed)
 	ctx->setLabelAndId(nullptr);
 
 	f32 diameter = size;
+	bool hasNextHeight = ctx->widget.hasNextHeight;
 
-	if (ctx->widget.hasNextHeight)
+	if (hasNextHeight)
 	{
 		diameter = ctx->widget.nextHeight;
-		ctx->widget.hasNextHeight = false;
 	}
 	else
 	{
@@ -132,7 +132,12 @@ void spinner(SpinnerStyle style, f32 size, f32 speed)
 	}
 
 	if (diameter <= 0.0f)
+	{
+		if (hasNextHeight)
+			ctx->widget.hasNextHeight = false;
+
 		return;
+	}
 
 	if (!ctx->widget.hasNextWidth)
 	{

@@ -180,10 +180,14 @@ void DockNode::removeWindow(Window* window)
 
 	if (iter != windows.end())
 	{
-		auto idx = std::distance(windows.begin(), iter);
+		auto idx = (u32)std::distance(windows.begin(), iter);
 
 		(*iter)->dockNode = nullptr;
 		windows.erase(iter);
+
+		// keep the selected tab on the same window when an earlier tab is removed
+		if (selectedTabIndex > idx)
+			selectedTabIndex--;
 
 		// make sure we leave a proper selected index for tabs
 		if (selectedTabIndex >= windows.size() && !windows.empty())
@@ -2906,6 +2910,11 @@ void handleDockingMouseDown(const InputEvent& event, DockNode* node)
 	// underneath the splitter hit area
 	if (ds.resizingNode)
 	{
+		if (event.window)
+			ctx->settings.services.setCapture(event.window);
+		else
+			windowSetCapture();
+
 		ctx->event.type = InputEvent::Type::None;
 		return;
 	}
@@ -3146,6 +3155,7 @@ static void dockWindowToAreaEdge(Window* wnd, DockNode* area, DockType dockType,
 void handleDockingMouseUp()
 {
 	auto& ds = ctx->docking;
+	bool wasResizing = ds.resizingNode != nullptr;
 
 	if (ds.dragWindow)
 	{
@@ -3245,6 +3255,9 @@ void handleDockingMouseUp()
 	ds.dragWindow = nullptr;
 	ds.resizingNode = nullptr;
 	ds.dragStarted = false;
+
+	if (wasResizing)
+		windowReleaseCapture();
 }
 
 void handleDockNodeResize(DockNode* node)
@@ -4334,17 +4347,23 @@ void updateDockingSystem()
 	// if we release the mouse button, wherever it is, over a window or not
 	// then force a mouse up button, because we dont do capturing so we cant detect it when not in a window
 	// Wayland delivers the release to the grabbed window, so there we rely on the real event
-	if (ctx->settings.platformDesktopCoordinates
+	bool syntheticRelease = ctx->settings.platformDesktopCoordinates
 		&& !ctx->settings.services.isMouseButtonDownNow(MouseButton::Left)
-		&& ds.dragWindow)
-	{
-		ctx->event.type = InputEvent::Type::MouseUp;
-	}
+		&& (ds.dragWindow || ds.resizingNode);
 
-	if (ctx->event.type == InputEvent::Type::MouseUp)
-	{
+	if (syntheticRelease && ds.dragWindow)
+		ctx->event.type = InputEvent::Type::MouseUp;
+
+	bool endDockingDrag = (ds.resizingNode && ctx->event.type == InputEvent::Type::WindowLostFocus)
+		|| syntheticRelease
+		|| ((ds.dragWindow || ds.resizingNode)
+			&& ctx->event.type == InputEvent::Type::MouseUp
+			&& ctx->event.mouse.button == MouseButton::Left);
+
+	if (endDockingDrag)
 		handleDockingMouseUp();
-	}
+	else if (!ds.dragWindow && !ds.resizingNode && ctx->event.type == InputEvent::Type::MouseUp)
+		handleDockingMouseUp();
 
 	if (ds.lastHoveredNode && ds.lastHoveredNode != ds.hoveredNode)
 	{

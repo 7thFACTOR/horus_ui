@@ -1449,6 +1449,7 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	}
 
 	auto& runtime = ctx->animationEditorStates[animationEditorId];
+	runtime.state = state;
 	f32 rulerHeight = animationEditorSettings.rulerHeight * scale;
 	f32 rowHeight = animationEditorSettings.rowHeight * scale;
 
@@ -1543,21 +1544,82 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		}
 	};
 
-	if (!disabled)
+	if (event.type == InputEvent::Type::WindowLostFocus)
 	{
-		if (event.type == InputEvent::Type::WindowLostFocus)
-		{
-			runtime.dragType = AnimationEditorWidgetState::DragType::None;
-			runtime.dragChannel = -1;
-			runtime.dragKey = -1;
-			runtime.dragComponent = -1;
-			runtime.pushAppliedDelta = 0.0f;
-			runtime.dragItems.clear();
-			runtime.rippleItems.clear();
-			endCapture();
+		bool hadActiveState = runtime.dragType != AnimationEditorWidgetState::DragType::None
+			|| ctx->widget.captureId == animationEditorId;
+
+		runtime.dragType = AnimationEditorWidgetState::DragType::None;
+		runtime.dragChannel = -1;
+		runtime.dragKey = -1;
+		runtime.dragComponent = -1;
+		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragItems.clear();
+		runtime.rippleItems.clear();
+		endCapture();
+
+		if (hadActiveState)
 			consumed = true;
+	}
+	else if (event.type == InputEvent::Type::MouseUp && runtime.dragType != AnimationEditorWidgetState::DragType::None
+		&& event.mouse.button == runtime.dragButton)
+	{
+		if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys)
+		{
+			for (auto& channel : state->channels)
+				animationEditorSortKeys(channel);
+		}
+		else if (runtime.dragType == AnimationEditorWidgetState::DragType::BoxSelect)
+		{
+			Rect selectionRect = {
+				std::min(runtime.boxStart.x, runtime.boxEnd.x),
+				std::min(runtime.boxStart.y, runtime.boxEnd.y),
+				0,
+				0
+			};
+
+			selectionRect.width = fabsf(runtime.boxEnd.x - runtime.boxStart.x);
+			selectionRect.height = fabsf(runtime.boxEnd.y - runtime.boxStart.y);
+			selectionRect = selectionRect.clipInside(canvasRect);
+
+			if (selectionRect.width > 4.0f * scale || selectionRect.height > 4.0f * scale)
+			{
+				f32 rowsTop = canvasRect.y - state->channelScroll * scale;
+
+				for (i32 channelIndex = 0; channelIndex < (i32)state->channels.size(); channelIndex++)
+				{
+					AnimationEditorChannel& channel = state->channels[channelIndex];
+
+					if (!channel.enabled)
+						continue;
+
+					for (i32 keyIndex = 0; keyIndex < (i32)channel.keys.size(); keyIndex++)
+					{
+						if (animationEditorKeyInsideRect(*state, plotRect, selectionRect, channelRows, rowsTop, rowHeight, valueMin, valueMax, channelIndex, keyIndex))
+						{
+							channel.keys[keyIndex].selected = true;
+							state->selectedChannel = channelIndex;
+						}
+					}
+				}
+
+				changed = true;
+			}
 		}
 
+		runtime.dragType = AnimationEditorWidgetState::DragType::None;
+		runtime.dragChannel = -1;
+		runtime.dragKey = -1;
+		runtime.dragComponent = -1;
+		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragItems.clear();
+		runtime.rippleItems.clear();
+		endCapture();
+		consumed = true;
+	}
+
+	if (!disabled)
+	{
 		if (!consumed && mouseInAnimationEditor && event.type == InputEvent::Type::MouseWheel)
 		{
 			if (canvasRect.contains(mouse) || rulerRect.contains(mouse))
@@ -1588,7 +1650,9 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			consumed = true;
 		}
 
-		if (!consumed && mouseInAnimationEditor && event.type == InputEvent::Type::MouseDown)
+		if (!consumed
+			&& runtime.dragType == AnimationEditorWidgetState::DragType::None
+			&& mouseInAnimationEditor && event.type == InputEvent::Type::MouseDown)
 		{
 			if (event.mouse.button == MouseButton::Middle
 				&& (canvasRect.contains(mouse) || rulerRect.contains(mouse)))
@@ -2311,63 +2375,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			default:
 				break;
 			}
-		}
-
-		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != AnimationEditorWidgetState::DragType::None
-			&& event.mouse.button == runtime.dragButton)
-		{
-			if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys)
-			{
-				for (auto& channel : state->channels)
-					animationEditorSortKeys(channel);
-			}
-			else if (runtime.dragType == AnimationEditorWidgetState::DragType::BoxSelect)
-			{
-				Rect selectionRect = {
-					std::min(runtime.boxStart.x, runtime.boxEnd.x),
-					std::min(runtime.boxStart.y, runtime.boxEnd.y),
-					0,
-					0
-				};
-
-				selectionRect.width = fabsf(runtime.boxEnd.x - runtime.boxStart.x);
-				selectionRect.height = fabsf(runtime.boxEnd.y - runtime.boxStart.y);
-				selectionRect = selectionRect.clipInside(canvasRect);
-
-				if (selectionRect.width > 4.0f * scale || selectionRect.height > 4.0f * scale)
-				{
-					f32 rowsTop = canvasRect.y - state->channelScroll * scale;
-
-					for (i32 channelIndex = 0; channelIndex < (i32)state->channels.size(); channelIndex++)
-					{
-						AnimationEditorChannel& channel = state->channels[channelIndex];
-
-						if (!channel.enabled)
-							continue;
-
-						for (i32 keyIndex = 0; keyIndex < (i32)channel.keys.size(); keyIndex++)
-						{
-							if (animationEditorKeyInsideRect(*state, plotRect, selectionRect, channelRows, rowsTop, rowHeight, valueMin, valueMax, channelIndex, keyIndex))
-							{
-								channel.keys[keyIndex].selected = true;
-								state->selectedChannel = channelIndex;
-							}
-						}
-					}
-
-					changed = true;
-				}
-			}
-
-			runtime.dragType = AnimationEditorWidgetState::DragType::None;
-			runtime.dragChannel = -1;
-			runtime.dragKey = -1;
-			runtime.dragComponent = -1;
-			runtime.pushAppliedDelta = 0.0f;
-			runtime.dragItems.clear();
-			runtime.rippleItems.clear();
-			endCapture();
-			consumed = true;
 		}
 
 		if (!consumed
@@ -3386,6 +3393,17 @@ bool animationEditorAction(AnimationEditorState* state, AnimationEditorAction ac
 
 	bool changed = false;
 	Rect viewRect = { 0.0f, 0.0f, std::max(viewWidth, 1.0f), 1.0f };
+	auto dragActive = [&]()
+	{
+		if (!ctx->widget.captureId)
+			return false;
+
+		auto iter = ctx->animationEditorStates.find(ctx->widget.captureId);
+
+		return iter != ctx->animationEditorStates.end()
+			&& iter->second.state == state
+			&& iter->second.dragType != AnimationEditorWidgetState::DragType::None;
+	};
 
 	switch (action)
 	{
@@ -3416,6 +3434,9 @@ bool animationEditorAction(AnimationEditorState* state, AnimationEditorAction ac
 
 	case AnimationEditorAction::AddKey:
 	{
+		if (dragActive())
+			break;
+
 		i32 channelIndex = animationEditorTargetChannel(*state);
 
 		if (channelIndex >= 0)
@@ -3436,7 +3457,8 @@ bool animationEditorAction(AnimationEditorState* state, AnimationEditorAction ac
 	}
 
 	case AnimationEditorAction::DeleteSelected:
-		changed = animationEditorDeleteSelectedKeys(*state) > 0;
+		if (!dragActive())
+			changed = animationEditorDeleteSelectedKeys(*state) > 0;
 		break;
 
 	case AnimationEditorAction::ToggleSnap:

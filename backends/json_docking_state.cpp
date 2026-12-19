@@ -3,6 +3,7 @@
 #include <json/reader.h>
 #include <json/writer.h>
 #include <cstring>
+#include <utility>
 
 namespace hui
 {
@@ -184,86 +185,98 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 	if (!json)
 		return false;
 
-	Json::CharReaderBuilder builder;
-	Json::CharReader* reader = builder.newCharReader();
-	Json::Value root;
-	std::string errors;
-	bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
-
-	delete reader;
-
-	if (!parsed || !root.isObject())
-		return false;
-
-	auto nativeWindows = root["nativeWindows"];
-	auto dockNodes = root["dockNodes"];
-
-	if (!nativeWindows.isArray() || !dockNodes.isArray())
-		return false;
-
-	dockingState = WindowsDockingState();
-	dockingState.version = root["version"].asUInt();
-
-	for (const auto& nativeWindowValue : nativeWindows)
+	try
 	{
-		WindowsDockingState::NativeWindowInfo info;
+		Json::CharReaderBuilder builder;
+		Json::CharReader* reader = builder.newCharReader();
+		Json::Value root;
+		std::string errors;
+		bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
 
-		info.rect = rectFromJson(nativeWindowValue["rect"]);
-		info.floating = nativeWindowValue["floating"].asBool();
-		dockingState.nativeWindows.push_back(info);
-	}
+		delete reader;
 
-	for (const auto& nodeValue : dockNodes)
-	{
-		WindowsDockingState::DockNodeInfo info;
+		if (!parsed || !root.isObject())
+			return false;
 
-		info.parentIndex = nodeValue["parent"].asInt();
-		info.nativeWindowIndex = nodeValue["nativeWindow"].asInt();
-		info.type = dockNodeTypeFromText(nodeValue["type"].asString());
-		info.rect = rectFromJson(nodeValue["rect"]);
-		info.selectedTabIndex = nodeValue["selectedTab"].asUInt();
+		auto nativeWindows = root["nativeWindows"];
+		auto dockNodes = root["dockNodes"];
 
-		auto windows = nodeValue["windows"];
+		if (!nativeWindows.isArray() || !dockNodes.isArray())
+			return false;
 
-		if (windows.isArray())
+		WindowsDockingState loaded;
+		loaded.version = root["version"].asUInt();
+
+		for (const auto& nativeWindowValue : nativeWindows)
 		{
-			for (const auto& wndValue : windows)
-			{
-				WindowsDockingState::WindowInfo wndInfo;
+			WindowsDockingState::NativeWindowInfo info;
 
-				wndInfo.id = wndValue["id"].asString();
-				wndInfo.title = wndValue["title"].asString();
-				wndInfo.flags = wndValue["flags"].asUInt();
-				info.windows.push_back(wndInfo);
+			info.rect = rectFromJson(nativeWindowValue["rect"]);
+			info.floating = nativeWindowValue["floating"].asBool();
+			loaded.nativeWindows.push_back(info);
+		}
+
+		for (const auto& nodeValue : dockNodes)
+		{
+			WindowsDockingState::DockNodeInfo info;
+
+			info.parentIndex = nodeValue["parent"].asInt();
+			info.nativeWindowIndex = nodeValue["nativeWindow"].asInt();
+			info.type = dockNodeTypeFromText(nodeValue["type"].asString());
+			info.rect = rectFromJson(nodeValue["rect"]);
+			info.selectedTabIndex = nodeValue["selectedTab"].asUInt();
+
+			auto windows = nodeValue["windows"];
+
+			if (windows.isArray())
+			{
+				for (const auto& wndValue : windows)
+				{
+					WindowsDockingState::WindowInfo wndInfo;
+
+					wndInfo.id = wndValue["id"].asString();
+					wndInfo.title = wndValue["title"].asString();
+					wndInfo.flags = wndValue["flags"].asUInt();
+					info.windows.push_back(wndInfo);
+				}
+			}
+
+			loaded.dockNodes.push_back(info);
+		}
+
+		auto closedWindows = root["closedWindows"];
+
+		if (closedWindows.isArray())
+		{
+			for (const auto& closedValue : closedWindows)
+			{
+				WindowsDockingState::ClosedWindowInfo info;
+
+				info.id = closedValue["id"].asString();
+				info.rect = rectFromJson(closedValue["rect"]);
+				info.parentIndex = closedValue["parent"].asInt();
+				info.slotParentIndex = closedValue["slotParent"].asInt();
+				info.slotIndex = closedValue["slotIndex"].asInt();
+				info.slotVertical = closedValue["slotVertical"].asBool();
+				info.slotFraction = closedValue["slotFraction"].asFloat();
+				loaded.closedWindows.push_back(info);
 			}
 		}
 
-		dockingState.dockNodes.push_back(info);
+		if (root.isMember("dockArea"))
+			loaded.dockAreaNodeIndex = root["dockArea"].asInt();
+
+		if (loaded.nativeWindows.empty() || loaded.dockNodes.empty())
+			return false;
+
+		dockingState = std::move(loaded);
+		return true;
 	}
 
-	auto closedWindows = root["closedWindows"];
-
-	if (closedWindows.isArray())
+	catch (const Json::Exception&)
 	{
-		for (const auto& closedValue : closedWindows)
-		{
-			WindowsDockingState::ClosedWindowInfo info;
-
-			info.id = closedValue["id"].asString();
-			info.rect = rectFromJson(closedValue["rect"]);
-			info.parentIndex = closedValue["parent"].asInt();
-			info.slotParentIndex = closedValue["slotParent"].asInt();
-			info.slotIndex = closedValue["slotIndex"].asInt();
-			info.slotVertical = closedValue["slotVertical"].asBool();
-			info.slotFraction = closedValue["slotFraction"].asFloat();
-			dockingState.closedWindows.push_back(info);
-		}
+		return false;
 	}
-
-	if (root.isMember("dockArea"))
-		dockingState.dockAreaNodeIndex = root["dockArea"].asInt();
-
-	return !dockingState.nativeWindows.empty() && !dockingState.dockNodes.empty();
 }
 
 bool dockingStateSaveToFile(const char* filename, u32 version)

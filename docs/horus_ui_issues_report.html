@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes the full remediation of all 191 findings against the current working tree. No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes the full remediation of all 284 findings across the audit passes. No build or executable was run in this static audit.</p>
     <div class="meta-row">
-      <span><strong>Date:</strong> December 15, 2026</span>
+      <span><strong>Date:</strong> December 19, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
-      <span><strong>Method:</strong> static review + source verification + post-fix re-audit</span>
+      <span><strong>Method:</strong> static review + source verification + post-fix re-audit + follow-up audits + remediation pass</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>191 issues fixed</strong> total. All findings from the fresh re-audit are fixed; <strong>0 open issues</strong> remain.</span>
+      <span><strong>284 issues fixed</strong> total. All findings are fixed; <strong>0 open issues</strong> remain.</span>
     </div>
   </header>
 
@@ -429,7 +429,7 @@
   <div class="empty" id="empty" hidden>No issues match the current filters.</div>
 
   <footer class="footer">
-    <span>Generated from a static review, remediation pass and second full re-audit of the HorusUI working tree. Severity reflects likely impact and reachability.</span>
+    <span>Generated from a static review, remediation pass, full re-audit and follow-up audit of the HorusUI working tree. Severity reflects likely impact and reachability.</span>
     <span>Critical = memory corruption · High = crash/UAF/data loss · Medium = wrong behavior/UB · Low = edge case/cleanup</span>
   </footer>
 </div>
@@ -2258,6 +2258,904 @@ ctx->id = genId(nodeId);`,
     desc: "Glyph rasterization indexes <code>bitmap.buffer[i + width * j]</code>, assuming tightly packed rows and ignoring <code>bitmap.pitch</code> (which can include padding or be negative). <code>FT_Set_Pixel_Sizes</code> and LCD filter calls also ignore errors, and <code>initFreetype</code>/<code>shutdownFreetype</code> do not guard failed init or repeated shutdown.",
     code: "u8 lum = bitmap.buffer[i + width * j];",
     fix: "Validate FT setup results, use signed <code>bitmap.pitch</code> for row addressing, and guard null init/shutdown handles."
+  },
+  {
+    id: "HOR-192", sev: "high", cat: "Text input",
+    title: "Clicking near the right edge of a plain text input clears all text on release",
+    file: "src/text_input_state.cpp", lines: "50-67, 103-107",
+    desc: "The active text input computes <code>clearFilterHovered</code> every event from the clear-image rectangle even when the clear button is not enabled or visible. On <code>MouseUp</code>, <code>mouseDown &amp;&amp; clearFilterHovered</code> calls <code>clearText()</code>. Clicking in the right-edge region of an ordinary <code>textInput</code> without <code>ShowClearButton</code> or <code>defaultText</code> therefore erases the buffer.",
+    code: `clearFilterHovered = clearFilterRc.contains(mousePos);
+...
+if (mouseDown && clearFilterHovered) {
+    clearText();
+    textChanged = true;
+}`,
+    fix: "Only compute/use the clear hit rect when the clear image is actually shown and not disabled, use the event position and active-layer/hover checks, and share one rect with the widget rendering."
+  },
+  {
+    id: "HOR-193", sev: "high", cat: "Text input",
+    title: "First Backspace/Delete after focusing or clicking a single-line text input is swallowed",
+    file: "src/text_input_state.cpp; src/textinput_widget.cpp", lines: "text_input_state.cpp:244-268, 408-428; textinput_widget.cpp:241-258",
+    desc: "When editing starts, the widget sets <code>selectionActive = true</code> with a collapsed selection (<code>selectionBegin == selectionEnd</code>), and <code>processEvent</code> MouseDown never clears the flag. The first Backspace or Delete takes the selection branch, calls <code>deleteSelection()</code> which erases nothing but still sets <code>textChanged = true</code>, and consumes the key.",
+    code: `ctx->textInput.selectionActive = true;
+ctx->textInput.caretPosition = ctx->textInput.getCharIndexAtX(ctx->mousePosition.x);
+ctx->textInput.selectionBegin = ctx->textInput.caretPosition;
+ctx->textInput.selectionEnd = ctx->textInput.caretPosition;`,
+    fix: "Keep <code>selectionActive</code> false for collapsed selections (and clear it on MouseDown); make <code>deleteSelection()</code> return early without marking changed when <code>startSel == endSel</code>."
+  },
+  {
+    id: "HOR-194", sev: "high", cat: "Encoding",
+    title: "utf8Length does not catch utf8::exception on malformed UTF-8",
+    file: "backends/utfcpp.cpp", lines: "104-107",
+    desc: "<code>utf8::distance</code> uses the checked iterator and throws on invalid or truncated sequences. Unlike the other conversion entry points, <code>utf8Length</code> has no null check or try/catch. Password text inputs call it on the caller's buffer (<code>src/textinput_widget.cpp:445</code>), so malformed UTF-8 terminates the process through an uncaught exception.",
+    code: `static size_t utf8Length(const char* utf8Str)
+{
+    return utf8::distance(utf8Str, utf8Str + strlen(utf8Str));
+}`,
+    fix: "Return 0 for null input and catch <code>const utf8::exception&amp;</code> around <code>utf8::distance</code>."
+  },
+  {
+    id: "HOR-195", sev: "high", cat: "Backends",
+    title: "SDL_EVENT_TEXT_INPUT overwrites text bytes through the key union member",
+    file: "backends/sdl3_input.cpp", lines: "562-566",
+    desc: "<code>copyTextInput</code> fills <code>outEvent.text.text</code>, then line 566 assigns <code>outEvent.key.modifiers = KeyModifiers::None</code>. In <code>InputEvent</code>'s union, <code>KeyData::modifiers</code> overlaps bytes 8-11 of <code>TextData::text</code>, so UTF-8 text longer than 8 bytes is zeroed from byte 8 onward.",
+    code: `copyTextInput(outEvent.text.text, sizeof(outEvent.text.text), ev.text.text);
+...
+outEvent.key.modifiers = KeyModifiers::None;`,
+    fix: "Remove the <code>outEvent.key.modifiers</code> assignment for text events (or add and set modifiers on <code>TextData</code> instead)."
+  },
+  {
+    id: "HOR-196", sev: "high", cat: "Backends",
+    title: "DX11/DX12/Vulkan updateRectData cast negative rect dimensions to u32 and bypass clamps",
+    file: "backends/dx11_graphics.cpp; backends/dx12_graphics.cpp; backends/vulkan_graphics.cpp", lines: "dx11:151-174; dx12:276-318; vulkan:412-461",
+    desc: "All three paths cast <code>rect.x/y/width/height</code> directly to <code>u32</code>. A negative width becomes <code>UINT_MAX</code>; with a positive x, <code>x + w</code> wraps past the <code>&gt; width</code> clamp and the copy loop uses the huge width in <code>memcpy</code> or allocates/copies a gigantic region.",
+    code: `u32 x = (u32)rect.x;
+u32 w = (u32)rect.width;
+if (x + w > width) w = width - x;
+memcpy(dest, src, w * sizeof(Rgba32));`,
+    fix: "Validate finite, positive dimensions and non-negative coordinates before casting; perform clamping with overflow-safe 64-bit arithmetic like the OpenGL path."
+  },
+  {
+    id: "HOR-197", sev: "high", cat: "Scroll view",
+    title: "VirtualScrollInfo::nextStep re-emits an item already returned by step 0",
+    file: "src/scrollview_widget.cpp", lines: "852-946",
+    desc: "For a single-item list, step 1 clamps <code>remainingStart</code> back to <code>totalItemCount - 1</code> (0) and returns range [0,0] again. For scrolled lists, step 0 uses <code>floor(scrollY/measuredH)</code> while step 1 uses <code>floor(scrollY/measuredH) - 1</code>, so the returned range includes the already-drawn item. Canonical <code>while (nextStep()) for (i = startIndex; i &lt;= endIndex; ++i)</code> loops render duplicates.",
+    code: `if (startIndex == (u32)firstVisible)
+    remainingStart = firstVisible + 1;
+if ((u32)remainingStart >= totalItemCount)
+    remainingStart = (i32)std::max(0u, totalItemCount - 1);`,
+    fix: "Track the exact index emitted in step 0 and ensure step 1 starts strictly after it; never clamp a past-the-end start back onto the last item."
+  },
+  {
+    id: "HOR-198", sev: "medium", cat: "Multiline editor",
+    title: "Multiline syntax-highlighting updates do not trigger visual relayout",
+    file: "src/multiline_text_input_state.cpp; src/multiline_text_input_widget.cpp", lines: "state:1400-1433, 1608-1613; widget:287-291, 1173-1175",
+    desc: "<code>updateSyntaxHighlighting()</code> sets <code>firstDirtyLine = 0</code> and <code>forceLayoutUpdate = true</code> when rule/keyword colors change, but the widget only calls <code>computeVisualLines()</code> when <code>textChanged</code>, width changed, or visual lines are empty. The widget then clears <code>forceLayoutUpdate</code> at frame end; next frame the hash fast path returns early, leaving old visual segments/colors forever.",
+    code: `if (state.textChanged || widthChanged || state.visualLines.empty())
+    state.computeVisualLines(...);`,
+    fix: "Add <code>|| state.forceLayoutUpdate</code> to the widget recompute condition (and/or call <code>computeVisualLines</code> after highlighting changes)."
+  },
+  {
+    id: "HOR-199", sev: "high", cat: "Multiline editor",
+    title: "updateSyntaxHighlighting dereferences null rules/keywords when counts are nonzero",
+    file: "src/multiline_text_input_state.cpp", lines: "1400-1433",
+    desc: "<code>computeRulesHash()</code> tolerates null rule/keyword pointers with nonzero counts, but <code>updateSyntaxHighlighting()</code> unconditionally resizes the owned arrays and loops <code>for (i &lt; count)</code> reading <code>rules[i]</code>/<code>keywords[i]</code>. Passing <code>nullptr</code> with a positive count crashes on the first frame.",
+    code: `rules32.resize(count);
+for (u32 i = 0; i < count; i++) {
+    ctx->settings.services.utf8To32(rules[i].beginKeyword, rules32[i].begin);`,
+    fix: "Only convert/iterate when the corresponding pointer is non-null; otherwise clear the owned vector or clamp the count to zero."
+  },
+  {
+    id: "HOR-200", sev: "high", cat: "Inspector & color picker",
+    title: "Inspector numeric text inputs discard edits on commit",
+    file: "src/inspector_widget.cpp", lines: "329-410",
+    desc: "<code>inspectorNumericTextInput</code> passes a frame-local <code>char bufferText[256]</code> into <code>textInput</code> and never copies it back into the persistent <code>ctx->inspectorTextBuffers[widgetId]</code> string. When editing ends on focus loss, <code>textInput</code> no longer writes the buffer and the commit path parses the stale value from the previous frame.",
+    code: `char bufferText[256];
+snprintf(bufferText, sizeof(bufferText), "%s", buffer.c_str());
+textInput(id, bufferText, sizeof(bufferText), inputFlags);
+if (widgetIsChangeEnded()) {
+    *(f64*)value = strtod(bufferText, nullptr);`,
+    fix: "Persist the edited buffer into <code>buffer</code> each frame while editing (or keep a persistent <code>char[]</code>), and parse the persisted buffer when <code>widgetIsChangeEnded()</code> becomes true."
+  },
+  {
+    id: "HOR-201", sev: "high", cat: "Backends",
+    title: "DX12 initDx12 ignores D3DCompile failures and dereferences null shader blobs",
+    file: "backends/dx12_graphics.cpp", lines: "1029-1061, 1104",
+    desc: "<code>D3DCompile</code> return values are not checked. If VS or PS compilation fails, <code>vsBlob</code>/<code>psBlob</code> stay null and <code>vsBlob-&gt;GetBufferPointer()</code> / <code>psBlob-&gt;GetBufferPointer()</code> crash. <code>CreateRootSignature</code> and <code>CreateGraphicsPipelineState</code> results are also ignored, so initialization can return true with a null pipeline.",
+    code: `D3DCompile(..., &vsBlob, &error);
+...
+psoDesc.VS = { vsBlob->GetBufferPointer(), vsBlob->GetBufferSize() };
+psoDesc.PS = { psBlob->GetBufferPointer(), psBlob->GetBufferSize() };`,
+    fix: "Check <code>SUCCEEDED</code> on both compiles and non-null blobs before use, check root signature/pipeline creation, release temporaries, and return false with cleanup on failure."
+  },
+  {
+    id: "HOR-203", sev: "medium", cat: "Text input",
+    title: "Clear-button hit rectangles do not match between widget, event processing and drawing",
+    file: "src/textinput_widget.cpp; src/text_input_state.cpp", lines: "textinput_widget.cpp:88-97, 611-627; text_input_state.cpp:50-67",
+    desc: "The widget hover rect uses <code>ctx-&gt;widget.rect.right() - inset - imageWidth</code> and keeps y at widget top; the state event rect centers vertically but uses widget rect; the draw path centers vertically relative to <code>clipRect</code>. On <code>ShowClearButton</code>/placeholder inputs the hovered area and click area are shifted, so clicks on parts of the icon do not clear.",
+    code: `clearFilterRc.x = ctx->widget.rect.right() - ... - clearElemState.image->width * ctx->scale;
+clearFilterRc.y = ctx->widget.rect.y; // not vertically centered vs draw clip`,
+    fix: "Compute one shared clear-button rect from the current clip rect, element border/padding and centered image size; use it for hover, press detection and drawing."
+  },
+  {
+    id: "HOR-204", sev: "medium", cat: "Backends",
+    title: "SDL_SetClipboardText success result is inverted",
+    file: "backends/sdl3_input.cpp", lines: "369-372",
+    desc: "SDL3 returns true on success, but the wrapper returns <code>0 == SDL_SetClipboardText(text)</code>, which is false when the clipboard update succeeds and true when it fails.",
+    code: `static bool sdl3ClipboardSetText(const char* text)
+{
+    return 0 == SDL_SetClipboardText(text);
+}`,
+    fix: "Return <code>text != nullptr &amp;&amp; SDL_SetClipboardText(text)</code>."
+  },
+  {
+    id: "HOR-205", sev: "medium", cat: "Scroll view",
+    title: "ScrollView border is double-scaled and double-subtracted from content geometry",
+    file: "src/scrollview_widget.cpp", lines: "207-233, 329-339",
+    desc: "<code>scrollViewBegin</code> computes <code>border = scrollViewElemState.border * ctx-&gt;scale</code> and then multiplies by <code>ctx-&gt;scale</code> again for clip rect y/height. In <code>scrollViewEnd</code>, the horizontal content width subtracts border once through <code>rectNoBorders.x</code> and again through <code>internalPadding.x</code>, underreporting content width by one border.",
+    code: `const auto border = ... * ctx->scale;
+clipRect.y += border * ctx->scale;
+clipRect.height -= border * ctx->scale * 2.0f;
+f32 scrollContentH = ctx->maxContentWidth - rectNoBorders.x - internalPadding.x + ...;`,
+    fix: "Keep border in one unit system, scale once, and derive content width from the actual content origin without subtracting the border twice."
+  },
+  {
+    id: "HOR-206", sev: "medium", cat: "Scroll view",
+    title: "scrollViewBegin does not preserve fractional widgetSetNextWidth semantics",
+    file: "src/scrollview_widget.cpp", lines: "207-217",
+    desc: "<code>addWidget</code> treats nextWidth values &lt;= 1 as a fraction of layout width, but <code>scrollViewBegin</code> always multiplies by <code>ctx-&gt;scale</code>. Calling <code>widgetSetNextWidth(0.5f)</code> before a 400px scroll view gives a 0.5px rect/clip while the layout width computed by <code>addWidget</code> is 200px.",
+    code: `if (ctx->widget.hasNextWidth)
+    scrollViewWidth = ctx->widget.nextWidth * ctx->scale;`,
+    fix: "Mirror <code>addWidget</code>: use <code>nextWidth &gt; 1 ? nextWidth * scale : nextWidth * layout.width</code>, and match customWidth handling."
+  },
+  {
+    id: "HOR-207", sev: "medium", cat: "Scroll view",
+    title: "Scroll-to-item uses stale scrollMax and can drop pendingScrollToIndex",
+    file: "src/scrollview_widget.cpp", lines: "88-89, 892-903",
+    desc: "<code>snapToItem()</code> returns immediately when <code>scrollMax &lt;= 0</code>, while <code>scrollMax</code> is only updated in <code>scrollViewEnd()</code>. On the first frame or after content growth, scroll-to-item uses the previous max; the virtual-list pending path unconditionally resets <code>pendingScrollToIndex = -1</code> even when the scroll could not be applied.",
+    code: `if (state.scrollMax <= 0.0f) return;
+...
+vstate.pendingScrollToIndex = -1;`,
+    fix: "Compute/update the scroll max before snapping (or pass current view/content size), and clear <code>pendingScrollToIndex</code> only after the requested scroll is actually applied."
+  },
+  {
+    id: "HOR-208", sev: "medium", cat: "Docking & windows",
+    title: "DockNode::removeWindow does not decrement selectedTabIndex when an earlier tab is removed",
+    file: "src/docking.cpp", lines: "177-194",
+    desc: "With tabs [A,B,C] and selectedTabIndex 1 (B), removing A erases index 0 and leaves selectedTabIndex at 1, so C becomes selected instead of B. Only an out-of-range clamp is performed.",
+    code: `auto idx = std::distance(windows.begin(), iter);
+windows.erase(iter);
+if (selectedTabIndex >= windows.size() && !windows.empty())
+    selectedTabIndex = windows.size() - 1;`,
+    fix: "If the erased index is less than <code>selectedTabIndex</code>, decrement <code>selectedTabIndex</code>; then clamp when the selected tab itself was removed."
+  },
+  {
+    id: "HOR-209", sev: "medium", cat: "Docking & windows",
+    title: "Docking splitter resize has no mouse capture and is not cancelled on focus loss",
+    file: "src/docking.cpp", lines: "2898-2911, 4337-4342",
+    desc: "<code>handleDockingMouseDown()</code> sets <code>ds.resizingNode</code> without capturing the mouse. The synthetic MouseUp in <code>updateDockingSystem()</code> only runs when <code>ds.dragWindow</code> is non-null, so a splitter drag has no cancellation when the button is released outside or focus is lost. <code>resizingNode</code> and subsequent mouse movement continue resizing.",
+    code: `ds.resizingNode = node->findResizeDockNode(mousePos);
+ds.dragWindow = nullptr;
+...
+if (... && !isMouseButtonDownNow(MouseButton::Left) && ds.dragWindow)
+    ctx->event.type = InputEvent::Type::MouseUp;`,
+    fix: "Capture the mouse on splitter press, release on resize end, and synthesize/cancel resize when left button is no longer down or on <code>WindowLostFocus</code>."
+  },
+  {
+    id: "HOR-210", sev: "medium", cat: "Widgets",
+    title: "Disabled tab styling is overwritten by active/inactive hover/focus branches",
+    file: "src/tab_widget.cpp", lines: "155-158, 200-218",
+    desc: "The disabled element state is selected at line 157, but the later active/inactive branches unconditionally replace <code>tabElemState</code> with focused/hovered/normal states. Disabled tabs therefore never render using the disabled theme state.",
+    code: `if (ctx->widget.disabled)
+    tabElemState = &tabInactiveElem.getState(WidgetStateType::Disabled);
+...
+if (isActive) { ... tabElemState = &tabActiveElem.focusedState(); }`,
+    fix: "Select the active/inactive element first and then apply the Disabled state when the widget is disabled, instead of overwriting it later."
+  },
+  {
+    id: "HOR-211", sev: "medium", cat: "Widgets",
+    title: "tab() discards explicit IDs and hashes the raw label with layout position",
+    file: "src/tab_widget.cpp", lines: "143, 184",
+    desc: "<code>ctx-&gt;setLabelAndId(label)</code> already computes the explicit or position-based ID, but line 184 overwrites <code>ctx-&gt;id</code> with <code>genIdFromPosition(label)</code>. Explicit <code>##</code> IDs are ignored, and scrolling/changing layout position changes the tab ID.",
+    code: `ctx->setLabelAndId(label);
+...
+ctx->id = genIdFromPosition(label);`,
+    fix: "Remove the <code>genIdFromPosition(label)</code> assignment and keep the ID produced by <code>setLabelAndId</code>."
+  },
+  {
+    id: "HOR-212", sev: "medium", cat: "Core & utilities",
+    title: "addWidget applies fractional width conversion twice",
+    file: "src/horus.cpp", lines: "225-241",
+    desc: "After the nextWidth branch has already converted fractional values to pixels, line 241 tests the resulting pixel width again against 1 and multiplies by <code>ctx-&gt;layout.width</code>. With layout width 400 and <code>widgetSetNextWidth(0.001f)</code>, width becomes 0.4 then 160px instead of 0.4px.",
+    code: `ctx->widget.width = ctx->widget.nextWidth > 1.0f
+    ? ctx->widget.nextWidth * ctx->scale
+    : ctx->widget.nextWidth * ctx->layout.width;
+...
+auto pixelWidth = ctx->widget.width > 1 ? ctx->widget.width : ctx->widget.width * ctx->layout.width;`,
+    fix: "Compute pixelWidth once from the original width mode (fraction vs fixed/custom) and never re-apply the fraction conversion to the resulting pixel value."
+  },
+  {
+    id: "HOR-213", sev: "medium", cat: "Docking & windows",
+    title: "frameEnd auto-dropping a popup does not release focus or capture",
+    file: "src/horus.cpp", lines: "642-661; src/popup_widget.cpp:282-311",
+    desc: "<code>popupClose()</code> releases focused/captured state, but when a popup is not begun this frame <code>frameEnd()</code> only resets active/drag/context-menu flags. A popup hidden programmatically without <code>popupClose()</code> leaves a stale <code>captureId</code>/<code>focusedId</code>, blocking other widgets via capture checks.",
+    code: `if (!popup.active || popup.lastUsedFrame == ctx->frameCount) continue;
+popup.active = false;
+popup.startedToDrag = false;
+popup.draggingPopup = false;
+...`,
+    fix: "Share the focus/capture cleanup path with <code>popupClose()</code>, releasing owned capture and clearing focusedId for non-tooltip popups dropped by <code>frameEnd</code>."
+  },
+  {
+    id: "HOR-214", sev: "medium", cat: "Inspector & color picker",
+    title: "colorPicker/colorPickerPopup return values contradict their documented changed flag",
+    file: "src/color_picker_popup.cpp; include/horus.h", lines: "color_picker_popup.cpp:890, 1081; horus.h:5694, 5705",
+    desc: "<code>colorPickerInternal</code> unconditionally returns <code>true</code>, so <code>colorPicker</code> reports a change every frame with no interaction. <code>colorPickerPopup</code> returns <code>popupOpen</code>, reporting false on the OK frame and true merely when open. Inspector color properties rely on this return value.",
+    code: `return true; // colorPickerInternal
+
+return popupOpen; // colorPickerPopup`,
+    fix: "Track actual value modifications (sliders, SV/hue/alpha drags, hex edits, palette/old-color picks, OK with apply) and return whether the color changed."
+  },
+  {
+    id: "HOR-215", sev: "high", cat: "Widgets",
+    title: "comboSliderInt routes 32-bit integers through f32, losing precision and risking UB",
+    file: "src/comboslider_widget.cpp", lines: "640-663",
+    desc: "The int wrappers copy <code>*value</code> into <code>f32 fVal</code> and write back <code>(i32)fVal</code>. Integers above 2^24 lose precision (16777217 displays/commits as 16777216) and <code>INT_MAX</code> rounds to 2147483648.0f; cancel/Escape can still return true, causing an out-of-range float-to-i32 cast (UB).",
+    code: `f32 fVal = 0;
+if (value) fVal = *value;
+bool ret = comboSliderInternal(true, value ? &fVal : nullptr, ...);
+if (ret && value) *value = (i32)fVal;`,
+    fix: "Use an integer/i64 value path for int sliders, parse and step integers directly, and do not write back when editing is cancelled."
+  },
+  {
+    id: "HOR-216", sev: "medium", cat: "Widgets",
+    title: "Slider and picker drags stick after WindowLostFocus / outside release",
+    file: "src/circularslider_widget.cpp; src/comboslider_widget.cpp; src/vector_editor_widget.cpp; src/slider_widget.cpp; src/color_picker_popup.cpp", lines: "circular:58-127; combo:347-500; vector:60-69, 150-184; slider:96-148; picker:281-363",
+    desc: "Several drag implementations only release state on a delivered MouseUp, with no WindowLostFocus handler; some hover hidden cursors and capture IDs. Slider track presses and color picker SV/hue/alpha drags set capture IDs without calling windowSetCapture(). Losing focus or releasing outside leaves drag state/cursor/capture stuck and later mouse movement keeps editing without a button held.",
+    code: `ctx->slider.draggingKnob = true; // track branch: no windowSetCapture()
+...
+if (event.type == MouseUp && circularSlider.id == id)
+    circularSlider.id = 0; // no WindowLostFocus path`,
+    fix: "Capture the OS mouse when drags start, require the initiating left button on release, and handle WindowLostFocus/disabled to cancel drags, restore cursor and release owned capture."
+  },
+  {
+    id: "HOR-217", sev: "medium", cat: "Widgets",
+    title: "Vector editor drag re-parses the rounded display string every frame",
+    file: "src/vector_editor_widget.cpp", lines: "93-96, 154-183",
+    desc: "While dragging, each frame executes <code>*val = atof(strAxis)</code> before adding the mouse delta, but <code>strAxis</code> was formatted with <code>%g</code>/user precision. Sub-precision drag movement is lost or snaps back each frame, and <code>modified</code> is reported even when the mouse did not move.",
+    code: `*val = atof(strAxis);
+f32 dx = ctx->mousePosition.x - editIndeterminate.lastMousePos.x;
+*val += (f64)dx * unitPerPixel;`,
+    fix: "Store the full-precision drag-start value and update from it, or only parse <code>strAxis</code> when the text actually changed; report modification only on real changes."
+  },
+  {
+    id: "HOR-218", sev: "medium", cat: "Widgets",
+    title: "objectRefEditor accepts Delete/Backspace while disabled or inactive",
+    file: "src/object_ref_editor_widget.cpp", lines: "170-183",
+    desc: "The key handler checks <code>ctx-&gt;widget.focused &amp;&amp; *outObject</code> but not <code>!ctx-&gt;widget.disabled</code> or <code>ctx-&gt;isActiveLayer()</code>. A previously focused editor that is disabled can still clear <code>*outObject</code> on Delete/Backspace.",
+    code: `if (ctx->widget.focused && *outObject
+    && ctx->event.type == InputEvent::Type::Key
+    && (ev.key.code == Delete || ev.key.code == Backspace) && ev.key.down)
+    *outObject = nullptr;`,
+    fix: "Require <code>!ctx-&gt;widget.disabled</code> and <code>ctx-&gt;isActiveLayer()</code> (plus active window) before handling delete keys."
+  },
+  {
+    id: "HOR-219", sev: "medium", cat: "Widgets",
+    title: "Disabled hierarchy rows remain fully interactive",
+    file: "src/hierarchy_widget.cpp", lines: "319-603",
+    desc: "The per-row <code>disabled</code> flag is only used for highlight/text rendering. The mouse interaction block (click, double-click, arrow, left/end/button icons, drag start) never checks it, so disabled rows can be pressed, dragged and expanded.",
+    code: `bool disabled = has(item.flags, HierarchyItemFlags::Disabled);
+...
+if (!rowHovered || renaming) continue;
+...
+result.pressed = (i32)i;`,
+    fix: "Skip mouse/keyboard interaction handling for rows with the Disabled flag (and avoid starting drags from them)."
+  },
+  {
+    id: "HOR-220", sev: "medium", cat: "Widgets",
+    title: "Hierarchy emits clicked/rightClicked on release over any row regardless of press origin",
+    file: "src/hierarchy_widget.cpp", lines: "596-603",
+    desc: "Plain row clicks and right-clicks are emitted solely from MouseUp over the hovered row. Releasing a drag begun in another widget (or a right/left release without a matching hierarchy press) over a row fires <code>clicked</code>/<code>rightClicked</code>, lacking press-origin/capture tracking.",
+    code: `else if (mouseUpLeft && !(drag && drag->dragging))
+    result.clicked = (i32)i;
+else if (mouseUpRight)
+    result.rightClicked = (i32)i;`,
+    fix: "Record the pressed row/widget on MouseDown and only emit click/right-click when the matching press started on that row and the hierarchy owns input."
+  },
+  {
+    id: "HOR-221", sev: "medium", cat: "Widgets",
+    title: "List keyboard activation reads event.mouse.modifiers from the inactive union member",
+    file: "src/list_widget.cpp", lines: "107-167",
+    desc: "<code>selectable()</code> returns true for Enter/Space keyboard activation, but the response unconditionally reads <code>ctx-&gt;event.mouse.modifiers</code>. On a Key event this reads an inactive union member (UB) and can pick up stale Shift/Ctrl bits, taking the wrong selection branch.",
+    code: `if (itemClicked) {
+    auto mods = ctx->event.mouse.modifiers;
+    if (has(mods, KeyModifiers::Shift) && anchor != -1) ...`,
+    fix: "Use <code>event.key.modifiers</code> for Key events and <code>event.mouse.modifiers</code> only for mouse events."
+  },
+  {
+    id: "HOR-222", sev: "medium", cat: "Widgets",
+    title: "List drag-drop can start from a disabled or inactive list",
+    file: "src/list_widget.cpp", lines: "173-197",
+    desc: "The drag-drop block overwrites <code>ctx-&gt;widget.hovered</code> using only window hover/list rect and never checks <code>ctx-&gt;widget.disabled</code> or <code>ctx-&gt;isActiveLayer()</code>. <code>dragDropWantsTo()</code> then starts dragging items from a disabled or covered list.",
+    code: `ctx->widget.hovered = ctx->hoveringThisWindow && listRect.contains(ctx->mousePosition);
+if (dragDropWantsTo() && hoveredItem >= 0)
+    dragDropBegin(dragDropUserType, (void*)items[hoveredItem]);`,
+    fix: "Gate the drag-drop block on <code>!ctx-&gt;widget.disabled</code>, active layer and window hover, and verify the hovered item is the pressed one."
+  },
+  {
+    id: "HOR-223", sev: "medium", cat: "Widgets",
+    title: "Progress text measures with fillElemState->font instead of the font actually used",
+    file: "src/progress_widget.cpp", lines: "116-140",
+    desc: "Drawing uses <code>useFont</code> from <code>fontGetCurrent(fillElem.normalState().font)</code>, but text width measurement calls <code>fillElemState-&gt;font-&gt;computeTextSize</code>. With <code>fontPush(customFont)</code> the width is measured with the theme font while drawing uses the pushed font; if <code>fillElemState-&gt;font</code> is null this dereferences null.",
+    code: `FontTextSize fsize = fillElemState->font->computeTextSize(text.c_str());
+...
+ctx->renderer.cmdSetFont(useFont);`,
+    fix: "Measure with <code>useFont</code> (guarding null) to match the font used for rendering."
+  },
+  {
+    id: "HOR-224", sev: "medium", cat: "Backends",
+    title: "JSON state loaders throw uncaught JsonCpp exceptions on malformed field types",
+    file: "backends/json_flowgraph_state.cpp; backends/json_docking_state.cpp", lines: "flowgraph:186-191, 231-235, 346-380; docking:205-264",
+    desc: "Loaders call <code>asUInt/asInt/asBool/asFloat/asString</code> without checking value types. For object/array values these accessors throw <code>Json::LogicError</code>, which escapes the loader instead of returning false; malformed state files terminate the application.",
+    code: `slot.name = value.get("name", "").asString();
+slot.type = value.get("type", 0u).asUInt();
+slot.oneToOne = value.get("oneToOne", slot.oneToOne).asBool();`,
+    fix: "Validate <code>isBool/isInt/isUInt/isNumeric/isString</code> before conversion or wrap parsing in <code>try/catch (const Json::Exception&amp;)</code> and return false."
+  },
+  {
+    id: "HOR-225", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Flowgraph group resize handle steals hover/click from normal nodes",
+    file: "src/flowgraph_widget.cpp", lines: "1090-1137",
+    desc: "Normal nodes are tested first, but the subsequent group-resize loop unconditionally scans all groups and overwrites <code>hoverNode</code> when the mouse is in a group's bottom-right handle. Since groups draw behind normal nodes, an overlapped normal node can visually cover the handle while clicking still resizes the hidden group.",
+    code: `if (flowGraphGroupResizeHandle(layouts[i].rect, ...).contains(mouse)) {
+    hoverGroupResizeNode = i;
+    hoverNode = i;
+    break;
+}`,
+    fix: "Only test/assign group resize handles when no normal node was hit (<code>hoverNode &lt; 0</code>)."
+  },
+  {
+    id: "HOR-226", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Flowgraph links touching group-node slots index empty layout slot vectors",
+    file: "src/flowgraph_widget.cpp", lines: "841-853, 1258-1259, 2132-2133, 2192-2193, 2241-2268",
+    desc: "<code>flowGraphComputeLayout</code> returns early for <code>isGroup</code> nodes, leaving <code>inputSlots</code>/<code>outputSlots</code>/labels empty. Link hover, link drawing, animation dots and connected-pin drawing still index those vectors using the group's <code>inputs</code>/<code>outputs</code> counts, causing out-of-bounds access if a group has slots or a link references it.",
+    code: `Point from = layouts[link.fromNode].outputSlots[link.fromSlot];
+Point to = layouts[link.toNode].inputSlots[link.toSlot];`,
+    fix: "Skip group nodes consistently in link/pin paths, or validate slot layout vectors before indexing and disallow links to group nodes."
+  },
+  {
+    id: "HOR-227", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Flowgraph MouseDown during an active drag overwrites drag state and can release capture early",
+    file: "src/flowgraph_widget.cpp", lines: "1331-1613",
+    desc: "The MouseDown handling does not require <code>runtime.dragType == None</code>. Pressing the right button during a left node drag enters the RightClick branch, overwrites <code>dragType</code>/state, and its MouseUp ends capture/opens the create menu while the left drag is still held; right-clicking a slot during a drag also deletes links.",
+    code: `if (event.type == MouseEvent::MouseDown && mouseInWidget) {
+    if (event.mouse.button == MouseButton::Left) { ... }
+    else if (event.mouse.button == MouseButton::Right) { ... }
+}`,
+    fix: "Ignore new MouseDown transitions while a drag is active, and track the initiating mouse button so only its MouseUp ends/mutates the drag."
+  },
+  {
+    id: "HOR-228", sev: "high", cat: "Timeline & flowgraph",
+    title: "Sequencer dragged segment remains displaced when returned to its exact start position",
+    file: "src/sequencer_widget.cpp", lines: "1750-1766",
+    desc: "MouseMove only calls <code>sequencerApplyMoveDelta</code> when <code>rawDelta != 0</code>. If a segment is dragged away and the pointer returns to the exact initial x, <code>rawDelta == 0</code> skips the update, so the segment stays at the last dragged position and push deltas remain until MouseUp.",
+    code: `if (rawDelta != 0.0f && !runtime.dragItems.empty()) {
+    if (sequencerApplyMoveDelta(...)) changed = true;
+}`,
+    fix: "Apply move delta whenever <code>!dragItems.empty()</code> and <code>(rawDelta != 0 || pushAppliedDelta != 0)</code>, letting zero delta restore original positions and undo push deltas."
+  },
+  {
+    id: "HOR-229", sev: "low", cat: "Timeline & flowgraph",
+    title: "Sequencer snapping uses -1 as a sentinel and breaks negative timeline times",
+    file: "src/sequencer_widget.cpp", lines: "306-345, 628-669, 815-863, 1787-1793, 2390-2397",
+    desc: "<code>sequencerFindClosestSegmentEdge</code> initializes <code>best = -1</code> and returns it both for not-found and for a legitimate negative segment edge. Callers treat <code>target &lt; 0</code> as no snap, so negative edge times are never snapping targets and negative snap guide times are suppressed.",
+    code: `f32 best = -1.0f;
+...
+return best;
+...
+if (target < 0.0f) continue;`,
+    fix: "Return a success boolean with an out-parameter (or use a non-time sentinel) and track snap-guide validity separately from the time value."
+  },
+  {
+    id: "HOR-230", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Animation editor action API can invalidate drag item indices during active key drag",
+    file: "src/animation_editor_widget.cpp", lines: "3417-3440, 1820-1847, 2204-2260",
+    desc: "Keyboard Delete/Arrow are guarded while dragging, but <code>animationEditorAction(AddKey)</code> and <code>DeleteSelected</code> insert/compact keys while <code>runtime.dragItems</code>/<code>rippleItems</code> still contain old indices. Subsequent MouseMove edits wrong keys or skips them.",
+    code: `case AnimationEditorAction::AddKey:
+    animationEditorAddKey(*state, channelIndex, addTime, values, componentMask, true);
+case AnimationEditorAction::DeleteSelected:
+    changed = animationEditorDeleteSelectedKeys(*state) > 0;`,
+    fix: "Reject/defer key-mutating actions while an editor drag is active, or re-resolve drag items by key identity after channel mutations."
+  },
+  {
+    id: "HOR-231", sev: "medium", cat: "Renderer & fonts",
+    title: "Markdown codeLineSpacing has no effect between lines of fenced/indented code blocks",
+    file: "src/md_render_widget.cpp", lines: "720-842, 1261-1262, 1495-1497, 1721-1733",
+    desc: "Each code line is emitted as a separate <code>MarkdownBlock::Type::Code</code>. Layout marks consecutive Code blocks <code>tight</code> and omits block spacing, while each single-line block adds <code>lineGap</code> between wrapped lines then subtracts the trailing gap at line 1497. The net inter-line spacing is zero regardless of <code>codeLineSpacing</code>.",
+    code: `bool tight = ... || (block.type == Code && previousType == Code);
+if (!tight) penY += settings.blockSpacing * scale;
+...
+if (penY > firstLineY) penY -= lineGap;`,
+    fix: "Add <code>settings.codeLineSpacing * scale</code> between adjacent Code blocks (or lay out a fenced block as one block) and do not subtract the trailing line gap of each single-line code block."
+  },
+  {
+    id: "HOR-232", sev: "medium", cat: "Widgets",
+    title: "Markdown selection drag and copy-button state do not handle WindowLostFocus",
+    file: "src/md_render_widget.cpp", lines: "2388-2493",
+    desc: "There is no <code>WindowLostFocus</code> cleanup anywhere in the markdown widget. Losing focus during a selection drag leaves <code>state.dragging</code> true and capture held; after focus returns, MouseMove keeps updating caret/selection with no button held. <code>codeCopyArmed</code> can likewise remain stale.",
+    code: `state.dragging = true;
+state.dragStartMouse = ctx->mousePosition;
+...
+else if (state.dragging) { /* no WindowLostFocus branch */ }`,
+    fix: "Add a <code>WindowLostFocus</code> branch clearing <code>dragging</code>/<code>codeCopyArmed</code> and releasing capture if owned, matching other widgets."
+  },
+  {
+    id: "HOR-233", sev: "medium", cat: "Renderer & fonts",
+    title: "Markdown context menu changes ctx->id, producing wrong find-bar popup/input IDs",
+    file: "src/md_render_widget.cpp", lines: "2898-2945",
+    desc: "<code>menuItem()</code> calls <code>setLabelAndId</code> and changes <code>ctx-&gt;id</code>; <code>contextMenuEnd()</code> does not restore it. The find-bar block then builds popup/input/button IDs from <code>std::to_string(ctx-&gt;id)</code>, so on the frame Find is chosen the bar gets menu-item-derived IDs; next frame markdown resets ctx-&gt;id and the popup/input IDs change, losing focus/edit state.",
+    code: `if (find) { state.findOpen = true; state.findFocusRequest = true; }
+contextMenuEnd();
+...
+std::string idSuffix = std::to_string(ctx->id);
+std::string inputId = "##mdFindInput" + idSuffix;`,
+    fix: "Save the markdown widget ID after addWidget, restore ctx->id after contextMenuEnd, and derive the find-bar IDs from the saved widget ID."
+  },
+  {
+    id: "HOR-234", sev: "low", cat: "Profiler",
+    title: "Perf profiler right-click on a block selects it and disables follow-latest",
+    file: "src/perf_profiler_widget.cpp", lines: "1463-1483",
+    desc: "The block selection MouseDown branch is gated only by <code>hoveredBlock &gt;= 0</code>, not by the left mouse button. Right-clicking a block selects it, sets <code>selectedBlock</code>, forces <code>followLatest = false</code>, focuses the widget and consumes the event.",
+    code: `if (hoveredBlock >= 0) {
+    if (state->selectedBlock != hoveredBlock) { state->selectedBlock = hoveredBlock; ... }
+    if (state->followLatest) { state->followLatest = false; ... }`,
+    fix: "Require <code>event.mouse.button == MouseButton::Left</code> for block selection (or handle right-click separately)."
+  },
+  {
+    id: "HOR-235", sev: "medium", cat: "Widgets",
+    title: "Disabling a widget mid-drag skips cleanup including WindowLostFocus",
+    file: "src/animation_editor_widget.cpp; src/sequencer_widget.cpp; src/perf_profiler_widget.cpp", lines: "animation:1546-1560; sequencer:1442-1453; profiler:949-957",
+    desc: "MouseUp and WindowLostFocus handling for these widgets lives inside <code>if (!disabled)</code>. If the application disables a widget while a drag/capture is active, release and focus-loss events are ignored; <code>captureId</code>, OS capture and drag state remain stuck and subsequent plain mouse moves can continue editing.",
+    code: `if (!disabled) {
+    if (event.type == WindowLostFocus) { /* cancel drag, release capture */ }
+    ...MouseUp/Move handling...
+}`,
+    fix: "Process WindowLostFocus and owned MouseUp cleanup outside the <code>!disabled</code> guard, or explicitly cancel active drags and release owned capture when the widget becomes disabled."
+  },
+  {
+    id: "HOR-236", sev: "medium", cat: "Scroll view",
+    title: "VirtualScrollInfo step 0 draws the first item at content origin instead of its virtual Y",
+    file: "src/scrollview_widget.cpp", lines: "818-861",
+    desc: "Step 0 computes <code>startIndex = floor(scrollY / estimateH)</code> and returns it, but never advances <code>ctx-&gt;position.y</code> from the content origin by <code>startIndex * estimateH</code>. The canonical caller loop draws that item at content Y=0, so when scrolled the item is clipped above the viewport and the measured height is not taken at the predicted row position.",
+    code: `startIndex = (u32)firstVisible;
+endIndex = (u32)firstVisible;
+_measureStartY = ctx->position.y;`,
+    fix: "Offset ctx->position.y by startIndex * estimateH before returning from step 0, record _measureStartY after the offset, and persist the measured height for subsequent frames."
+  },
+  {
+    id: "HOR-237", sev: "medium", cat: "Scroll view",
+    title: "One-shot widgetSetNextWidth/customWidth flags leak into scroll-view children and final addWidget",
+    file: "src/scrollview_widget.cpp", lines: "214-225, 714",
+    desc: "scrollViewBegin reads hasNextWidth/nextWidth/hasCustomWidth to size the scroll view but never consumes or clears them. The first child drawn inside then consumes the same one-shot flag, and the final addWidget in scrollViewEnd can observe stale width state instead of the scroll view's own rect.",
+    code: `if (ctx->widget.hasNextWidth)
+    scrollViewWidth = ...;
+// flags are never cleared before children layout`,
+    fix: "Consume and clear the pending width/custom-width flags in scrollViewBegin after computing scrollViewWidth, and have scrollViewEnd use the saved scrollViewState.rect.width for its final layout advance."
+  },
+  {
+    id: "HOR-238", sev: "low", cat: "Widgets",
+    title: "Inspector truncates 64-bit WidgetId to u32 for scroll and group state",
+    file: "src/inspector_widget.cpp", lines: "657-701, 825",
+    desc: "<code>u32 inspectorId = genId(params.id)</code> discards the upper 32 bits of the 64-bit WidgetId. It keys <code>inspectorScrollState</code> and is passed to <code>idPush</code> for group expansion IDs, so IDs differing only in high bits share scroll/expansion state.",
+    code: "u32 inspectorId = genId(params.id);",
+    fix: "Declare <code>WidgetId inspectorId = genId(params.id)</code> and use the full-width ID for maps and id scopes."
+  },
+  {
+    id: "HOR-239", sev: "medium", cat: "Text input",
+    title: "Closing or auto-dropped popups leave active text/multiline editors and OS text input running",
+    file: "src/popup_widget.cpp; src/horus.cpp", lines: "popup_widget.cpp:303-311; horus.cpp:659-665",
+    desc: "popupClose and frameEnd popup cleanup clear focusedId/captureId but do not clear <code>ctx-&gt;textInput.id</code>, <code>activeMultilineInputId</code>, composition state, or call <code>stopTextInput</code> when the focused child was a text editor. Events and IME input continue routing to an invisible editor after the popup closes.",
+    code: `ctx->widget.focusedId = 0;
+ctx->widget.captureId = 0;
+windowReleaseCapture();`,
+    fix: "For non-tooltip popups, deactivate the focused text/multiline editor state (clear editor IDs/composition, call stopTextInput) and mark changeEnded when focus is cleared."
+  },
+  {
+    id: "HOR-240", sev: "medium", cat: "Tables & overlay",
+    title: "Table column resize stays stuck when the last cell widget is disabled",
+    file: "src/table_widget.cpp", lines: "1032-1052",
+    desc: "tableEnd gates the resize finish path on <code>!ctx-&gt;widget.disabled</code>, but by then <code>ctx-&gt;widget.disabled</code> reflects the last cell widget drawn rather than the table's own disabled state. If the last cell contains a disabled widget, MouseUp/WindowLostFocus never clears persistent.resizingColumn or releases capture.",
+    code: "if (has(state.flags, TableFlags::Resizable) && !ctx->widget.disabled)",
+    fix: "Capture the table's own disabled state in TableState during tableBegin and use that in tableEnd for resize start/finish handling."
+  },
+  {
+    id: "HOR-241", sev: "medium", cat: "Tables & overlay",
+    title: "Table column resize ignores active layer and reacts underneath popups",
+    file: "src/table_widget.cpp", lines: "820-845, 1062, 1114-1143",
+    desc: "Separator hover hit-testing, resize start and resize guide drawing do not check <code>ctx-&gt;isActiveLayer()</code>. With a popup open, a base-layer table still reacts to hover/MouseDown under the popup, starts a column resize and calls inputEventCancel, swallowing the popup click and grabbing capture.",
+    code: "if (has(flags, TableFlags::Resizable) && !ctx->widget.disabled && ... && ctx->event.type == MouseDown)",
+    fix: "Require ctx->isActiveLayer() for table resize hover, resize start and guide drawing paths."
+  },
+  {
+    id: "HOR-242", sev: "medium", cat: "Widgets",
+    title: "Tree keyboard activation reads event.mouse.clickCount from an inactive union member",
+    file: "src/tree_widget.cpp", lines: "81-85",
+    desc: "<code>selectable()</code> can return clicked for Key Enter/Space activation, but the tree unconditionally reads <code>ctx-&gt;event.mouse.clickCount</code>. On a Key event this reads an inactive InputEvent union member (UB) and compares unrelated bytes against 1/2, so keyboard toggling is unreliable.",
+    code: "bool labelDoubleClicked = labelClicked && (ctx->event.mouse.clickCount == 2);\nbool labelToggleClicked = ... (ctx->event.mouse.clickCount == 1) : labelDoubleClicked;",
+    fix: "Treat Key events as a single activation and only read event.mouse.clickCount for mouse events."
+  },
+  {
+    id: "HOR-243", sev: "high", cat: "Widgets",
+    title: "Button keyboard Enter/Space activation never produces clicked",
+    file: "src/button_widget.cpp", lines: "348, 358-376",
+    desc: "buttonBehavior resets <code>ctx-&gt;widget.pressed = ctx-&gt;widget.captureId == ctx-&gt;id</code> every call. On KeyDown the key branch sets pressed=true, but on the next frame's KeyUp the reset clears it to false before <code>if (ctx-&gt;widget.pressed)</code> runs. Focused buttons/selectables/tree nodes therefore cannot be activated by keyboard unless the widget also owns mouse capture.",
+    code: `ctx->widget.pressed = ctx->widget.captureId == ctx->id;
+...
+if (ctx->event.key.down) { ctx->widget.pressed = true; return; }
+else if (ctx->widget.pressed) { ctx->widget.clicked = true; }`,
+    fix: "Store keyboard press state in persistent per-widget state across KeyDown/KeyUp, or preserve pressed state while the focused widget is handling an Enter/Space key sequence."
+  },
+  {
+    id: "HOR-244", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Sequencer MouseDown during an active drag overwrites drag state",
+    file: "src/sequencer_widget.cpp", lines: "1491-1546",
+    desc: "The canvas/ruler MouseDown branch is not gated by <code>runtime.dragType == None</code>. While dragging a segment/resize with the left button, pressing the middle button enters the Pan branch and overwrites dragType/dragButton and pan state; releasing the original button is then ignored and the segment can remain displaced.",
+    code: `if (!consumed && mouseInSequencer && event.type == MouseEvent::MouseDown) { ... }`,
+    fix: "Ignore new MouseDown transitions while runtime.dragType != None or a toolbar button press is active."
+  },
+  {
+    id: "HOR-245", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Animation editor MouseDown during an active drag overwrites drag state",
+    file: "src/animation_editor_widget.cpp", lines: "1653-1665",
+    desc: "The MouseDown branch runs even when runtime.dragType != None. Pressing the middle button while dragging a key/tangent enters the Pan branch, overwrites dragType/dragButton and leaves the original key drag unfinished/unsorted.",
+    code: `if (!consumed && mouseInAnimationEditor && event.type == MouseEvent::MouseDown) { ... }`,
+    fix: "Require runtime.dragType == None (and no active capture) for new MouseDown handling."
+  },
+  {
+    id: "HOR-246", sev: "medium", cat: "Profiler",
+    title: "Perf profiler MouseDown branches overwrite an active drag state",
+    file: "src/perf_profiler_widget.cpp", lines: "1076-1090, 1479-1510",
+    desc: "Both pan/block-selection MouseDown paths run without checking runtime.dragType == None. While panning with left, pressing middle (or vice versa) overwrites dragType/dragButton and pan start state; releasing the original button is ignored and the wrong button ends the pan.",
+    code: `if (!consumed && event.type == MouseEvent::MouseDown && mouseInWidget && ...)`,
+    fix: "Require runtime.dragType == None for both pan-start and block-selection MouseDown paths."
+  },
+  {
+    id: "HOR-247", sev: "medium", cat: "Plotting",
+    title: "Plot3D ends an active orbit/pan drag on MouseUp of any button",
+    file: "src/plot3d_widget.cpp", lines: "1279-1286",
+    desc: "Plot3DWidgetState does not record which mouse button started the drag; the active-drag branch ends dragMode and releases capture on every MouseUp event regardless of button. Starting a right/middle pan and clicking/releasing left prematurely ends the pan.",
+    code: `if (state.dragMode != Plot3DWidgetState::DragMode::None) {
+    if (event.type == MouseUp || event.type == WindowLostFocus) { ... }
+}`,
+    fix: "Store the initiating MouseButton in Plot3DWidgetState and only end dragMode on MouseUp of that button, keeping WindowLostFocus unconditional."
+  },
+  {
+    id: "HOR-248", sev: "medium", cat: "Widgets",
+    title: "Spinner widgetSetNextHeight height is inflated by widget padding",
+    file: "src/spinner_widget.cpp", lines: "105-145",
+    desc: "When hasNextHeight is true, spinner copies nextHeight and clears hasNextHeight before calling addWidget(diameter, false). Because the flag is cleared, addWidget takes the normal path and adds padding twice instead of using nextHeight as the total widget height.",
+    code: `diameter = ctx->widget.nextHeight;
+ctx->widget.hasNextHeight = false;
+...
+addWidget(diameter, false);`,
+    fix: "Keep the total-height semantics by clearing hasNextHeight only on early return and letting addWidget consume the pending nextHeight flag with the diameter value."
+  },
+  {
+    id: "HOR-249", sev: "medium", cat: "Widgets",
+    title: "Vector editor value drag is not cancelled when its layer becomes inactive",
+    file: "src/vector_editor_widget.cpp", lines: "80-90, 130-140, 180-220",
+    desc: "The drag cancellation checks MouseUp, WindowLostFocus and disabled state but not ctx->isActiveLayer(). If a popup or another layer becomes active during an axis drag, the drag keeps the hidden cursor, capture and mouse-delta updates running.",
+    code: "if (editIndeterminate.draggingValue && (MouseUp || WindowLostFocus)) endDrag(true);",
+    fix: "Cancel the drag when !ctx->isActiveLayer() as well, and guard the drag-update block with ctx->isActiveLayer()."
+  },
+  {
+    id: "HOR-250", sev: "medium", cat: "Widgets",
+    title: "Custom file dialog keyboard activation reads inactive mouse.clickCount union member",
+    file: "src/custom_file_dialog.cpp", lines: "624-630",
+    desc: "selectable() can report a click from a Key Enter/Space activation, but the file dialog unconditionally evaluates ctx->event.mouse.clickCount >= 2. On a Key event this reads the inactive InputEvent union member and can misclassify keyboard activation as a double-click navigation/commit.",
+    code: "bool doubleClicked = ctx->event.mouse.clickCount >= 2;",
+    fix: "Only read mouse.clickCount for non-Key events."
+  },
+  {
+    id: "HOR-251", sev: "low", cat: "Widgets",
+    title: "Custom file dialog root path renders an extra empty breadcrumb",
+    file: "src/custom_file_dialog.cpp", lines: "172-178",
+    desc: "For currentPath '/' the leading-slash stripping condition only runs when remainder.size() > 1, so the loop sees a slash at index 0, creates an empty segment and adds a second empty breadcrumb after the root.",
+    code: `if (remainder.size() > 1 && (remainder.front() == '/' || remainder.front() == '\\'))
+    remainder.erase(0, 1);`,
+    fix: "Strip a leading root slash whenever remainder is non-empty (or skip empty path segments)."
+  },
+  {
+    id: "HOR-252", sev: "low", cat: "Core & utilities",
+    title: "MemoryStream::writeData(nullptr, 0) still forms a null pointer range",
+    file: "src/types.cpp", lines: "80-91",
+    desc: "The guard only returns for !data && dataSize > 0, then unconditionally evaluates data + dataSize and passes it to vector::insert. With a null data pointer and zero size this is still undefined pointer arithmetic.",
+    code: `if (!data && dataSize > 0) return;
+...
+data.insert(data.end(), data, data + dataSize);`,
+    fix: "Return early whenever data is null, including when dataSize is zero."
+  },
+  {
+    id: "HOR-253", sev: "low", cat: "Text input",
+    title: "Unrelated focus changes report changeEnded on every visible text input",
+    file: "src/textinput_widget.cpp; src/multiline_text_input_widget.cpp", lines: "textinput:65-80; multiline:60-75",
+    desc: "When focus moves between two unrelated controls, focusChanged is true and ctx->id != focusedId for every visible text input/multiline editor, causing them to set ctx->widget.changeEnded even though they never owned the active editor.",
+    code: "if (ctx->focusChanged && ctx->id != ctx->widget.focusedId) { ctx->widget.changeEnded = true; ... }",
+    fix: "Set changeEnded only when the widget actually owned the active editor (textInput.id == ctx->id or state.id == ctx->id)."
+  },
+  {
+    id: "HOR-254", sev: "medium", cat: "Multiline editor",
+    title: "Multiline mouse drag across the same character activates an empty selection",
+    file: "src/multiline_text_input_state.cpp", lines: "1978-1992",
+    desc: "After a mouse press and slight movement that stays on the same character cell, selectingWithMouse becomes true and selectionActive is set unconditionally even though selection start and end are equal. The next Backspace/Delete then takes the selection branch, deletes nothing and is swallowed.",
+    code: `selectionEndLine = currentLine;
+selectionEndColumn = caretColumn;
+selectionActive = true;`,
+    fix: "Set selectionActive only when the selection endpoints differ, mirroring single-line behavior."
+  },
+  {
+    id: "HOR-255", sev: "medium", cat: "Multiline editor",
+    title: "Clicking outside a multiline editor does not report widgetIsChangeEnded()",
+    file: "src/multiline_text_input_state.cpp; src/multiline_text_input_widget.cpp", lines: "state:1908-1919; widget:45-60",
+    desc: "Outside MouseDown clears the active multiline id and stops OS text input but records no pending changeEnded flag; button focus changes also do not set focusChanged. Callers checking widgetIsChangeEnded() miss the commit/edit-end event.",
+    code: `id = 0;
+ctx->activeMultilineInputId = 0;
+... return false;`,
+    fix: "Record a pending changeEnded widget id when dismissing on outside click and consume it after addWidget, matching single-line TextInputState.changeEndedId."
+  },
+  {
+    id: "HOR-256", sev: "medium", cat: "Text input",
+    title: "Closing or dropping an unrelated popup clears global focus/capture and active editors",
+    file: "src/popup_widget.cpp; src/horus.cpp", lines: "popup_widget.cpp:306-348; horus.cpp:659-702",
+    desc: "For any non-tooltip popup, popupClose and the frameEnd stale-popup cleanup unconditionally zero global focusedId/captureId, release capture, and stop the active text/multiline editor. A stale popup that does not own the focused widget or editor can therefore cancel editing and capture in the main window or another window.",
+    code: `ctx->widget.focusedId = 0;
+ctx->widget.captureId = 0;
+windowReleaseCapture();`,
+    fix: "Only clear focus/capture/editor state when the currently focused widget or active editor belongs to the popup being closed or dropped, using tracked popup ownership."
+  },
+  {
+    id: "HOR-257", sev: "medium", cat: "Scroll view",
+    title: "ScrollView mixes scaled border with unscaled layout padding",
+    file: "src/scrollview_widget.cpp", lines: "213-215, 246-276, 364-372, 573",
+    desc: "paddingGet(PaddingType::ScrollView) returns UI units, while border is already multiplied by ctx->scale. internalPadding, clip rect adjustments, scrollbar reservation and available content width combine scaled border with unscaled padding, producing wrong geometry at non-1x DPI scale.",
+    code: `const auto& padding = paddingGet(PaddingType::ScrollView);
+auto internalPadding = border + padding.x;
+clipRect.height -= ... + padding.y;`,
+    fix: "Scale the padding once by ctx->scale and use the scaled padding consistently with the scaled border."
+  },
+  {
+    id: "HOR-258", sev: "medium", cat: "Widgets",
+    title: "Hierarchy ignores widget-level disabled state",
+    file: "src/hierarchy_widget.cpp", lines: "69-70, 224-230, 407, 566",
+    desc: "Hierarchy only checks the per-row HierarchyItemFlags::Disabled flag and never reads the widget-level disabled state from widgetPushDisabled/ctx->widget.disabled. Rows remain hoverable, clickable, draggable, renamable and keyboard-navigable when the whole widget is disabled.",
+    code: "bool disabled = has(item.flags, HierarchyItemFlags::Disabled);",
+    fix: "Capture widgetGetDisabled() for the hierarchy and combine it with the per-row Disabled flag in mouse, drag/drop, rename and keyboard guards."
+  },
+  {
+    id: "HOR-259", sev: "low", cat: "Widgets",
+    title: "Hierarchy truncates 64-bit WidgetId to u32",
+    file: "src/hierarchy_widget.cpp", lines: "69, 88, 121, 224-227, 591-696",
+    desc: "u32 widgetId = genId(id) discards the upper 32 bits of the 64-bit WidgetId. It is used for focus comparisons, id scopes and hierarchyPressedElements keys, so colliding low hashes share focus and pressed-element state.",
+    code: "u32 widgetId = genId(id);",
+    fix: "Keep WidgetId widgetId = genId(id) and push the full-width id on the idStack (or hash the full id) instead of truncating."
+  },
+  {
+    id: "HOR-260", sev: "medium", cat: "Widgets",
+    title: "Disabled markdown widgets still process keyboard, selection, copy and context menu",
+    file: "src/md_render_widget.cpp", lines: "2384-2438, 2513-2544, 2916",
+    desc: "md_render_widget has no checks for ctx->widget.disabled in its manual input paths. A focused selectable markdown widget that is disabled still responds to Ctrl+A/C/F/Esc, selection dragging, code-copy presses and context-menu actions.",
+    code: "if (selectable && ctx->widget.visible && ctx->isActiveLayer()) { ... }",
+    fix: "Guard manual markdown input, code-copy, link, keyboard and context-menu paths with !ctx->widget.disabled."
+  },
+  {
+    id: "HOR-261", sev: "high", cat: "Text input",
+    title: "Keyboard/programmatic focus starts a phantom mouse drag and OS capture",
+    file: "src/textinput_widget.cpp; src/multiline_text_input_widget.cpp", lines: "textinput:241-264; multiline:186-213",
+    desc: "When editing starts without AutoSelectAll, both editors initialize caret from stale ctx->mousePosition, set mouseDown = true and call windowSetCapture even when focusing via Tab or textInputStartEdit with no mouse button down. The next mouse move can drag a selection from stale coordinates and capture may remain held.",
+    code: `ctx->textInput.caretPosition = ctx->textInput.getCharIndexAtX(ctx->mousePosition.x);
+ctx->textInput.mouseDown = true;
+...
+windowSetCapture();`,
+    fix: "Only initialize mouse-drag state and capture when a mouse press actually initiated editing; keyboard/programmatic focus should place the caret without mouseDown."
+  },
+  {
+    id: "HOR-262", sev: "medium", cat: "Renderer & fonts",
+    title: "noWordWrap text ending in newline reports zero height",
+    file: "src/renderer.cpp", lines: "1565-1568, 1775-1785",
+    desc: "noWordWrap converts a trailing '\\n' to a space and keeps one line, but the trailing-empty-line cleanup still decrements lineCount from 1 to 0. Text ending with a newline therefore reports height 0 and miscomputes centering/baselines.",
+    code: "if (lineCount > 0 && lastLineEmpty) lineCount--;",
+    fix: "Only remove the artificial trailing empty line when !noWordWrap (the branch that splits lines on newlines)."
+  },
+  {
+    id: "HOR-263", sev: "medium", cat: "Widgets",
+    title: "labelMultiline ignores widgetSetNextWidth and custom width",
+    file: "src/label_widget.cpp", lines: "87-126",
+    desc: "labelMultilineInternal measures, wraps shadow and draws text using ctx->layout.width - padding regardless of widgetSetNextWidth/hasCustomWidth. addWidget sizes the widget rect to the assigned width, so text wraps at full layout width and paints outside the widget bounds.",
+    code: "f32 width = ctx->layout.width - padding.x * 2.0f * ctx->scale;",
+    fix: "Compute available pixel width from the pending nextWidth/customWidth rules (matching addWidget), then subtract padding for wrapping, shadow and draw rects."
+  },
+  {
+    id: "HOR-264", sev: "medium", cat: "Scroll view",
+    title: "ScrollView scrollbar thumb drags start on any mouse button and never cancel on focus loss",
+    file: "src/scrollview_widget.cpp", lines: "490-548, 622-664",
+    desc: "Vertical/horizontal scrollbar thumb MouseDown handlers do not require MouseButton::Left, and there is no WindowLostFocus/disabled/inactive-layer cleanup for draggingThumb and dragScrollViewHandleWidgetId. Right/middle clicks can start a drag and losing focus can leave capture/state stuck.",
+    code: `if (rectScrollBarHandleV.contains(ctx->mousePosition)) { windowSetCapture(); draggingThumb = true; }`,
+    fix: "Require the left button for thumb press/release and cancel drags (clear flags and release owned capture) on WindowLostFocus, disabled or layer deactivation."
+  },
+  {
+    id: "HOR-265", sev: "medium", cat: "Scroll view",
+    title: "scrollViewScrollToWidget ignores id in ordinary scroll views",
+    file: "src/scrollview_widget.cpp", lines: "1051-1073",
+    desc: "In the non-virtual branch, scrollViewScrollToWidget always uses ctx->widget.rect for targetRect and never looks up the requested WidgetId. Passing any non-last widget id scrolls to the last submitted widget instead of the requested one.",
+    code: "Rect targetRect = ctx->widget.rect; // id is never used",
+    fix: "Record submitted widget rects by WidgetId while inside a scroll view and resolve targetRect from id when non-zero."
+  },
+  {
+    id: "HOR-266", sev: "medium", cat: "Widgets",
+    title: "Hierarchy restores consumed one-shot widget flags to the caller",
+    file: "src/hierarchy_widget.cpp", lines: "69-71, 756-759",
+    desc: "savedWidgetState is captured before scrollViewBegin/addWidget consume pending width/height/disabled one-shot flags and is restored wholesale at the end. The next widget after hierarchy therefore reuses widgetSetNextWidth/customWidth/nextHeight/nextDisabled.",
+    code: `ctx->widget = savedWidgetState;
+ctx->widget.focusedId = focusedId;`,
+    fix: "Clear consumed one-shot flags (hasNextWidth, hasCustomWidth, hasNextHeight, nextDisabled) on the restored widget state."
+  },
+  {
+    id: "HOR-267", sev: "medium", cat: "Scroll view",
+    title: "scrollViewBegin leaves pending widgetSetNextHeight for its first child",
+    file: "src/scrollview_widget.cpp", lines: "188-204, 229-240",
+    desc: "scrollViewBegin consumes pending width/customWidth flags but not hasNextHeight/nextHeight, so the first child inside the scroll view consumes the requested height while the scroll view uses its own explicit height.",
+    code: `ctx->widget.hasNextWidth = false;
+ctx->widget.hasCustomWidth = false; // hasNextHeight left set`,
+    fix: "Consume hasNextHeight/nextHeight in scrollViewBegin and apply it to the scroll view's total height."
+  },
+  {
+    id: "HOR-268", sev: "medium", cat: "Multiline editor",
+    title: "scrollViewEnd overwrites multiline editor changeEnded notification",
+    file: "src/multiline_text_input_widget.cpp", lines: "50-57, 1168-1182",
+    desc: "The pending outside-click changeEndedId sets ctx->widget.changeEnded before drawing, but scrollViewEnd calls addWidget which resets widget.changeEnded to false. Callers checking widgetIsChangeEnded miss the edit end.",
+    code: `scrollViewEnd();
+...
+state.forceLayoutUpdate = false; // changeEnded already cleared by addWidget`,
+    fix: "Keep a local changeEnded flag for pending/focus/Esc endings and assign ctx->widget.changeEnded after scrollViewEnd and layoutPop."
+  },
+  {
+    id: "HOR-269", sev: "medium", cat: "Render & input",
+    title: "Disabled markdown widgets skip drag and capture cleanup",
+    file: "src/md_render_widget.cpp", lines: "2384-2410, 2513-2544",
+    desc: "The new disabled guards skip the selection/code-copy cleanup block when a markdown widget becomes disabled during a drag; captureId and state.dragging remain stuck, blocking all other widgets.",
+    code: "if (selectable && !ctx->widget.disabled && ctx->widget.visible && ctx->isActiveLayer()) { ... }",
+    fix: "Run drag/code-copy/capture cleanup on disabled or inactive-layer transitions as well as WindowLostFocus, before the disabled guard."
+  },
+  {
+    id: "HOR-270", sev: "medium", cat: "Tables & overlay",
+    title: "Table column resize stays active under disabled/inactive table and ends on any MouseUp button",
+    file: "src/table_widget.cpp", lines: "530-573, 1035-1052",
+    desc: "tableBegin still applies persistent.resizingColumn deltas while the table is disabled or its layer is inactive, and the finish block ends an active resize on any MouseUp button rather than requiring the left button.",
+    code: "if (persistent.resizingColumn) { ...apply delta... }\nif (MouseUp || WindowLostFocus) { ...finish... }",
+    fix: "Cancel active resize and release owned capture when disabled or inactive before applying deltas, and only finish on left MouseUp or WindowLostFocus."
+  },
+  {
+    id: "HOR-271", sev: "medium", cat: "Widgets",
+    title: "Cancelled slider and circular-slider drags do not emit changeEnded",
+    file: "src/slider_widget.cpp; src/circularslider_widget.cpp", lines: "122-133, 71-83",
+    desc: "Drag cancellation on disable, layer deactivation or WindowLostFocus clears drag state/capture but does not set ctx->widget.changeEnded, unlike the normal MouseUp release path, so modified values lose their edit-end notification.",
+    code: `draggingKnob = false;
+pressed = false;
+windowReleaseCapture(); // no changeEnded = true`,
+    fix: "Set ctx->widget.changeEnded = true in both cancellation paths when an active drag is terminated."
+  },
+  {
+    id: "HOR-272", sev: "low", cat: "Widgets",
+    title: "Disabled keyboard-pressed button renders pressed for one frame",
+    file: "src/button_widget.cpp", lines: "345-362",
+    desc: "buttonBehavior computes pressed from keyboardPressedId before checking disabled; the disabled branch clears keyboardPressedId but returns with pressed still true for that frame.",
+    code: `ctx->widget.pressed = ... || ctx->keyboardPressedId == ctx->id;
+if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
+    fix: "Set ctx->widget.pressed = false when clearing keyboardPressedId in the disabled and inactive-layer branches."
+  },
+  {
+    id: "HOR-273", sev: "low", cat: "Widgets",
+    title: "Hierarchy drag auto-scroll ignores fractional widgetSetNextWidth",
+    file: "src/hierarchy_widget.cpp", lines: "78-82",
+    desc: "The auto-scroll width uses ctx->widget.nextWidth * scale unconditionally, whereas addWidget/scrollViewBegin treat nextWidth <= 1 as a fraction of layout width. Fractional widths make overWidget false and disable edge auto-scroll.",
+    code: `f32 viewWidth = ctx->widget.hasNextWidth ? ctx->widget.nextWidth * scale : ...;`,
+    fix: "Apply the same nextWidth > 1 ? nextWidth * scale : nextWidth * layout.width rule used by addWidget."
+  },
+  {
+    id: "HOR-274", sev: "low", cat: "Widgets",
+    title: "Disabled active tab measured with inactive disabled style and still draws accent line",
+    file: "src/tab_widget.cpp", lines: "145-240",
+    desc: "Initial tab measurement for a disabled tab always uses the inactive disabled element state even when the tab is active, while drawing later swaps to the active disabled state; font/border geometry can differ. The accent line check also ignores widget.disabled and draws on disabled active tabs.",
+    code: "if (ctx->widget.disabled) tabElemState = &tabInactiveElem.getState(Disabled);\nif (isActive && isFocused) { accent }",
+    fix: "Pick active/inactive disabled measurement state from selectedTabIndex/currentTabIndex and add !widget.disabled to the accent-line condition."
+  },
+  {
+    id: "HOR-275", sev: "medium", cat: "Scroll view",
+    title: "VirtualScrollInfo draws a duplicate ghost row when step-0 estimate differs from measured height",
+    file: "src/scrollview_widget.cpp", lines: "852-955",
+    desc: "Step 0 draws the first row at startIndex * estimateH. When measuredH differs from estimateH, step 1 detects misalignment and re-emits the same index starting at firstVisible, drawing it a second time at the corrected Y while the first draw command remains for that frame.",
+    code: "step0Aligned = fabsf(step0Y - expectedY) <= 0.5f; if (!step0Aligned) remainingStart = firstVisible;",
+    fix: "Avoid emitting the same row twice when step 0's placement is not aligned (e.g. defer/discard the step-0 draw or return only the suffix after the re-rendered item)."
+  },
+  {
+    id: "HOR-276", sev: "medium", cat: "Scroll view",
+    title: "scrollViewScrollToWidget shrinks scrollMax using partial content size in ordinary scroll views",
+    file: "src/scrollview_widget.cpp", lines: "82-95, 1077-1107",
+    desc: "When called before the scroll view's remaining content is submitted, contentSizeY/X are computed from the current pen distance and maxContentWidth so far. snapToItem updateScrollMax overwrites the full scrollMax with that partial size, clamping or resetting the scroll instead of scrolling to the requested widget.",
+    code: "f32 contentSizeY = std::max(svState.virtualSize.y, ctx->position.y - svLayout->savedPosition.y);",
+    fix: "Defer non-virtual snap requests until scrollViewEnd knows the full content size, or retain the previously measured full content extent."
+  },
+  {
+    id: "HOR-277", sev: "medium", cat: "Widgets",
+    title: "Active overlay-toolbar drag is not cancelled on focus loss or lost mouse release",
+    file: "src/overlay_toolbar_widget.cpp", lines: "923-945, 1022-1101, 1451-1551",
+    desc: "overlayToolbarsBegin cancels only pending drag state on WindowLostFocus and never clears toolbar->dragging/showDockPreview; active drags start without OS capture and only end on a delivered MouseUp. After alt-tab or release outside the window the toolbar keeps following the cursor with capture state asserted.",
+    code: "on WindowLostFocus: cancelOverlayToolbarPendingDrag(); // dragging toolbar state untouched",
+    fix: "Capture the window when a pending drag activates, cancel active dragging/showDockPreview on WindowLostFocus or lost left-button state, and release capture when ending."
+  },
+  {
+    id: "HOR-278", sev: "medium", cat: "Widgets",
+    title: "Hiding a floating overlay toolbar mid-drag leaks widget captureId",
+    file: "src/overlay_toolbar_widget.cpp", lines: "1003-1011, 1063-1070",
+    desc: "A floating toolbar drag sets activeToolbarId = 0; hiding that toolbar then only calls cancelOverlayToolbarPendingDrag when activeToolbarId matches, so dragCaptureId remains in ctx->widget.captureId and overlayToolbarBegin returns false skipping cleanup. captureId then blocks hover/click on every widget.",
+    code: "if (activeToolbarId == toolbar) cancelOverlayToolbarPendingDrag();",
+    fix: "Unconditionally clear toolbar dragging/showDockPreview and release captureId when it matches dragCaptureId in the hidden-toolbar cleanup."
+  },
+  {
+    id: "HOR-279", sev: "medium", cat: "Backends",
+    title: "Texture updateRectData backends advance clipped source rows with clipped width",
+    file: "backends/dx11_graphics.cpp; backends/dx12_graphics.cpp; backends/vulkan_graphics.cpp; backends/opengl_graphics.cpp", lines: "dx11:178-185; dx12:314-327; vulkan:436-454; opengl:143-146",
+    desc: "When updateRectData clips w/h to the remaining texture bounds, the source row pointer advances by the clipped w instead of the original rect.width. For a rect wider than remaining space, row 2+ read from the wrong pixel offset.",
+    code: "memcpy(dst, src, w * sizeof(Rgba32)); src += w * sizeof(Rgba32);",
+    fix: "Advance source by the original rect.width stride or require/reject oversized input rects explicitly."
+  },
+  {
+    id: "HOR-280", sev: "medium", cat: "Backends",
+    title: "OpenGL updateRectData casts non-finite rect coordinates before validation",
+    file: "backends/opengl_graphics.cpp", lines: "121-128",
+    desc: "OpenGLTexture::updateRectData converts rect.x/y/width/height to u32 without the finite/positive checks added to DX11/DX12/Vulkan. NaN or infinite layout values cause undefined float-to-unsigned behavior.",
+    code: "u32 x = (u32)rect.x; u32 w = (u32)rect.width;",
+    fix: "Reject non-finite or non-positive rect fields with std::isfinite and clamp in double precision before casting."
+  },
+  {
+    id: "HOR-281", sev: "medium", cat: "Widgets",
+    title: "Dropdown and combo slider push 64-bit WidgetId through u32 idPush overload",
+    file: "src/dropdown_widget.cpp; src/comboslider_widget.cpp", lines: "dropdown:189; comboslider:264",
+    desc: "idPush(WidgetId) resolves to idPush(u32), truncating the upper 32 bits before hashing. Dropdown child ids and combo slider element ids collide when widget ids share lower 32 bits.",
+    code: "idPush(comboId); // comboId is WidgetId, binds u32 idPush",
+    fix: "Push full WidgetId directly on ctx->idStack or add a WidgetId overload for idPush."
+  },
+  {
+    id: "HOR-282", sev: "medium", cat: "Encoding",
+    title: "utf8Length returns zero on malformed UTF-8, hiding password text entirely",
+    file: "backends/utfcpp.cpp; src/textinput_widget.cpp", lines: "utfcpp:104-117; textinput:459",
+    desc: "The new utf8Length catch returns 0 for any malformed sequence. Password rendering passes that length to buildMaskedString, so a non-empty password containing invalid UTF-8 draws zero mask characters and computes wrong caret width.",
+    code: "catch (const utf8::exception&) { return 0; }",
+    fix: "Return the count of valid leading code points or a byte-based fallback for malformed suffixes instead of zero."
+  },
+  {
+    id: "HOR-283", sev: "medium", cat: "Theme & atlas",
+    title: "stb rect pack passes zero atlas dimension to stbrp_init_target",
+    file: "backends/stb_rectpack.cpp", lines: "8-15",
+    desc: "packRects resizes nodes to atlasWidth and calls stbrp_init_target without rejecting atlasWidth == 0 or huge dimensions. With zero nodes the packer writes nodes[0].next/free_head out of bounds.",
+    code: "nodes.resize(atlasWidth); stbrp_init_target(&context, atlasWidth, atlasHeight, nodes.data(), nodes.size());",
+    fix: "Reject zero or out-of-range atlas dimensions before initializing the packer and leave packedOk false."
+  },
+  {
+    id: "HOR-284", sev: "high", cat: "Widgets",
+    title: "Lottie renderer recurses without depth or cycle guards",
+    file: "src/lottie_player_widget.cpp", lines: "2871-2877, 3019-3033",
+    desc: "Lottie precomposition rendering recursively calls renderLayers for assets referenced by refId and group shape rendering recurses on Type::Group with no visited set or depth limit. A cyclic or deeply nested document overflows the stack on the first frame.",
+    code: "renderLayers(asset.layers); ... case Type::Group: renderScope(nested);",
+    fix: "Track visited asset ids and/or enforce a maximum nesting depth, skipping recursion beyond the guard."
+  },
+  {
+    id: "HOR-285", sev: "low", cat: "Widgets",
+    title: "labelMultiline counts vertical widget padding twice",
+    file: "src/label_widget.cpp", lines: "103-112",
+    desc: "labelMultilineInternal passes textSize.height / ctx->scale + padding.y * 2 to addWidget, which then adds widget padding.y * 2 again in the normal height path, producing double vertical padding.",
+    code: "addWidget(textSize.height / ctx->scale + padding.y * 2.0f, false);",
+    fix: "Pass only textSize.height / ctx->scale to addWidget and let addWidget apply padding once."
   }
 ];
 
@@ -2452,7 +3350,100 @@ const FIXED_NOTES = {
   "HOR-188": "getCaretScreenPosition clamps the logical line before indexing lines[] when using a fallback visual line.",
   "HOR-189": "renderDrawArrow now draws the optional body line and a filled triangular arrow head using current renderer state.",
   "HOR-190": "Vulkan present moves/clears the cached draw submission after consuming it so skipped frames do not replay stale geometry.",
-  "HOR-191": "FreeType glyph rasterization handles bitmap.pitch and null buffers; font loads/init check setup errors and shutdown resets handles."
+  "HOR-191": "FreeType glyph rasterization handles bitmap.pitch and null buffers; font loads/init check setup errors and shutdown resets handles.",
+  "HOR-192": "The clear-button hit rect is computed only when the clear image is shown, enabled and hovered on the active layer; same state tracks press-on-clear across unfocused activation and clears only on a left MouseUp when both press and release hit the clear button.",
+  "HOR-193": "Collapsed selections keep selectionActive false on focus and MouseDown; dragging activates it only for a non-empty range, and deleteSelection returns early for empty ranges without marking a change.",
+  "HOR-194": "utf8Length null-checks its input and catches utf8::exception, returning 0 for malformed UTF-8.",
+  "HOR-195": "Removed the overlapping key.modifiers write from SDL_EVENT_TEXT_INPUT, leaving text bytes intact.",
+  "HOR-196": "DX11, DX12 and Vulkan updateRectData validate finite positive dimensions and non-negative coordinates, then clamp in 64-bit arithmetic before copying.",
+  "HOR-197": "VirtualScrollInfo step 1 skips the step-0 item only when it equals firstVisible, never clamps past-the-end ranges back onto the last item, and returns false when nothing remains.",
+  "HOR-198": "The multiline widget recomputes visual lines when forceLayoutUpdate is set, applying highlighting changes immediately.",
+  "HOR-199": "updateSyntaxHighlighting converts rules and keywords only when the source pointers are non-null and clears the owned vectors otherwise.",
+  "HOR-200": "Inspector numeric editing persists the edited buffer into map storage and commits from the latest text; resync from value is skipped while changeEndedId is pending for the widget.",
+  "HOR-201": "DX12 initialization checks root signature serialization/creation, shader compile results and blob pointers, and pipeline state creation, cleaning up and returning false on failure.",
+  "HOR-203": "A shared textInputClearButtonRect computes the centered clear-button rect from the clip rect, border, padding and image size for widget hover, state events and drawing; widget rendering no longer clears on press.",
+  "HOR-204": "SDL clipboardSetText returns text != nullptr && SDL_SetClipboardText(text), matching SDL3's success semantics.",
+  "HOR-205": "ScrollView border is scaled once, rectNoBorders shrinks by the scaled border, and horizontal content width is derived from the content origin.",
+  "HOR-206": "scrollViewBegin mirrors addWidget: nextWidth values above 1 are scaled pixels and values at or below 1 are fractions of layout width.",
+  "HOR-207": "snapToItem updates scrollMax from the current content and view sizes before snapping, returns whether the target was applied, and the pending index clears only on success.",
+  "HOR-208": "DockNode::removeWindow decrements selectedTabIndex when an earlier tab is erased, keeping the selected window stable before clamping.",
+  "HOR-209": "Splitter resize captures the window on press, releases on resize end, and cancels the resize via synthetic MouseUp on WindowLostFocus or when the left button is no longer down.",
+  "HOR-210": "Active and inactive tab branches apply the Disabled element state when the tab widget is disabled instead of overwriting it with hover/focus states.",
+  "HOR-211": "tab() preserves explicit ##/### IDs from setLabelAndId, uses position-scoped IDs for implicit same-title tabs, and draws/measures the stripped widgetLabel instead of the raw label.",
+  "HOR-212": "addWidget computes pixelWidth once from the original width mode without re-applying the fractional-to-layout conversion to the resulting pixel value.",
+  "HOR-213": "frameEnd cleanup mirrors popupClose for abandoned non-tooltip popups, decrementing layers and clearing owned focus/capture state.",
+  "HOR-214": "colorPickerInternal compares the entry and final colors to report actual changes; colorPickerPopup tracks live-picker and OK/apply changes instead of returning popupOpen.",
+  "HOR-215": "Integer combo sliders use a dedicated i32 value path with integer parsing, formatting, clamping and stepping without f32 round-trips; Escape cancels without writing back.",
+  "HOR-216": "Slider, circular slider, combo slider, vector editor and color picker drags capture the mouse, respond only to the initiating left button, check dragged-widget ownership, set changeEnded when cancelling active drags and restore cursor/capture on WindowLostFocus, disabling or deactivation; combo slider clears only its own pressed element id.",
+  "HOR-217": "Vector editor value drag updates the full-precision value by the mouse delta without re-parsing the formatted string, and reports modification only when the value changes.",
+  "HOR-218": "objectRefEditor Delete/Backspace handling requires a non-disabled widget on the active layer with the focused window.",
+  "HOR-219": "Disabled hierarchy rows skip mouse interactions and keyboard navigation, rename and expand/collapse operations.",
+  "HOR-220": "Hierarchy tracks the pressed row and button on MouseDown and emits clicked/rightClicked only for the matching release with capture ownership, clearing state on MouseUp or WindowLostFocus.",
+  "HOR-221": "List selection reads key modifiers from event.key on Key events and mouse modifiers from event.mouse on mouse events.",
+  "HOR-222": "List drag-drop requires a non-disabled active list and an owned pressed item to start a drag, preventing drags from disabled or inactive lists while allowing fast pointer movement off the source row.",
+  "HOR-223": "Progress text measurement uses the active font with a null guard, matching the font used for drawing.",
+  "HOR-224": "Both JSON state loaders wrap parsing and field conversions in try/catch for Json::Exception, parse into temporary state, and commit it only on complete successful load.",
+  "HOR-225": "Flowgraph group resize-handle hit testing only runs when no normal node was hit, so hidden background handles cannot steal clicks.",
+  "HOR-226": "Flowgraph rejects links involving group nodes and bounds-checks layout slot vectors consistently across hover, drawing, animation and pin rendering.",
+  "HOR-227": "Flowgraph ignores new MouseDown events while a drag is active, preserving drag state and capture until the initiating button release.",
+  "HOR-228": "Sequencer applies move deltas even with zero raw delta, restores original segment times directly without frame snapping at zero delta, and skips edge snapping when raw delta is zero.",
+  "HOR-229": "Sequencer edge snapping returns an explicit success boolean and uses FLT_MAX as the invalid snap-guide sentinel, supporting negative timeline times.",
+  "HOR-230": "Animation editor action handlers for AddKey and DeleteSelected are rejected while the same editor state has an active drag.",
+  "HOR-231": "Markdown adds codeLineSpacing between consecutive single-line Code blocks so line spacing applies to fenced and indented blocks.",
+  "HOR-232": "Markdown handles WindowLostFocus by clearing dragging/codeCopyArmed state and releasing owned capture.",
+  "HOR-233": "Markdown saves the widget ID after addWidget, restores ctx->id after contextMenuEnd, and derives find-bar IDs from the saved markdown ID.",
+  "HOR-234": "Perf profiler block selection requires the left mouse button, so right-click no longer selects a block or stops follow-latest.",
+  "HOR-235": "Animation editor, sequencer and perf profiler process drag MouseUp cleanup outside the !disabled guard and consume WindowLostFocus only when they had active drag/capture state; flowgraph has matching disabled MouseUp cleanup.",
+  "HOR-236": "VirtualScrollInfo step 0 positions the pen at startIndex * estimateH, persists the last measured item height across frames, and step 1 skips the emitted item only when it was already aligned at the measured Y.",
+  "HOR-237": "scrollViewBegin consumes pending width/customWidth flags so children do not reuse them; scrollViewEnd sets the saved scroll-view width for its final layout advance.",
+  "HOR-238": "Inspector uses a full WidgetId for scroll and group state and pushes the full-width ID directly on the id stack.",
+  "HOR-239": "popupClose and frameEnd popup cleanup deactivate focused text/multiline editor state and stop OS text input for non-tooltip popups.",
+  "HOR-240": "TableState captures the table's own disabled state in tableBegin and tableEnd uses it so resize cleanup still runs if the last cell widget is disabled.",
+  "HOR-241": "Table resize hover, start and guide drawing require the active layer, preventing resizing underneath popups.",
+  "HOR-242": "Tree keyboard activation is treated as a single toggle action; event.mouse.clickCount is only read for mouse events.",
+  "HOR-243": "Button keyboard press state is tracked across KeyDown/KeyUp via Context::keyboardPressedId, cleared on WindowLostFocus, and stale presses clear on focus loss or disable.",
+  "HOR-244": "Sequencer canvas MouseDown pan/selection handling requires runtime.dragType == None.",
+  "HOR-245": "Animation editor MouseDown handling requires runtime.dragType == None.",
+  "HOR-246": "Perf profiler pan and block-selection MouseDown paths require runtime.dragType == None.",
+  "HOR-247": "Plot3D stores the initiating dragButton and only ends orbit/pan drags on MouseUp of that button or WindowLostFocus.",
+  "HOR-248": "Spinner keeps the pending nextHeight flag for addWidget to consume as total widget height, while invalid pending heights are still cleared on early return.",
+  "HOR-249": "Vector editor cancels value drags when its layer becomes inactive and guards drag-update logic with ctx->isActiveLayer().",
+  "HOR-250": "Custom file dialog only reads mouse.clickCount for non-Key events so keyboard activation is not treated as a double click.",
+  "HOR-251": "Custom file dialog strips the leading root slash from any non-empty remainder, so '/' has only the root breadcrumb.",
+  "HOR-252": "MemoryStream::writeData returns early for any null data pointer, avoiding null pointer arithmetic for zero-length writes.",
+  "HOR-253": "Text and multiline editors only report changeEnded when the widget actually owned the active editor (textInput.id/state.id matches).",
+  "HOR-254": "Multiline mouse-move selectionActive is set only when selection start and end endpoints differ.",
+  "HOR-255": "Multiline outside-click dismissal records changeEndedId and the widget consumes it after addWidget, matching single-line behavior.",
+  "HOR-256": "PopupState snapshots global ids at popupBegin and only records focused/capture/editor ids as popup-owned when they change inside the popup; popupClose and frameEnd clear only matching owned state and queue changeEndedId on the actual editor state.",
+  "HOR-257": "ScrollView scales PaddingType::ScrollView once by ctx->scale in begin and end and uses the scaled padding consistently with the scaled border.",
+  "HOR-258": "Hierarchy captures widgetGetDisabled(), combines it with per-row Disabled flags in mouse, keyboard, drag and rename guards, and cancels active drags when disabled.",
+  "HOR-259": "Hierarchy keeps WidgetId widgetId = genId(id) and pushes the full-width id directly on the id stack instead of truncating to u32.",
+  "HOR-260": "Markdown guards manual selection, code-copy, link-click, keyboard and context-menu paths with !ctx->widget.disabled.",
+  "HOR-261": "Text and multiline editors only initialize mouse-drag state from the mouse position and capture the mouse when the edit was started by a mouse press; keyboard/programmatic focus clamps the existing caret without capture.",
+  "HOR-262": "Renderer only removes the artificial trailing empty line for text ending in '\\n' when !noWordWrap, preserving the single line height for noWordWrap text.",
+  "HOR-263": "labelMultiline computes available pixel width from pending nextWidth/customWidth rules with addWidget-compatible semantics before measuring, wrapping and drawing, and applies vertical widget padding once.",
+  "HOR-264": "ScrollView scrollbar thumb drags require the left mouse button for press and release and cancel draggingThumb state/capture on disable, layer deactivation or WindowLostFocus.",
+  "HOR-265": "addWidget records current-frame widget rects by WidgetId and scrollViewScrollToWidget resolves the target rect from that map when a non-zero id is provided in ordinary scroll views.",
+  "HOR-266": "Hierarchy clears consumed one-shot widget flags (hasNextWidth, hasCustomWidth, hasNextHeight, nextDisabled) before restoring its saved outer widget state.",
+  "HOR-267": "scrollViewBegin consumes pending widgetSetNextHeight/nextHeight into its total height and clears the flag before drawing children.",
+  "HOR-268": "Multiline editor keeps a local changeEnded flag from pending click-away, focus loss and Esc and writes it to ctx->widget.changeEnded after scrollViewEnd/layoutPop.",
+  "HOR-269": "Markdown runs drag, code-copy and capture cleanup when disabled or its layer becomes inactive, before the disabled interaction guard.",
+  "HOR-270": "Table cancels active column resize and releases owned capture when disabled or inactive before applying deltas, and finishes only on left MouseUp or WindowLostFocus.",
+  "HOR-271": "Slider and circular-slider drag cancellation on disable, layer deactivation or focus loss sets widget.changeEnded for already-modified values.",
+  "HOR-272": "buttonBehavior clears widget.pressed when clearing keyboardPressedId in disabled/inactive branches.",
+  "HOR-273": "Hierarchy drag auto-scroll uses the same fractional nextWidth semantics as addWidget and scrollViewBegin.",
+  "HOR-274": "Disabled active tabs are measured with the active disabled element state and disabled tabs no longer draw the active accent line.",
+  "HOR-275": "VirtualScrollInfo draws the step-0 measurement item off-screen and step 1 renders the complete visible range at corrected positions so no row is drawn twice.",
+  "HOR-276": "scrollViewScrollToWidget defers ordinary-scroll-view snapping to scrollViewEnd, applying pending bounds after final content sizes and scroll areas are known.",
+  "HOR-277": "Overlay toolbar pending/active drags capture the window, cancel active dragging and dock previews on WindowLostFocus or lost left button, and release capture on completion.",
+  "HOR-278": "Hiding a floating overlay toolbar mid-drag clears dragging/showDockPreview and releases owned drag capture; hidden pending-drag cleanup also releases its capture.",
+  "HOR-279": "DX11, DX12, Vulkan and OpenGL updateRectData paths use the original rect.width source row stride or length while writing only clipped destination pixels.",
+  "HOR-280": "OpenGLTexture::updateRectData rejects non-finite or non-positive rect fields and checks bounds in double precision before converting to unsigned coordinates.",
+  "HOR-281": "Public idPush now takes WidgetId instead of u32, preserving the full 64-bit widget id when generating child ids.",
+  "HOR-282": "utf8Length counts valid code points incrementally and falls back to counting each malformed byte so password masking never collapses to zero.",
+  "HOR-283": "packRects rejects null rects, zero or out-of-range atlas dimensions or rect counts before initializing stb_rect_pack and clears packedOk on rejected rects.",
+  "HOR-284": "Lottie renderLayers, renderScope and collectGeometry enforce depth limits and track active asset ids to break precomposition cycles.",
+  "HOR-285": "labelMultiline passes only text height to addWidget so widget padding is applied once."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

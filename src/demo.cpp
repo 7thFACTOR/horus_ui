@@ -13,6 +13,7 @@
 #include <functional>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846f
@@ -586,6 +587,19 @@ struct DemoState
 	bool sequencerInitialized = false;
 	bool expandSequencer = false;
 	bool disableSequencer = false;
+
+	// Lottie player
+	bool expandLottie = false;
+	bool disableLottie = false;
+	bool lottieInitialized = false;
+	std::vector<HLottieAnimation> lottieAnimations;
+	std::vector<LottiePlayerState> lottieStates;
+	std::vector<std::string> lottieNames;
+	std::vector<std::string> lottieFiles;
+	std::string lottieFolder;
+	std::filesystem::file_time_type lottieFolderTime;
+	bool lottieFolderTimeValid = false;
+	i32 lottieSelected = 0;
 
 	// Performance profiler
 	PerfProfilerState perfProfilerState;
@@ -2184,6 +2198,110 @@ static void demoInitSequencer(SequencerState& state)
 	addTrack("VFX", Color::fromU8(220, 120, 180));
 	addSegment(state.tracks.back(), 1.0f, 2.5f, "sparks");
 	addSegment(state.tracks.back(), 5.0f, 7.0f, "smoke");
+}
+
+static std::string demoFindLottieFolder()
+{
+	const char* candidates[] = { "../examples/lottie", "examples/lottie", "../../examples/lottie" };
+
+	for (const char* candidate : candidates)
+	{
+		std::error_code ec;
+
+		if (std::filesystem::is_directory(candidate, ec))
+			return candidate;
+	}
+
+	return "";
+}
+
+static std::string demoLottieDisplayName(const std::string& fileName)
+{
+	std::string name = std::filesystem::path(fileName).stem().string();
+
+	for (char& c : name)
+	{
+		if (c == '_' || c == '-')
+			c = ' ';
+	}
+
+	if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
+		name[0] = (char)(name[0] - 'a' + 'A');
+
+	return name;
+}
+
+static void demoLoadLottieExamples(DemoState& demo)
+{
+	std::string selectedFile;
+
+	if (demo.lottieSelected >= 0 && demo.lottieSelected < (i32)demo.lottieFiles.size())
+		selectedFile = demo.lottieFiles[demo.lottieSelected];
+
+	for (HLottieAnimation animation : demo.lottieAnimations)
+	{
+		if (animation)
+			lottieAnimationDestroy(animation);
+	}
+
+	demo.lottieAnimations.clear();
+	demo.lottieStates.clear();
+	demo.lottieNames.clear();
+	demo.lottieFiles.clear();
+	demo.lottieSelected = 0;
+	demo.lottieFolder = demoFindLottieFolder();
+	demo.lottieFolderTimeValid = false;
+
+	if (demo.lottieFolder.empty())
+		return;
+
+	std::vector<std::filesystem::path> paths;
+	std::error_code ec;
+
+	for (const auto& entry : std::filesystem::directory_iterator(demo.lottieFolder, std::filesystem::directory_options::skip_permission_denied, ec))
+	{
+		std::error_code entryError;
+
+		if (!entry.is_regular_file(entryError))
+			continue;
+
+		std::string extension = entry.path().extension().string();
+
+		for (char& c : extension)
+		{
+			if (c >= 'A' && c <= 'Z')
+				c = (char)(c - 'A' + 'a');
+		}
+
+		if (extension == ".json")
+			paths.push_back(entry.path());
+	}
+
+	std::sort(paths.begin(), paths.end(), [](const std::filesystem::path& left, const std::filesystem::path& right)
+	{
+		return left.filename().string() < right.filename().string();
+	});
+
+	for (const std::filesystem::path& path : paths)
+	{
+		HLottieAnimation animation = lottieAnimationLoadFromFile(path.string().c_str());
+
+		if (!animation)
+			continue;
+
+		std::string fileName = path.filename().string();
+
+		demo.lottieAnimations.push_back(animation);
+		demo.lottieStates.push_back(LottiePlayerState());
+		demo.lottieFiles.push_back(fileName);
+		demo.lottieNames.push_back(demoLottieDisplayName(fileName));
+
+		if (!selectedFile.empty() && fileName == selectedFile)
+			demo.lottieSelected = (i32)demo.lottieFiles.size() - 1;
+	}
+
+	demo.lottieFolderTime = std::filesystem::last_write_time(demo.lottieFolder, ec);
+	demo.lottieFolderTimeValid = !ec;
 }
 } // namespace
 
@@ -4307,6 +4425,94 @@ void showDemo()
 		sameLine();
 		spinner(SpinnerStyle::Dots, 0.0f, -1.0f);
 
+		expandableEnd();
+	}
+
+	// ------------------------------------------------------------------
+	// lottie player
+	// ------------------------------------------------------------------
+	if (expandableBegin("Lottie Player", &demo.expandLottie))
+	{
+		check("Disable##Lottie", &demo.disableLottie);
+		widgetPushDisabled(demo.disableLottie);
+
+		if (!demo.lottieInitialized)
+		{
+			demo.lottieInitialized = true;
+			demoLoadLottieExamples(demo);
+		}
+		else if (demo.lottieFolderTimeValid && !demo.lottieFolder.empty())
+		{
+			std::error_code ec;
+			auto folderTime = std::filesystem::last_write_time(demo.lottieFolder, ec);
+
+			if (!ec && folderTime != demo.lottieFolderTime)
+				demoLoadLottieExamples(demo);
+		}
+
+		if (button("Reload##Lottie"))
+			demoLoadLottieExamples(demo);
+
+		if (!demo.lottieNames.empty())
+		{
+			std::vector<const char*> namePointers;
+
+			namePointers.reserve(demo.lottieNames.size());
+
+			for (const std::string& name : demo.lottieNames)
+				namePointers.push_back(name.c_str());
+
+			sameLine();
+			dropdown("##lottieExample", demo.lottieSelected, namePointers.data(), (u32)namePointers.size());
+			demo.lottieSelected = std::clamp(demo.lottieSelected, 0, (i32)demo.lottieAnimations.size() - 1);
+
+			HLottieAnimation animation = demo.lottieAnimations[demo.lottieSelected];
+			LottiePlayerState* state = &demo.lottieStates[demo.lottieSelected];
+
+			sameLine();
+			check("Play##Lottie", &state->playing);
+			sameLine();
+			check("Loop##Lottie", &state->loop);
+
+			f32 duration = lottieAnimationGetDuration(animation);
+
+			label("Speed:");
+			sameLine();
+			widgetSetNextWidth(120.0f);
+			comboSliderFloatRanged(&state->speed, -3.0f, 3.0f, 0.01f, 0.1f, "%.2f", nullptr, "##lottieSpeed");
+
+			if (duration > 0.0f)
+			{
+				label("Time:");
+				sameLine();
+
+				if (sliderFloat("##lottieTime", 0.0f, duration, state->time))
+					state->playing = false;
+			}
+
+			char info[256];
+
+			snprintf(info, sizeof(info), "%s: %.0f x %.0f, %.2f fps, %.2f s (%u frames)",
+				demo.lottieNames[demo.lottieSelected].c_str(),
+				lottieAnimationGetWidth(animation),
+				lottieAnimationGetHeight(animation),
+				lottieAnimationGetFrameRate(animation),
+				duration,
+				(u32)lottieAnimationGetTotalFrames(animation));
+			label(info);
+
+			if (lottiePlayer("##lottiePlayer", animation, state, 320.0f))
+				state->playing = !state->playing;
+
+			label("Click the animation to pause or resume playback.");
+			label("Lottie support is limited: unsupported features such as text, images, masks, effects, blend modes, merge paths and expressions are skipped.");
+		}
+		else
+		{
+			label("No .json Lottie animations found. Add files to examples/lottie and click Reload.");
+		}
+
+		widgetPopDisabled();
 		expandableEnd();
 	}
 

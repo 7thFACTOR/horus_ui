@@ -94,6 +94,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	bool recomputeKnobRect = false;
 
 	if (ctx->event.type == InputEvent::Type::MouseDown
+		&& ctx->event.mouse.button == MouseButton::Left
 		&& !ctx->slider.draggingKnob
 		&& !ctx->widget.disabled
 		&& ctx->isActiveLayer()
@@ -107,6 +108,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		}
 		else if (ctx->widget.rect.contains(ctx->mousePosition))
 		{
+			windowSetCapture();
 			ctx->slider.draggingKnob = true;
 			ctx->slider.dragDelta.x = 0;
 			f32 t = valueWidth > 0.0f ? (ctx->mousePosition.x - ctx->widget.rect.x) / valueWidth : 0.0f;
@@ -115,6 +117,20 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 			recomputeKnobRect = true;
 			wasModified = true;
 		}
+	}
+
+	if (ctx->slider.draggingKnob
+		&& (ctx->widget.captureId == ctx->id || ctx->id == ctx->widget.focusedId)
+		&& (ctx->widget.disabled
+			|| !ctx->isActiveLayer()
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+	{
+		ctx->slider.draggingKnob = false;
+		ctx->widget.pressed = false;
+		ctx->widget.changeEnded = true;
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
 	}
 
 	if (ctx->slider.draggingKnob
@@ -138,12 +154,17 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	}
 
 	if (ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left
 		&& ctx->slider.draggingKnob
+		&& (ctx->id == ctx->widget.focusedId || ctx->widget.captureId == ctx->id)
 		&& ctx->isActiveLayer()
 		&& !ctx->widget.disabled)
 	{
 		ctx->slider.draggingKnob = false;
-		windowReleaseCapture();
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
+
 		ctx->widget.changeEnded = true;
 	}
 

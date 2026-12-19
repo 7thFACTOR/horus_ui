@@ -49,6 +49,12 @@ bool textInputMultiline(
 	addWidget(totalHeight / ctx->scale, false);
 	buttonBehavior();
 
+	// report edit end for the widget whose editor was dismissed by clicking outside
+	bool changeEnded = state.changeEndedId == ctx->id;
+
+	if (changeEnded)
+		state.changeEndedId = 0;
+
 	// pre-calculate scroll ID for focus checks
 	std::string scrollIdName = std::string(id) + ".scroller";
 	WidgetId scrollId = genId(scrollIdName.c_str());
@@ -57,19 +63,19 @@ bool textInputMultiline(
 	// is focused/clicked (otherwise the persisted offset is never read back)
 	state.scrollId = scrollId;
 
-	if (ctx->focusChanged && ctx->id != ctx->widget.focusedId && ctx->widget.focusedId != state.scrollId)
+	if (ctx->focusChanged
+		&& ctx->id != ctx->widget.focusedId
+		&& ctx->widget.focusedId != state.scrollId
+		&& state.id == ctx->id)
 	{
-		ctx->widget.changeEnded = true;
+		changeEnded = true;
 
 		// focus moved away from this editor, stop the OS text input
-		if (state.id == ctx->id)
-		{
-			state.id = 0;
-			ctx->activeMultilineInputId = 0;
-			state.composing = false;
-			state.compositionText.clear();
-			ctx->settings.services.stopTextInput();
-		}
+		state.id = 0;
+		ctx->activeMultilineInputId = 0;
+		state.composing = false;
+		state.compositionText.clear();
+		ctx->settings.services.stopTextInput();
 	}
 
 	auto bodyElemState = &bodyElem->normalState();
@@ -109,7 +115,7 @@ bool textInputMultiline(
 			ctx->settings.services.stopTextInput();
 			isEditingThis = false;
 			ctx->widget.focusedId = 0;
-			ctx->widget.changeEnded = true;
+			changeEnded = true;
 			ctx->widget.pressed = false;
 		}
 	}
@@ -198,18 +204,32 @@ bool textInputMultiline(
 		else
 		{
 			state.selectionActive = false;
-			state.ensureCaretVisible();
-			state.getCharIndexAtPoint(ctx->mousePosition);
-			state.mouseDown = true;
-			state.mouseDownSelectionStartLine = state.currentLine;
-			state.mouseDownSelectionStartColumn = state.caretColumn;
-			// reset selection start/end to current cursor position to ensure drag selection starts correctly
-			state.selectionStartLine = state.selectionEndLine = state.currentLine;
-			state.selectionStartColumn = state.selectionEndColumn = state.caretColumn;
-			state.mouseMoved = false;
-			state.selectingWithMouse = false;
-			state.ensureCaretVisible();
-			windowSetCapture();
+
+			if (ctx->widget.pressed)
+			{
+				state.ensureCaretVisible();
+				state.getCharIndexAtPoint(ctx->mousePosition);
+				state.mouseDown = true;
+				state.mouseDownSelectionStartLine = state.currentLine;
+				state.mouseDownSelectionStartColumn = state.caretColumn;
+				// reset selection start/end to current cursor position to ensure drag selection starts correctly
+				state.selectionStartLine = state.selectionEndLine = state.currentLine;
+				state.selectionStartColumn = state.selectionEndColumn = state.caretColumn;
+				state.mouseMoved = false;
+				state.selectingWithMouse = false;
+				state.ensureCaretVisible();
+				windowSetCapture();
+			}
+			else
+			{
+				state.clampCaretAndSelection();
+				state.selectionStartLine = state.selectionEndLine = state.currentLine;
+				state.selectionStartColumn = state.selectionEndColumn = state.caretColumn;
+				state.mouseDown = false;
+				state.mouseMoved = false;
+				state.selectingWithMouse = false;
+				state.ensureCaretVisible();
+			}
 		}
 
 		// anchor the OS IME composition/candidate window at the caret position
@@ -284,7 +304,7 @@ bool textInputMultiline(
 
 	f32 effectiveWidth = std::floor(clipRect.width - indicatorMargin - vBarWidth);
 
-	if (state.textChanged || std::abs(state.lastLayoutWidth - effectiveWidth) > 0.5f || state.visualLines.empty())
+	if (state.textChanged || std::abs(state.lastLayoutWidth - effectiveWidth) > 0.5f || state.visualLines.empty() || state.forceLayoutUpdate)
 	{
 		state.computeVisualLines(bodyElemState->font, effectiveWidth, rangeHighlights, rangeHighlightCount, keywords, keywordCount);
 		state.lastLayoutWidth = effectiveWidth;
@@ -1173,6 +1193,7 @@ bool textInputMultiline(
 	state.textChanged = false;
 	state.firstDirtyLine = -1;
 	state.forceLayoutUpdate = false;
+	ctx->widget.changeEnded = changeEnded;
 	
 	return changed;
 }

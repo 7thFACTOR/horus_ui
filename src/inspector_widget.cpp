@@ -295,7 +295,11 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 	std::string& buffer = ctx->inspectorTextBuffers[widgetId];
 
 	// keep the buffer in sync with the value unless the input is being edited
-	if (ctx->widget.focusedId != widgetId)
+	// or editing just ended this frame (so the persisted edit can be committed)
+	if (ctx->widget.focusedId != widgetId
+		&& !ctx->focusChanged
+		&& ctx->textInput.changeEndedId != widgetId
+		&& ctx->textInput.id != widgetId)
 	{
 		char text[64];
 		const char* format = inspectorFloatFormatIsSafe(formatStr) ? formatStr : "%.6g";
@@ -338,6 +342,10 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 		: TextInputFlags::None;
 
 	textInput(id, bufferText, sizeof(bufferText), inputFlags);
+
+	// persist the edited text so focus loss does not discard the last edit
+	if (buffer != bufferText)
+		buffer = bufferText;
 
 	if (widgetIsChangeEnded())
 	{
@@ -649,7 +657,7 @@ void inspector(const InspectorParams& params)
 	if (widgetHeight <= 0.0f)
 		return;
 
-	u32 inspectorId = genId(params.id);
+	WidgetId inspectorId = genId(params.id);
 
 	Point scrollOffset = params.scrollOffset ? *params.scrollOffset : ctx->inspectorScrollState[inspectorId];
 
@@ -693,7 +701,7 @@ void inspector(const InspectorParams& params)
 				else
 				{
 					// internal expansion state, expanded by default
-					idPush(inspectorId);
+					ctx->idStack.push_back(inspectorId);
 					WidgetId groupId = genId(group.name);
 					auto iter = ctx->inspectorGroupExpanded.find(groupId);
 

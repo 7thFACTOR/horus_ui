@@ -6,6 +6,9 @@ namespace hui
 struct TextInputState
 {
 	WidgetId id = 0;
+	WidgetId changeEndedId = 0;
+	bool mouseDownOnClear = false;
+	bool disabled = false;
 	bool editNow = false;
 
 	struct EditKeyShiftInfo

@@ -946,17 +946,40 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 		}
 	}
 
+	if (event.type == InputEvent::Type::WindowLostFocus)
+	{
+		bool hadActiveState = runtime.dragType != PerfProfilerWidgetState::DragType::None
+			|| runtime.pressedToolbarButton >= 0
+			|| ctx->widget.captureId == perfProfilerId;
+
+		runtime.dragType = PerfProfilerWidgetState::DragType::None;
+		runtime.pressedToolbarButton = -1;
+		endCapture();
+
+		if (hadActiveState)
+			consumed = true;
+	}
+	else if (event.type == InputEvent::Type::MouseUp && runtime.dragType != PerfProfilerWidgetState::DragType::None
+		&& event.mouse.button == runtime.dragButton)
+	{
+		runtime.dragType = PerfProfilerWidgetState::DragType::None;
+		endCapture();
+		consumed = true;
+	}
+	else if (disabled
+		&& event.type == InputEvent::Type::MouseUp
+		&& event.mouse.button == MouseButton::Left
+		&& runtime.pressedToolbarButton >= 0)
+	{
+		runtime.pressedToolbarButton = -1;
+		endCapture();
+		consumed = true;
+	}
+
 	if (!disabled)
 	{
-		if (event.type == InputEvent::Type::WindowLostFocus)
-		{
-			runtime.dragType = PerfProfilerWidgetState::DragType::None;
-			runtime.pressedToolbarButton = -1;
-			endCapture();
-			consumed = true;
-		}
-
-		if (event.type == InputEvent::Type::MouseDown
+		if (!consumed
+			&& event.type == InputEvent::Type::MouseDown
 			&& event.mouse.button == MouseButton::Left
 			&& hoveredToolbarButton >= 0)
 		{
@@ -1050,7 +1073,9 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			}
 		}
 
-		if (!consumed && event.type == InputEvent::Type::MouseDown && mouseInWidget
+		if (!consumed
+			&& runtime.dragType == PerfProfilerWidgetState::DragType::None
+			&& event.type == InputEvent::Type::MouseDown && mouseInWidget
 			&& (canvasRect.contains(mouse) || rulerRect.contains(mouse)))
 		{
 			if (event.mouse.button == MouseButton::Middle)
@@ -1081,14 +1106,6 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 
 			state->scrollY = runtime.dragStartScrollY - deltaY;
 			changed = true;
-			consumed = true;
-		}
-
-		if (event.type == InputEvent::Type::MouseUp && runtime.dragType != PerfProfilerWidgetState::DragType::None
-			&& event.mouse.button == runtime.dragButton)
-		{
-			runtime.dragType = PerfProfilerWidgetState::DragType::None;
-			endCapture();
 			consumed = true;
 		}
 	}
@@ -1460,9 +1477,11 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 	ctx->renderer.popClipRect();
 
 	// click and pan in the graph (the layout above is current for this frame)
-	if (!disabled && !consumed && event.type == InputEvent::Type::MouseDown && mouseInWidget && canvasRect.contains(mouse))
+	if (!disabled && !consumed
+		&& runtime.dragType == PerfProfilerWidgetState::DragType::None
+		&& event.type == InputEvent::Type::MouseDown && mouseInWidget && canvasRect.contains(mouse))
 	{
-		if (hoveredBlock >= 0)
+		if (hoveredBlock >= 0 && event.mouse.button == MouseButton::Left)
 		{
 			if (state->selectedBlock != hoveredBlock)
 			{

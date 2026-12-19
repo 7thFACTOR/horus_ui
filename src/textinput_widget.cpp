@@ -8,6 +8,8 @@
 
 namespace hui
 {
+Rect textInputClearButtonRect(const Rect& clipRect, const ThemeElement::State& elemState, const Point& padding, f32 scale);
+
 // fills out with count copies of the mask string, never overflowing outSize
 static void buildMaskedString(char* out, size_t outSize, const char* passwordChar, size_t count)
 {
@@ -60,63 +62,28 @@ bool textInput(
 	ctx->id = genId(id);
 	addWidget(std::max(bodyElem->normalState().height, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 
+	// report edit end for the widget whose editor was dismissed by clicking outside
+	if (ctx->textInput.changeEndedId == ctx->id)
+	{
+		ctx->widget.changeEnded = true;
+		ctx->textInput.changeEndedId = 0;
+	}
+
 	// always run button behavior so hover state is updated even when focusChanged is set
 	buttonBehavior();
 
 	if (ctx->focusChanged
-		&& ctx->id != ctx->widget.focusedId)
+		&& ctx->id != ctx->widget.focusedId
+		&& ctx->textInput.id == ctx->id)
 	{
 		ctx->widget.changeEnded = true;
 
 		// focus moved away from this editor, stop the OS text input
-		if (ctx->textInput.id == ctx->id)
-		{
-			ctx->textInput.id = 0;
-			ctx->textInput.editNow = false;
-			ctx->textInput.composing = false;
-			ctx->textInput.compositionText.clear();
-			ctx->settings.services.stopTextInput();
-		}
-	}
-
-	// show the clear image when requested by the flag or when a hint is provided,
-	// and the current text is not empty
-	bool showClearImage = (has(flags, TextInputFlags::ShowClearButton) || defaultText) && text && text[0];
-
-	// compute clear-filter hit rect here as well so the clear image can be hovered
-	// even when the field is not focused (processEvent is only called for active editor).
-	if (showClearImage)
-	{
-		Rect clearFilterRc = ctx->widget.rect;
-		auto& clearElemState = bodyTextFilterClearImageElem.normalState();
-		clearFilterRc.x = ctx->widget.rect.right() - (clearElemState.border + padding.x) * ctx->scale - clearElemState.image->width * ctx->scale;
-		clearFilterRc.width = clearElemState.image->width * ctx->scale;
-		clearFilterRc.height = clearElemState.image->height * ctx->scale;
-
-		// contextUpdate hover flag based on global mouse position
-		ctx->textInput.clearFilterHovered = clearFilterRc.contains(ctx->mousePosition) && ctx->hoveringThisWindow;
-	}
-	else
-	{
-		ctx->textInput.clearFilterHovered = false;
-	}
-
-	if (!ctx->widget.disabled && ctx->widget.pressed && ctx->textInput.clearFilterHovered)
-	{
-		if (text)
-		{
-			text[0] = 0;
-
-			if (ctx->textInput.id == ctx->id)
-			{
-				ctx->textInput.text.clear();
-				ctx->textInput.caretPosition = 0;
-				ctx->textInput.selectionActive = false;
-			}
-
-			ctx->textInput.textChanged = true;
-			forceRepaint();
-		}
+		ctx->textInput.id = 0;
+		ctx->textInput.editNow = false;
+		ctx->textInput.composing = false;
+		ctx->textInput.compositionText.clear();
+		ctx->settings.services.stopTextInput();
 	}
 
 	auto bodyElemState = &bodyElem->normalState();
@@ -139,6 +106,22 @@ bool textInput(
 		ctx->widget.rect.y + (bodyElemState->border + padding.y) * ctx->scale,
 		ctx->widget.rect.width - (bodyElemState->border + padding.x) * 2.0f * ctx->scale,
 		ctx->widget.rect.height - (bodyElemState->border + padding.y) * 2.0f * ctx->scale);
+
+	// show the clear image when requested by the flag or when a hint is provided,
+	// and the current text is not empty
+	bool showClearImage = (has(flags, TextInputFlags::ShowClearButton) || defaultText) && text && text[0];
+
+	// compute the clear-filter hit rect with the same shared rect used for drawing,
+	// even when the field is not focused (processEvent is only called for active editor)
+	if (showClearImage && !ctx->widget.disabled)
+	{
+		Rect clearFilterRc = textInputClearButtonRect(clipRect, bodyTextFilterClearImageElem.normalState(), padding, ctx->scale);
+		ctx->textInput.clearFilterHovered = clearFilterRc.contains(ctx->mousePosition) && ctx->hoveringThisWindow && ctx->isActiveLayer();
+	}
+	else
+	{
+		ctx->textInput.clearFilterHovered = false;
+	}
 
 	// the selection and the caret share the same vertical extent, the theme can
 	// enlarge it over the inner area for themes with a large body border
@@ -222,6 +205,7 @@ bool textInput(
 		isEditingThis = true;
 		ctx->textInput.selectAllOnFocus = true;
 		ctx->textInput.firstMouseDown = true;
+		ctx->textInput.mouseDownOnClear = ctx->textInput.clearFilterHovered;
 	}
 
 	// keep the active editor's layout state in sync every frame so moving or
@@ -236,6 +220,7 @@ bool textInput(
 		ctx->textInput.clipRect = clipRect;
 		ctx->textInput.maxTextLength = maxLength;
 		ctx->textInput.flags = flags;
+		ctx->textInput.disabled = ctx->widget.disabled;
 	}
 
 	if (ctx->textInput.editNow && ctx->textInput.id == ctx->id)
@@ -245,22 +230,36 @@ bool textInput(
 		ctx->settings.services.utf8To32(text, ctx->textInput.text);
 		ctx->settings.services.utf8To32(defaultText, ctx->textInput.defaultText);
 
-		if (ctx->textInput.selectAllOnFocus && has(flags, TextInputFlags::AutoSelectAll))
+		if (!ctx->textInput.mouseDownOnClear
+			&& ctx->textInput.selectAllOnFocus
+			&& has(flags, TextInputFlags::AutoSelectAll))
 		{
 			ctx->textInput.selectAll();
 		}
 		else
 		{
-			ctx->textInput.selectionActive = true;
-			ctx->textInput.caretPosition = ctx->textInput.getCharIndexAtX(ctx->mousePosition.x);
+			ctx->textInput.selectionActive = false;
+
+			if (ctx->widget.pressed)
+			{
+				ctx->textInput.caretPosition = ctx->textInput.getCharIndexAtX(ctx->mousePosition.x);
+				ctx->textInput.mouseDown = true;
+				ctx->textInput.mouseDownSelectionBegin = ctx->textInput.caretPosition;
+				ctx->textInput.mouseMoved = false;
+				ctx->textInput.selectingWithMouse = false;
+				windowSetCapture();
+			}
+			else
+			{
+				ctx->textInput.caretPosition = std::min(ctx->textInput.caretPosition, (i32)ctx->textInput.text.size());
+				ctx->textInput.mouseDown = false;
+				ctx->textInput.mouseMoved = false;
+				ctx->textInput.selectingWithMouse = false;
+			}
+
 			ctx->textInput.selectionBegin = ctx->textInput.caretPosition;
 			ctx->textInput.selectionEnd = ctx->textInput.caretPosition;
-			ctx->textInput.mouseDown = true;
-			ctx->textInput.mouseDownSelectionBegin = ctx->textInput.caretPosition;
-			ctx->textInput.mouseMoved = false;
-			ctx->textInput.selectingWithMouse = false;
 			ctx->textInput.computeScrollAmount();
-			windowSetCapture();
 		}
 
 		// anchor the OS IME composition/candidate window at the caret position
@@ -619,11 +618,11 @@ bool textInput(
 		else
 			state = &bodyTextFilterClearImageElem.normalState();
 
+		Rect clearFilterRc = textInputClearButtonRect(clipRect, bodyTextFilterClearImageElem.normalState(), padding, ctx->scale);
+
 		ctx->renderer.cmdSetColor(state->color);
 		ctx->renderer.cmdDrawImage(state->image,
-			Point(
-				clipRect.right() - (state->border + padding.x) * ctx->scale - state->image->width * ctx->scale,
-				clipRect.y + (clipRect.height - state->image->height * ctx->scale) / 2.0f),
+			Point(clearFilterRc.x, clearFilterRc.y),
 			ctx->scale);
 	}
 

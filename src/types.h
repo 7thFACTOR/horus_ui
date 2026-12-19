@@ -361,6 +361,7 @@ struct VectorEditorState
 	Point lastMousePos;
 	Point hiddenCursorPos;
 	WidgetId draggedId = 0;
+	WidgetId draggedEditorId = 0;
 	static const size_t maxStrSize = 50;
 	char strX[maxStrSize] = { 0 };
 	char strY[maxStrSize] = { 0 };
@@ -599,6 +600,7 @@ struct TableState
 	TablePersistentState* persistent = nullptr;
 	u32 currentColumn = 0;
 	WidgetId id = 0;
+	bool disabled = false;
 	std::string idString; // the caller id, used to scope the internal scroll view id
 	Rect headerRect;
 	Rect tableRect;
@@ -668,6 +670,14 @@ struct PopupState
 	bool layerIncremented = false;
 	size_t drawCmdStart = 0;
 	bool discardDrawCommands = false;
+	WidgetId lastFocusedId = 0;
+	WidgetId lastCaptureId = 0;
+	WidgetId lastTextInputId = 0;
+	WidgetId lastMultilineInputId = 0;
+	WidgetId beginFocusedId = 0;
+	WidgetId beginCaptureId = 0;
+	WidgetId beginTextInputId = 0;
+	WidgetId beginMultilineInputId = 0;
 };
 
 struct CircularSliderState
@@ -717,6 +727,10 @@ struct ScrollViewState
 	Point scrollOffset;
 	Point appliedScrollOffset;
 	Point lastMousePos;
+	bool pendingScrollToWidget = false;
+	ScrollToItemBounds pendingScrollBoundsY;
+	ScrollToItemBounds pendingScrollBoundsX;
+	ScrollToItemSnapMode pendingScrollMode = ScrollToItemSnapMode::Minimal;
 
 	// Transient layout data (reset/set every frame in scrollViewBegin)
 	WidgetId id = 0;
@@ -978,6 +992,8 @@ struct AnimationEditorKeyDragItem
 
 struct AnimationEditorWidgetState
 {
+	AnimationEditorState* state = nullptr;
+
 	enum class DragType
 	{
 		None,
@@ -1051,7 +1067,7 @@ struct SequencerWidgetState
 	Point boxStart;
 	Point boxEnd;
 	i32 pressedToolbarButton = -1;
-	f32 snapGuideTime = -1;
+	f32 snapGuideTime = FLT_MAX;
 	f32 pushAppliedDelta = 0;
 	std::vector<SequencerSegmentDragItem> dragItems;
 };
@@ -1274,6 +1290,7 @@ struct Plot3DWidgetState
 	f32 zoom = 1.0f;
 	Point pan = { 0, 0 };
 	DragMode dragMode = DragMode::None;
+	MouseButton dragButton = MouseButton::Left;
 	Point dragStartMouse;
 	f32 dragStartYaw = 0.0f;
 	f32 dragStartPitch = 0.0f;

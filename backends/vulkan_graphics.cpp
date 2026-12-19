@@ -3,6 +3,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <string.h>
+#include <cmath>
+#include <limits>
 #include <SDL3/SDL_vulkan.h>
 #include <vector>
 #include <map>
@@ -411,24 +413,33 @@ void VulkanTexture::updateData(Rgba32* pixels)
 
 void VulkanTexture::updateRectData(const Rect& rect, Rgba32* pixels)
 {
-	if (!device || !pixels || width == 0 || height == 0) return;
+	if (!device || !pixels || width == 0 || height == 0
+		|| !std::isfinite(rect.x) || !std::isfinite(rect.y)
+		|| !std::isfinite(rect.width) || !std::isfinite(rect.height)
+		|| rect.width <= 0.0f || rect.height <= 0.0f
+		|| rect.x < 0.0f || rect.y < 0.0f)
+		return;
+
+	if ((f64)rect.x >= (f64)width || (f64)rect.y >= (f64)height)
+		return;
+
+	if ((f64)rect.width >= (f64)((std::numeric_limits<size_t>::max)() / sizeof(Rgba32)))
+		return;
 
 	u32 x = (u32)rect.x;
 	u32 y = (u32)rect.y;
-	u32 w = (u32)rect.width;
-	u32 h = (u32)rect.height;
 
-	if (x + w > width || y + h > height)
-	{
-		if (x >= width || y >= height) return;
-		if (x + w > width) w = width - x;
-		if (y + h > height) h = height - y;
-	}
+	f64 remainingW = (f64)(width - x);
+	f64 remainingH = (f64)(height - y);
+	u32 w = (u32)((f64)rect.width < remainingW ? (f64)rect.width : remainingW);
+	u32 h = (u32)((f64)rect.height < remainingH ? (f64)rect.height : remainingH);
 
 	if (w == 0 || h == 0)
 		return;
 
-	VkDeviceSize regionSize = (VkDeviceSize)w * (VkDeviceSize)h * sizeof(Rgba32);
+	const size_t srcStride = (size_t)rect.width * sizeof(Rgba32);
+	const size_t rowSize = (size_t)w * sizeof(Rgba32);
+	VkDeviceSize regionSize = (VkDeviceSize)rowSize * (VkDeviceSize)h;
 
 	VkBuffer stagingBuffer = VK_NULL_HANDLE;
 	VkDeviceMemory stagingBufferMemory = VK_NULL_HANDLE;
@@ -446,7 +457,16 @@ void VulkanTexture::updateRectData(const Rect& rect, Rgba32* pixels)
 		return;
 	}
 
-	memcpy(data, pixels, (size_t)regionSize);
+	u8* dst = (u8*)data;
+	const u8* src = (const u8*)pixels;
+
+	for (u32 row = 0; row < h; ++row)
+	{
+		memcpy(dst, src, rowSize);
+		dst += rowSize;
+		src += srcStride;
+	}
+
 	vkUnmapMemory(device, stagingBufferMemory);
 
 	transitionImageLayout(handle, VK_FORMAT_R8G8B8A8_UNORM, layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);

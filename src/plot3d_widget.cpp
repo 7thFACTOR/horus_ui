@@ -1278,7 +1278,8 @@ void plot3dEnd()
 
 	if (state.dragMode != Plot3DWidgetState::DragMode::None)
 	{
-		if (event.type == InputEvent::Type::MouseUp || event.type == InputEvent::Type::WindowLostFocus)
+		if ((event.type == InputEvent::Type::MouseUp && event.mouse.button == state.dragButton)
+			|| event.type == InputEvent::Type::WindowLostFocus)
 		{
 			state.dragMode = Plot3DWidgetState::DragMode::None;
 			endCapture();
@@ -1362,6 +1363,7 @@ void plot3dEnd()
 				else if (event.mouse.button == MouseButton::Left && !has(build.flags, Plot3DFlags::NoOrbit))
 				{
 					state.dragMode = Plot3DWidgetState::DragMode::Orbit;
+					state.dragButton = event.mouse.button;
 					state.dragStartMouse = mouse;
 					state.dragStartYaw = state.yaw;
 					state.dragStartPitch = state.pitch;
@@ -1372,6 +1374,7 @@ void plot3dEnd()
 					&& !has(build.flags, Plot3DFlags::NoPan))
 				{
 					state.dragMode = Plot3DWidgetState::DragMode::Pan;
+					state.dragButton = event.mouse.button;
 					state.dragStartMouse = mouse;
 					state.dragStartPan = state.pan;
 					beginCapture();

@@ -34,6 +34,20 @@ static u32 asciiToUpper(u32 c)
 	return asciiIsLower(c) ? c - ('a' - 'A') : c;
 }
 
+Rect textInputClearButtonRect(const Rect& clipRect, const ThemeElement::State& elemState, const Point& padding, f32 scale)
+{
+	Rect rc;
+	f32 imgW = elemState.image ? elemState.image->width * scale : 0.0f;
+	f32 imgH = elemState.image ? elemState.image->height * scale : 0.0f;
+
+	rc.x = clipRect.right() - (elemState.border + padding.x) * scale - imgW;
+	rc.y = clipRect.y + (clipRect.height - imgH) / 2.0f;
+	rc.width = imgW;
+	rc.height = imgH;
+
+	return rc;
+}
+
 TextInputState::TextInputState()
 {}
 
@@ -47,30 +61,33 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		return false;
 	}
 
-	const Point& mousePos = ctx->mousePosition;
+	Point mousePos = ctx->mousePosition;
 
-	// compute clear-filter hit rect (match how the widget draws the image)
-	Rect clearFilterRc = rect;
-	auto& bodyTextFilterClearImageElem = ctx->theme->getElement(WidgetElementId::TextInputFilterClearImage);
-	auto& bodyTextElem = ctx->theme->getElement(WidgetElementId::TextInputBody);
+	if (ev.type == InputEvent::Type::MouseDown
+		|| ev.type == InputEvent::Type::MouseUp
+		|| ev.type == InputEvent::Type::MouseMove
+		|| ev.type == InputEvent::Type::MouseWheel)
+	{
+		mousePos = ev.mouse.point;
+	}
 
-	// image size in screen pixels
-	auto imgW = bodyTextFilterClearImageElem.normalState().image->width * ctx->scale;
-	auto imgH = bodyTextFilterClearImageElem.normalState().image->height * ctx->scale;
+	bool showClearImage = (has(flags, TextInputFlags::ShowClearButton) || !defaultText.empty())
+		&& !text.empty();
 
-	// position image at same X/Y used by the widget rendering
-	clearFilterRc.x = rect.right() - (bodyTextElem.normalState().border + widgetGetPadding().x) * ctx->scale - imgW;
-	clearFilterRc.width = imgW;
-	clearFilterRc.y = rect.y + (rect.height - imgH) / 2.0f;
-	clearFilterRc.height = imgH;
-
-	clearFilterHovered = clearFilterRc.contains(mousePos);
+	// only compute the clear-filter hit rect when the clear image is actually shown
+	if (showClearImage && ctx->isActiveLayer() && ctx->hoveringThisWindow)
+	{
+		auto& bodyTextFilterClearImageElemState = ctx->theme->getElement(WidgetElementId::TextInputFilterClearImage).normalState();
+		Rect clearFilterRc = textInputClearButtonRect(clipRect, bodyTextFilterClearImageElemState, widgetGetPadding(), ctx->scale);
+		clearFilterHovered = clearFilterRc.contains(mousePos);
+	}
 
 	if (ev.type == InputEvent::Type::MouseDown)
 	{
 		// we're out, no more text editing
 		if (!rect.contains(ev.mouse.point))
 		{
+			changeEndedId = id;
 			id = 0;
 			composing = false;
 			compositionText.clear();
@@ -80,10 +97,12 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		}
 
 		mouseDown = true;
+		mouseDownOnClear = clearFilterHovered;
 		caretPosition = getCharIndexAtX(ev.mouse.point.x);
 		mouseDownSelectionBegin = caretPosition;
 		mouseMoved = false;
 		selectionBegin = selectionEnd = caretPosition;
+		selectionActive = false;
 		selectingWithMouse = false;
 		computeScrollAmount();
 		windowSetCapture();
@@ -100,13 +119,16 @@ bool TextInputState::processEvent(const InputEvent& ev)
 			firstMouseDown = false;
 		}
 
-		if (mouseDown && clearFilterHovered)
-		{
-			clearText();
-			textChanged = true;
-		}
+		// only clear on a left MouseUp when both press and release hit the clear button
+	if (mouseDown && mouseDownOnClear && clearFilterHovered
+		&& !disabled && ev.type == InputEvent::Type::MouseUp && ev.mouse.button == MouseButton::Left)
+	{
+		clearText();
+		textChanged = true;
+	}
 
 		mouseDown = false;
+		mouseDownOnClear = false;
 		selectingWithMouse = false;
 	}
 	else if (ev.type == InputEvent::Type::MouseMove
@@ -127,7 +149,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		if (selectingWithMouse)
 		{
 			selectionEnd = caretPosition = chrPos;
-			selectionActive = true;
+			selectionActive = selectionBegin != selectionEnd;
 			computeScrollAmount();
 		}
 	}
@@ -254,6 +276,14 @@ void TextInputState::deleteSelection()
 		tmpSel = startSel;
 		startSel = endSel;
 		endSel = tmpSel;
+	}
+
+	if (startSel == endSel)
+	{
+		caretPosition = startSel;
+		selectionBegin = selectionEnd = caretPosition;
+		selectionActive = false;
+		return;
 	}
 
 	if (!text.empty() && startSel < endSel)

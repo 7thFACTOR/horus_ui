@@ -299,92 +299,103 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 	if (!json)
 		return false;
 
-	Json::CharReaderBuilder builder;
-	Json::CharReader* reader = builder.newCharReader();
-	Json::Value root;
-	std::string errors;
-	bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
+	try
+	{
+		Json::CharReaderBuilder builder;
+		Json::CharReader* reader = builder.newCharReader();
+		Json::Value root;
+		std::string errors;
+		bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
 
-	delete reader;
+		delete reader;
 
-	if (!parsed || !root.isObject())
+		if (!parsed || !root.isObject())
+			return false;
+
+		std::vector<FlowGraphNode> nodes;
+		const auto& jsonNodes = root["nodes"];
+
+		if (jsonNodes.isArray())
+		{
+			for (const auto& node : jsonNodes)
+				nodes.push_back(nodeFromJson(node));
+		}
+
+		std::vector<FlowGraphLink> links;
+		const auto& jsonLinks = root["links"];
+
+		if (jsonLinks.isArray())
+		{
+			for (const auto& linkValue : jsonLinks)
+			{
+				FlowGraphLink link = linkFromJson(linkValue);
+
+				if (link.fromNode < 0 || link.fromNode >= (i32)nodes.size()
+					|| link.toNode < 0 || link.toNode >= (i32)nodes.size())
+					continue;
+
+				const auto& fromNode = nodes[link.fromNode];
+				const auto& toNode = nodes[link.toNode];
+
+				if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
+					|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
+					continue;
+
+				links.push_back(link);
+			}
+		}
+
+		FlowGraphState loaded = state;
+
+		loaded.pan = pointFromJson(root["pan"], loaded.pan);
+		loaded.zoom = (std::max)(0.001f, root.get("zoom", loaded.zoom).asFloat());
+		loaded.snapToGrid = root.get("snapToGrid", loaded.snapToGrid).asBool();
+		loaded.signalOneToOne = root.get("signalOneToOne", loaded.signalOneToOne).asBool();
+		loaded.linkStyle = linkStyleFromText(root.get("linkStyle", "curve").asString());
+		loaded.nodes = std::move(nodes);
+		loaded.links = std::move(links);
+
+		if (root.isMember("connectionRules") && root["connectionRules"].isArray())
+		{
+			loaded.connectionRules.clear();
+
+			for (const auto& value : root["connectionRules"])
+			{
+				FlowGraphConnectionRule rule;
+
+				rule.outputType = value.get("outputType", 0u).asUInt();
+				rule.inputType = value.get("inputType", 0u).asUInt();
+				loaded.connectionRules.push_back(rule);
+			}
+		}
+
+		if (root.isMember("slotTypeColors") && root["slotTypeColors"].isArray())
+		{
+			loaded.slotTypeColors.clear();
+
+			for (const auto& value : root["slotTypeColors"])
+			{
+				FlowGraphSlotTypeColor slotTypeColor;
+
+				slotTypeColor.type = value.get("type", 0u).asUInt();
+				slotTypeColor.color = colorFromJson(value["color"], slotTypeColor.color);
+				loaded.slotTypeColors.push_back(slotTypeColor);
+			}
+		}
+
+		loaded.selectedNode = -1;
+		loaded.selectedNodes.clear();
+		loaded.flowAnimationPlaying = false;
+		loaded.flowAnimationTime = 0.0f;
+
+		state = std::move(loaded);
+		return true;
+	}
+
+	catch (const Json::Exception&)
+	{
 		return false;
-
-	std::vector<FlowGraphNode> nodes;
-	const auto& jsonNodes = root["nodes"];
-
-	if (jsonNodes.isArray())
-	{
-		for (const auto& node : jsonNodes)
-			nodes.push_back(nodeFromJson(node));
 	}
-
-	std::vector<FlowGraphLink> links;
-	const auto& jsonLinks = root["links"];
-
-	if (jsonLinks.isArray())
-	{
-		for (const auto& linkValue : jsonLinks)
-		{
-			FlowGraphLink link = linkFromJson(linkValue);
-
-			if (link.fromNode < 0 || link.fromNode >= (i32)nodes.size()
-				|| link.toNode < 0 || link.toNode >= (i32)nodes.size())
-				continue;
-
-			const auto& fromNode = nodes[link.fromNode];
-			const auto& toNode = nodes[link.toNode];
-
-			if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
-				|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
-				continue;
-
-			links.push_back(link);
-		}
-	}
-
-	state.pan = pointFromJson(root["pan"], state.pan);
-	state.zoom = (std::max)(0.001f, root.get("zoom", state.zoom).asFloat());
-	state.snapToGrid = root.get("snapToGrid", state.snapToGrid).asBool();
-	state.signalOneToOne = root.get("signalOneToOne", state.signalOneToOne).asBool();
-	state.linkStyle = linkStyleFromText(root.get("linkStyle", "curve").asString());
-	state.nodes = std::move(nodes);
-	state.links = std::move(links);
-
-	if (root.isMember("connectionRules") && root["connectionRules"].isArray())
-	{
-		state.connectionRules.clear();
-
-		for (const auto& value : root["connectionRules"])
-		{
-			FlowGraphConnectionRule rule;
-
-			rule.outputType = value.get("outputType", 0u).asUInt();
-			rule.inputType = value.get("inputType", 0u).asUInt();
-			state.connectionRules.push_back(rule);
-		}
-	}
-
-	if (root.isMember("slotTypeColors") && root["slotTypeColors"].isArray())
-	{
-		state.slotTypeColors.clear();
-
-		for (const auto& value : root["slotTypeColors"])
-		{
-			FlowGraphSlotTypeColor slotTypeColor;
-
-			slotTypeColor.type = value.get("type", 0u).asUInt();
-			slotTypeColor.color = colorFromJson(value["color"], slotTypeColor.color);
-			state.slotTypeColors.push_back(slotTypeColor);
-		}
-	}
-
-	state.selectedNode = -1;
-	state.selectedNodes.clear();
-	state.flowAnimationPlaying = false;
-	state.flowAnimationTime = 0.0f;
-
-	return true;
 }
 
 bool flowGraphStateSaveToFile(const FlowGraphState& state, const char* filename)

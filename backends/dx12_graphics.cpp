@@ -4,6 +4,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <string.h>
+#include <cmath>
+#include <limits>
 #include <unordered_set>
 #include "sdl3_input.h"
 
@@ -275,17 +277,30 @@ void Dx12Texture::updateData(Rgba32* pixels)
 
 void Dx12Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 {
-	if (!dx12Device || !handle || !uploadBuffer || !pixels) return;
+	if (!dx12Device || !handle || !uploadBuffer || !pixels
+		|| !std::isfinite(rect.x) || !std::isfinite(rect.y)
+		|| !std::isfinite(rect.width) || !std::isfinite(rect.height)
+		|| rect.width <= 0.0f || rect.height <= 0.0f
+		|| rect.x < 0.0f || rect.y < 0.0f)
+		return;
+
+	if ((f64)rect.x >= (f64)width || (f64)rect.y >= (f64)height)
+		return;
+
+	if ((f64)rect.width >= (f64)((std::numeric_limits<size_t>::max)() / sizeof(Rgba32)))
+		return;
 
 	u32 x = (u32)rect.x;
 	u32 y = (u32)rect.y;
-	u32 w = (u32)rect.width;
-	u32 h = (u32)rect.height;
 
-	if (x >= width || y >= height) return;
-	if (x + w > width) w = width - x;
-	if (y + h > height) h = height - y;
+	f64 remainingW = (f64)(width - x);
+	f64 remainingH = (f64)(height - y);
+	u32 w = (u32)((f64)rect.width < remainingW ? (f64)rect.width : remainingW);
+	u32 h = (u32)((f64)rect.height < remainingH ? (f64)rect.height : remainingH);
+
 	if (w == 0 || h == 0) return;
+
+	const size_t srcStride = (size_t)rect.width * sizeof(Rgba32);
 
 	// ensure the fence + event exist (created lazily)
 	if (!globalFence) {
@@ -314,7 +329,7 @@ void Dx12Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 		for (u32 row = 0; row < h; ++row) {
 			memcpy(dst, src, rowPitch);
 			dst += alignedPitch;
-			src += rowPitch;
+			src += srcStride;
 		}
 		uploadBuffer->Unmap(0, nullptr);
 	}
@@ -1004,12 +1019,18 @@ bool initDx12(Services& services)
 
 	ID3DBlob* signature = nullptr;
 	ID3DBlob* error = nullptr;
-	if (FAILED(D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1, &signature, &error))) {
+	if (FAILED(D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1, &signature, &error)) || !signature) {
 		if (error) { printf("Root Signature Error: %s\n", (char*)error->GetBufferPointer()); error->Release(); }
+		shutdownDx12(services);
 		return false;
 	}
-	dx12Device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&rootSignature));
+	HRESULT rootSignatureResult = dx12Device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&rootSignature));
 	signature->Release();
+	if (FAILED(rootSignatureResult) || !rootSignature) {
+		printf("Direct3D 12 root signature creation failed!\n");
+		shutdownDx12(services);
+		return false;
+	}
 
 	const char* shaderSource = R"(
 cbuffer constants : register(b0) {
@@ -1041,10 +1062,23 @@ float4 PSMain(PS_INPUT input) : SV_TARGET {
 
 	ID3DBlob* vsBlob = nullptr;
 	ID3DBlob* psBlob = nullptr;
-	D3DCompile(shaderSource, strlen(shaderSource), nullptr, nullptr, nullptr, "VSMain", "vs_5_0", 0, 0, &vsBlob, &error);
+	HRESULT vsResult = D3DCompile(shaderSource, strlen(shaderSource), nullptr, nullptr, nullptr, "VSMain", "vs_5_0", 0, 0, &vsBlob, &error);
+	if (FAILED(vsResult) || !vsBlob) {
+		if (error) { printf("VS Compile Error: %s\n", (char*)error->GetBufferPointer()); error->Release(); error = nullptr; }
+		printf("Direct3D 12 vertex shader compilation failed!\n");
+		shutdownDx12(services);
+		return false;
+	}
 	if (error) { printf("VS Compile Error: %s\n", (char*)error->GetBufferPointer()); error->Release(); error = nullptr; }
-	D3DCompile(shaderSource, strlen(shaderSource), nullptr, nullptr, nullptr, "PSMain", "ps_5_0", 0, 0, &psBlob, &error);
-	if (error) { printf("PS Compile Error: %s\n", (char*)error->GetBufferPointer()); error->Release(); }
+	HRESULT psResult = D3DCompile(shaderSource, strlen(shaderSource), nullptr, nullptr, nullptr, "PSMain", "ps_5_0", 0, 0, &psBlob, &error);
+	if (FAILED(psResult) || !psBlob) {
+		if (error) { printf("PS Compile Error: %s\n", (char*)error->GetBufferPointer()); error->Release(); error = nullptr; }
+		printf("Direct3D 12 pixel shader compilation failed!\n");
+		vsBlob->Release();
+		shutdownDx12(services);
+		return false;
+	}
+	if (error) { printf("PS Compile Error: %s\n", (char*)error->GetBufferPointer()); error->Release(); error = nullptr; }
 
 	D3D12_INPUT_ELEMENT_DESC inputLayout[] = {
 		{ "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
@@ -1101,9 +1135,14 @@ float4 PSMain(PS_INPUT input) : SV_TARGET {
 	psoDesc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
 	psoDesc.SampleDesc.Count = 1;
 
-	dx12Device->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&pipelineState));
+	HRESULT psoResult = dx12Device->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&pipelineState));
 	vsBlob->Release();
 	psBlob->Release();
+	if (FAILED(psoResult) || !pipelineState) {
+		printf("Direct3D 12 pipeline state creation failed!\n");
+		shutdownDx12(services);
+		return false;
+	}
 
 	services.setViewport = setViewport;
 	services.clearBackbuffer = clearBackbuffer;

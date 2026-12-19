@@ -103,7 +103,33 @@ static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str,
 
 static size_t utf8Length(const char* utf8Str)
 {
-	return utf8::distance(utf8Str, utf8Str + strlen(utf8Str));
+	if (!utf8Str)
+		return 0;
+
+	const char* current = utf8Str;
+	const char* end = utf8Str + strlen(utf8Str);
+	size_t count = 0;
+
+	while (current < end)
+	{
+		try
+		{
+			const char* next = current;
+
+			utf8::next(next, end);
+			current = next;
+		}
+
+		catch (const utf8::exception&)
+		{
+			// malformed bytes still represent visible characters for masking
+			++current;
+		}
+
+		++count;
+	}
+
+	return count;
 }
 
 static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char* outUtf8Str, size_t maxOutUtf8StrSize)

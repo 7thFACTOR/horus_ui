@@ -1,5 +1,7 @@
 #include "opengl_graphics.h"
 #include <string.h>
+#include <cmath>
+#include <limits>
 
 #ifndef __EMSCRIPTEN__
 #define GLAD_GL_IMPLEMENTATION
@@ -120,30 +122,38 @@ void OpenGLTexture::updateData(Rgba32* pixels)
 
 void OpenGLTexture::updateRectData(const Rect& rect, Rgba32* pixels)
 {
-	if (!handle || !pixels || rect.width <= 0.0f || rect.height <= 0.0f
+	if (!handle || !pixels
+		|| !std::isfinite(rect.x) || !std::isfinite(rect.y)
+		|| !std::isfinite(rect.width) || !std::isfinite(rect.height)
+		|| rect.width <= 0.0f || rect.height <= 0.0f
 		|| rect.x < 0.0f || rect.y < 0.0f)
+		return;
+
+	if ((f64)rect.x >= (f64)width || (f64)rect.y >= (f64)height)
+		return;
+
+	if ((f64)rect.width > (f64)(std::numeric_limits<GLint>::max)())
 		return;
 
 	u32 x = (u32)rect.x;
 	u32 y = (u32)rect.y;
 
-	if (x >= width || y >= height)
-		return;
-
-	f32 remainingW = (f32)(width - x);
-	f32 remainingH = (f32)(height - y);
-	u32 w = (u32)(rect.width < remainingW ? rect.width : remainingW);
-	u32 h = (u32)(rect.height < remainingH ? rect.height : remainingH);
+	f64 remainingW = (f64)(width - x);
+	f64 remainingH = (f64)(height - y);
+	u32 w = (u32)((f64)rect.width < remainingW ? (f64)rect.width : remainingW);
+	u32 h = (u32)((f64)rect.height < remainingH ? (f64)rect.height : remainingH);
 
 	if (!w || !h)
 		return;
 
 	glBindTexture(GL_TEXTURE_2D, handle);
 	OGL_CHECK_ERROR;
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)rect.width);
 	glTexSubImage2D(
 		GL_TEXTURE_2D,
 		0, x, y, w, h,
 		GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 	OGL_CHECK_ERROR;
 }
 

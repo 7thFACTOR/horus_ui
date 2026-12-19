@@ -79,10 +79,14 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 
 	sameLine();
 	bool labelClicked = selectable(label, stateFlags);
-	bool labelDoubleClicked = labelClicked && (ctx->event.mouse.clickCount == 2);
-	bool labelToggleClicked = !!(treeFlags & TreeNodeFlags::ToggleOnSelect)
-		? labelClicked && ctx->event.mouse.clickCount == 1
-		: labelDoubleClicked;
+	bool keyboardActivated = labelClicked && ctx->event.type == InputEvent::Type::Key;
+	bool labelDoubleClicked = labelClicked
+		&& ctx->event.type != InputEvent::Type::Key
+		&& ctx->event.mouse.clickCount == 2;
+	bool labelToggleClicked = keyboardActivated
+		|| (!!(treeFlags & TreeNodeFlags::ToggleOnSelect)
+			? labelClicked && ctx->event.type != InputEvent::Type::Key && ctx->event.mouse.clickCount == 1
+			: labelDoubleClicked);
 
 	if (arrowClicked || labelToggleClicked)
 	{

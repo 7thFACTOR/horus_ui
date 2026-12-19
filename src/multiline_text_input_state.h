@@ -8,6 +8,7 @@ namespace hui
 struct MultilineTextInputState
 {
 	WidgetId id = 0;
+	WidgetId changeEndedId = 0;
 	bool editNow = false;
 
 	MultilineTextInputState();

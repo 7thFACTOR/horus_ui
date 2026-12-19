@@ -1414,23 +1414,37 @@ void MultilineTextInputState::updateSyntaxHighlighting(const RangeHighlight* rul
 		lineStates.resize(lines.size(), -1);
 
 	// convert rules/keywords to UTF-32 and copy the data we need; caller arrays may be temporary
-	rules32.resize(count);
-	
-	for (u32 i = 0; i < count; i++)
+	if (rules)
 	{
-		ctx->settings.services.utf8To32(rules[i].beginKeyword, rules32[i].begin);
-		ctx->settings.services.utf8To32(rules[i].endKeyword, rules32[i].end);
-		ctx->settings.services.utf8To32(rules[i].escapeKeyword, rules32[i].escape);
-		rules32[i].color = rules[i].color;
+		rules32.resize(count);
+		
+		for (u32 i = 0; i < count; i++)
+		{
+			ctx->settings.services.utf8To32(rules[i].beginKeyword, rules32[i].begin);
+			ctx->settings.services.utf8To32(rules[i].endKeyword, rules32[i].end);
+			ctx->settings.services.utf8To32(rules[i].escapeKeyword, rules32[i].escape);
+			rules32[i].color = rules[i].color;
+		}
+	}
+	else
+	{
+		rules32.clear();
 	}
 
-	keywords32.resize(keywordCount);
-	
-	for (u32 i = 0; i < keywordCount; i++)
+	if (keywords)
 	{
-		ctx->settings.services.utf8To32(keywords[i].keyword, keywords32[i].keyword);
-		keywords32[i].color = keywords[i].color;
-		keywords32[i].type = keywords[i].type;
+		keywords32.resize(keywordCount);
+		
+		for (u32 i = 0; i < keywordCount; i++)
+		{
+			ctx->settings.services.utf8To32(keywords[i].keyword, keywords32[i].keyword);
+			keywords32[i].color = keywords[i].color;
+			keywords32[i].type = keywords[i].type;
+		}
+	}
+	else
+	{
+		keywords32.clear();
 	}
 
 	// if there are no lines, commit hash and return
@@ -1559,7 +1573,7 @@ void MultilineTextInputState::updateSyntaxHighlighting(const RangeHighlight* rul
 				// check for rule starts
 				i32 bestRule = -1;
 				
-				for (u32 r = 0; r < count; r++)
+				for (u32 r = 0; r < rules32.size(); r++)
 				{
 					const auto& startKw = rules32[r].begin;
 					
@@ -1895,6 +1909,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 	{
 		if (!rect.contains(ev.mouse.point))
 		{
+			changeEndedId = id;
 			id = 0;
 			ctx->activeMultilineInputId = 0;
 			composing = false;
@@ -1970,7 +1985,8 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 			{
 				selectionEndLine = currentLine;
 				selectionEndColumn = caretColumn;
-				selectionActive = true;
+				selectionActive = selectionStartLine != selectionEndLine
+					|| selectionStartColumn != selectionEndColumn;
 				ensureCaretVisible();
 			}
 		}

@@ -79,14 +79,20 @@ static void applyPageScroll(
         state.scrollOffset, 0.0f, state.scrollMax);
 }
 
-static void snapToItem(
+static bool snapToItem(
     ScrollbarState& state,
     const ScrollToItemBounds& item,
+    f32 contentSize,
     f32 viewSize,
 	ScrollToItemSnapMode mode)
 {
+    updateScrollMax(state, contentSize, viewSize);
+
     if (state.scrollMax <= 0.0f)
-        return;
+    {
+        state.scrollOffset = 0.0f;
+        return true;
+    }
 
     f32 targetScroll = state.scrollOffset;
 
@@ -119,6 +125,7 @@ static void snapToItem(
 
     state.scrollOffset = std::clamp(
         targetScroll, 0.0f, state.scrollMax);
+    return true;
 }
 
 static void applyHandleDrag(
@@ -176,7 +183,17 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 
 	ctx->id = genId(id);
 
-	bool autoHeight = height <= 0.0f;
+	bool heightFromNext = false;
+
+	if (ctx->widget.hasNextHeight)
+	{
+		height = ctx->widget.nextHeight * ctx->scale;
+		ctx->widget.hasNextHeight = false;
+		ctx->widget.nextHeight = 0.0f;
+		heightFromNext = true;
+	}
+
+	bool autoHeight = !heightFromNext && height <= 0.0f;
 
 	if (autoHeight)
 	{
@@ -191,7 +208,7 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 	}
 
 	// layoutGetRemainingHeight already returns physical pixels
-	if (ctx->settings.scaleScrollViewHeight && !autoHeight)
+	if (ctx->settings.scaleScrollViewHeight && !autoHeight && !heightFromNext)
 		height *= ctx->scale;
 
 	auto& scrollViewState = ctx->scrollViewState[ctx->id];
@@ -203,18 +220,28 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 	scrollViewState.id = ctx->id;
 	scrollViewState.flags = flags;
 
-	const auto& padding = paddingGet(PaddingType::ScrollView);
+	Point padding = paddingGet(PaddingType::ScrollView);
+	padding.x *= ctx->scale;
+	padding.y *= ctx->scale;
 	const auto border = (has(flags, ScrollViewFlags::NoBorder) ? 0 : (f32)scrollViewElemState.border * ctx->scale);
 	auto internalPadding = border + (has(flags, ScrollViewFlags::NoPadding) ? 0 : padding.x);
 
 	// respect widgetSetNextWidth / widgetSetNextCustomWidth like addWidget does
 	f32 scrollViewWidth;
 	if (ctx->widget.hasNextWidth)
-		scrollViewWidth = ctx->widget.nextWidth * ctx->scale;
+		scrollViewWidth = ctx->widget.nextWidth > 1.0f
+			? ctx->widget.nextWidth * ctx->scale
+			: ctx->widget.nextWidth * ctx->layout.width;
 	else if (ctx->widget.hasCustomWidth)
 		scrollViewWidth = ctx->widget.customWidth * ctx->scale;
 	else
 		scrollViewWidth = ctx->layout.width;
+
+	// consume the one-shot width flags so children and the final layout advance do not reuse them
+	ctx->widget.hasNextWidth = false;
+	ctx->widget.nextWidth = 0.0f;
+	ctx->widget.hasCustomWidth = false;
+	ctx->widget.customWidth = 0.0f;
 
 	Rect rect =
 	{
@@ -229,8 +256,8 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 	Rect clipRect = rect;
 
 	clipRect.x += internalPadding;
-	clipRect.y += border * ctx->scale;
-	clipRect.height -= border * ctx->scale * 2.0f;
+	clipRect.y += border;
+	clipRect.height -= border * 2.0f;
 
 	auto& scrollViewScrollBarElemStateH = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarH).normalState();
 	f32 hBarHeight = scrollViewScrollBarElemStateH.height * ctx->scale;
@@ -325,18 +352,35 @@ Point scrollViewEnd()
 	auto& scrollViewElemState = ctx->theme->getElement(WidgetElementId::ScrollViewBody).normalState();
 	auto scrollOffset = scrollViewState.scrollOffset;
 	f32 height = scrollViewState.height;
-	const auto& padding = paddingGet(PaddingType::ScrollView);
+	Point padding = paddingGet(PaddingType::ScrollView);
+	padding.x *= ctx->scale;
+	padding.y *= ctx->scale;
 	const auto border = (has(scrollViewState.flags, ScrollViewFlags::NoBorder) ? 0 : (f32)scrollViewElemState.border * ctx->scale);
-	auto internalPadding = padding + border;
 
 	// make the rect for the scrollbars, without the UI element border
 	auto rectNoBorders = has(scrollViewState.flags, ScrollViewFlags::NoBorder)
 		? fullRect
-		: fullRect.contract(scrollViewElemState.border);
+		: fullRect.contract(border);
 	auto scrollViewScrollBarElemStateH = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarH).normalState();
 	auto& scrollViewScrollBarElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarV).normalState();
 
-	f32 scrollContentH = ctx->maxContentWidth - rectNoBorders.x - internalPadding.x + scrollViewState.appliedScrollOffset.x;
+	if (ctx->dragScrollViewHandleWidgetId == scrollViewState.id
+		&& (scrollViewState.disabled
+			|| !ctx->isActiveLayer()
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+	{
+		scrollViewState.vertical.draggingThumb = false;
+		scrollViewState.horizontal.draggingThumb = false;
+		ctx->dragScrollViewHandleWidgetId = 0;
+
+		if (ctx->widget.captureId == 0 || ctx->widget.captureId == scrollViewState.id)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
+	}
+
+	f32 scrollContentH = ctx->maxContentWidth - prevPenPos.x;
 
 	if (scrollViewState.virtualSize.x > scrollContentH)
 		scrollContentH = scrollViewState.virtualSize.x;
@@ -376,6 +420,33 @@ Point scrollViewEnd()
 	bool hasVerticalScrollbar = contentSizeForClamp > scrollAreaV;
 	scrollViewState.vertical.wasVisible = hasVerticalScrollbar;
 	scrollViewState.horizontal.wasVisible = hasHorizontalScrollbar;
+
+	if (scrollViewState.pendingScrollToWidget)
+	{
+		scrollViewState.pendingScrollToWidget = false;
+
+		f32 scrollAreaWidth = rectNoBorders.width - padding.x * 2.0f;
+
+		if (hasVerticalScrollbar)
+			scrollAreaWidth -= scrollViewScrollBarElemStateV.width * ctx->scale;
+
+		snapToItem(
+			scrollViewState.vertical,
+			scrollViewState.pendingScrollBoundsY,
+			contentSizeForClamp,
+			scrollAreaV,
+			scrollViewState.pendingScrollMode);
+		snapToItem(
+			scrollViewState.horizontal,
+			scrollViewState.pendingScrollBoundsX,
+			scrollContentH,
+			scrollAreaWidth,
+			scrollViewState.pendingScrollMode);
+
+		scrollOffset.x = scrollViewState.horizontal.scrollOffset;
+		scrollOffset.y = scrollViewState.vertical.scrollOffset;
+		scrollViewState.scrollOffset = scrollOffset;
+	}
 
 	if (hasVerticalScrollbar)
 	{
@@ -480,7 +551,9 @@ Point scrollViewEnd()
 				}
 			}
 
-			if (ctx->event.type == InputEvent::Type::MouseDown && ctx->isActiveLayer() && !scrollViewState.disabled)
+			if (ctx->event.type == InputEvent::Type::MouseDown
+				&& ctx->event.mouse.button == MouseButton::Left
+				&& ctx->isActiveLayer() && !scrollViewState.disabled)
 			{
 				if (rectScrollBarHandleV.contains(ctx->mousePosition))
 				{
@@ -515,6 +588,7 @@ Point scrollViewEnd()
 			}
 
 			if (ctx->event.type == InputEvent::Type::MouseUp
+				&& ctx->event.mouse.button == MouseButton::Left
 				&& scrollViewState.vertical.draggingThumb
 				&& ctx->dragScrollViewHandleWidgetId == scrollViewState.id)
 			{
@@ -605,7 +679,9 @@ Point scrollViewEnd()
 			}
 		}
 
-		if (ctx->event.type == InputEvent::Type::MouseDown && ctx->isActiveLayer() && !scrollViewState.disabled)
+		if (ctx->event.type == InputEvent::Type::MouseDown
+			&& ctx->event.mouse.button == MouseButton::Left
+			&& ctx->isActiveLayer() && !scrollViewState.disabled)
 		{
 			if (rectScrollBarHandleH.contains(ctx->mousePosition))
 			{
@@ -640,6 +716,7 @@ Point scrollViewEnd()
 		}
 
 		if (ctx->event.type == InputEvent::Type::MouseUp
+			&& ctx->event.mouse.button == MouseButton::Left
 			&& scrollViewState.horizontal.draggingThumb
 			&& ctx->dragScrollViewHandleWidgetId == scrollViewState.id)
 		{
@@ -703,6 +780,9 @@ Point scrollViewEnd()
 	scrollViewState.scrollOffset = scrollOffset;
 	widgetPopDisabled();
 	widgetPopPosition();
+	ctx->widget.hasNextWidth = false;
+	ctx->widget.hasCustomWidth = true;
+	ctx->widget.customWidth = ctx->scale > 0.0f ? scrollViewState.rect.width / ctx->scale : scrollViewState.rect.width;
 	addWidget(height/ctx->scale, false);
 	layoutPop();
 
@@ -759,17 +839,17 @@ void virtualListContentBegin(VirtualScrollInfo& info)
 	ctx->virtualListStack.push_back(VirtualListContentState());
 	auto& vstate = ctx->virtualListStack.back();
 	vstate.totalRowCount = info.totalItemCount;
-	vstate.itemHeight = 0.0f;
+	vstate.itemHeight = info.itemHeight > 0.0f ? info.itemHeight : info._measuredItemHeight;
 	vstate.totalHeight = 0.0f;
 	vstate.lastPosition = ctx->position;
 	vstate.pendingScrollToIndex = -1;
 	vstate.pendingScrollToMode = ScrollToItemSnapMode::Minimal;
 
 	// reset internal advance state so the caller can start stepping.
+	// keep the previously measured item height for the next frame's initial placement
 	info._started = false;
 	info._step = 0;
 	info._measureStartY = 0.0f;
-	info._measuredItemHeight = 0.0f;
 	info.startIndex = 0;
 	info.endIndex = 0;
 	info.scrollOffsetY = svState.scrollOffset.y;
@@ -816,6 +896,8 @@ bool VirtualScrollInfo::nextStep()
 		f32 estimateH = 0.0f;
 		if (itemHeight > 0.0f)
 			estimateH = itemHeight;
+		else if (_measuredItemHeight > 0.0f)
+			estimateH = _measuredItemHeight;
 		else if (vstate.itemHeight > 0.0f)
 			estimateH = vstate.itemHeight;
 		else
@@ -838,6 +920,11 @@ bool VirtualScrollInfo::nextStep()
 		startIndex = (u32)firstVisible;
 		endIndex = (u32)firstVisible;
 		scrollOffsetY = scrollY;
+
+		// draw the measuring item outside the clip rect so no matter how the
+		// estimate compares to the measured height, only the step 1 range is visible
+		const auto& clipRect = ctx->renderer.getClipRect();
+		ctx->position = { clipRect.x - 1.0e5f, clipRect.bottom() + 1.0f };
 		_measureStartY = ctx->position.y;
 		_step = 1;
 
@@ -896,14 +983,14 @@ bool VirtualScrollInfo::nextStep()
 			boundsY.min = startY + (f32)vstate.pendingScrollToIndex * measuredH;
 			boundsY.max = boundsY.min + measuredH;
 			f32 viewSizeY = ctx->layout.height;
-			snapToItem(svState.vertical, boundsY, viewSizeY, vstate.pendingScrollToMode);
+			if (snapToItem(svState.vertical, boundsY, svState.virtualSize.y, viewSizeY, vstate.pendingScrollToMode))
+				vstate.pendingScrollToIndex = -1;
 			svState.scrollOffset.y = svState.vertical.scrollOffset;
 			scrollY = svState.scrollOffset.y; // update local scrollY so visible range calculation is correct
-			vstate.pendingScrollToIndex = -1;
 		}
 
 		// compute the final visible range using measured height
-		i32 firstVisible = (i32)std::floor(scrollY / measuredH) - 1; // give a small above-buffer
+		i32 firstVisible = (i32)std::floor(scrollY / measuredH);
 		if (firstVisible < 0) firstVisible = 0;
 		if ((u32)firstVisible >= totalItemCount)
 			firstVisible = (i32)std::max(0u, totalItemCount - 1);
@@ -921,15 +1008,22 @@ bool VirtualScrollInfo::nextStep()
 		if (lastVisible < firstVisible) lastVisible = firstVisible;
 		if ((u32)lastVisible >= totalItemCount) lastVisible = (i32)std::max(0u, totalItemCount - 1);
 
-		// we already drew one item (the one returned in step 0). Start remaining from firstVisible+1 if that same index was drawn,
-		// otherwise start at firstVisible (covers the case where our initial guess was off but measurement corrected it).
+		// step 0 was only an off-screen measurement, so render the complete
+		// visible range at the corrected positions here
 		i32 remainingStart = firstVisible;
-		// if the caller drew exactly firstVisible earlier, skip it
-		if (startIndex == (u32)firstVisible)
-			remainingStart = firstVisible + 1;
 
 		if (remainingStart < 0) remainingStart = 0;
-		if ((u32)remainingStart >= totalItemCount) remainingStart = (i32)std::max(0u, totalItemCount - 1);
+
+		// no items remain after the one already emitted in step 0
+		if ((u32)remainingStart >= totalItemCount)
+		{
+			scrollOffsetY = scrollY;
+			_step = 2;
+			_started = true;
+			return false;
+		}
+
+		if (lastVisible < remainingStart) lastVisible = remainingStart;
 
 		startIndex = (u32)remainingStart;
 		endIndex = (u32)lastVisible;
@@ -1006,26 +1100,36 @@ void scrollViewScrollToWidget(WidgetId id, ScrollToItemSnapMode mode)
 		boundsY.min = startY + (f32)id * itemHeight; // using id as index
 		boundsY.max = boundsY.min + itemHeight;
 		f32 viewSizeY = svLayout->height;
-		snapToItem(svState.vertical, boundsY, viewSizeY, mode);
+		f32 contentSizeY = std::max(svState.virtualSize.y, (f32)virtState.totalRowCount * itemHeight);
+		snapToItem(svState.vertical, boundsY, contentSizeY, viewSizeY, mode);
 		svState.scrollOffset.y = svState.vertical.scrollOffset;
 	}
 	else
 	{
 		Rect targetRect = ctx->widget.rect;
 
+		if (id)
+		{
+			auto iter = ctx->lastWidgetRects.find(id);
+
+			if (iter != ctx->lastWidgetRects.end())
+				targetRect = iter->second;
+		}
+
 		ScrollToItemBounds boundsY;
 		boundsY.min = targetRect.y - svLayout->savedPosition.y;
 		boundsY.max = boundsY.min + targetRect.height;
-		f32 viewSizeY = svLayout->height;
-		snapToItem(svState.vertical, boundsY, viewSizeY, mode);
-		svState.scrollOffset.y = svState.vertical.scrollOffset;
 
 		ScrollToItemBounds boundsX;
 		boundsX.min = targetRect.x - svLayout->savedPosition.x;
 		boundsX.max = boundsX.min + targetRect.width;
-		f32 viewSizeX = svLayout->width;
-		snapToItem(svState.horizontal, boundsX, viewSizeX, mode);
-		svState.scrollOffset.x = svState.horizontal.scrollOffset;
+
+		// the full content extent is known only in scrollViewEnd, so defer the
+		// snap instead of shrinking scrollMax with the current partial layout
+		svState.pendingScrollToWidget = true;
+		svState.pendingScrollBoundsY = boundsY;
+		svState.pendingScrollBoundsX = boundsX;
+		svState.pendingScrollMode = mode;
 	}
 }
 

@@ -7,7 +7,6 @@
 #include <utility>
 #include <vector>
 #include "context.h"
-#include "md_render_widget.h"
 #include "theme.h"
 #include "renderer.h"
 #include "font.h"
@@ -15,6 +14,137 @@
 
 namespace hui
 {
+/// Font roles used by the markdown widget, resolved from the theme by name
+enum class MarkdownFontRole : u32
+{
+	Body,
+	Bold,
+	Italic,
+	BoldItalic,
+	Code,
+	Heading1,
+	Heading2,
+	Heading3,
+	Heading4,
+	Heading5,
+	Heading6,
+
+	Count
+};
+
+/// Inline styles of a markdown run
+enum class MarkdownStyleFlags : u32
+{
+	None = 0,
+	Bold = HUI_BIT(0),
+	Italic = HUI_BIT(1),
+	Code = HUI_BIT(2),
+	Link = HUI_BIT(3)
+};
+HUI_ENUM_AS_FLAGS(MarkdownStyleFlags);
+
+/// A styled chunk of text on a laid out markdown line, the source offsets are byte offsets in the markdown text
+struct MarkdownRun
+{
+	f32 x = 0;
+	f32 width = 0;
+	u32 srcBegin = 0;
+	u32 srcEnd = 0;
+	u32 linkIndex = ~0u;
+	u32 cellIndex = ~0u; /// the table cell this run belongs to, ~0u outside tables
+	MarkdownFontRole font = MarkdownFontRole::Body;
+	MarkdownStyleFlags style = MarkdownStyleFlags::None;
+};
+
+/// A single laid out line of a markdown document
+struct MarkdownLine
+{
+	f32 y = 0;
+	f32 height = 0;
+	f32 baseline = 0; /// the baseline offset from the top of the line
+	f32 bulletX = 0;
+	bool hardBreak = false; /// the line starts a new block, used to insert newlines when copying plain text
+	bool bullet = false; /// draw a list bullet at bulletX
+	bool task = false; /// draw a task checkbox at bulletX
+	bool taskChecked = false;
+	bool rule = false;
+	bool codeBlock = false;
+	bool quote = false;
+	u32 blockBegin = 0;
+	u32 blockEnd = 0;
+	std::vector<MarkdownRun> runs;
+};
+
+/// A fenced or indented code block, used to draw its panel and the copy button
+struct MarkdownCodePanel
+{
+	f32 y = 0;
+	f32 height = 0;
+	u32 srcBegin = 0;
+	u32 srcEnd = 0;
+	size_t firstLine = 0;
+	size_t lastLine = 0;
+};
+
+/// Geometry of one laid out table row, used to draw the panel and the grid
+struct MarkdownTableRowLayout
+{
+	f32 y = 0;
+	f32 height = 0;
+	f32 x = 0;
+	f32 width = 0;
+	bool header = false;
+	std::vector<f32> columnEdges; /// the left edge of every column plus the right edge, relative to the content origin
+};
+
+/// Persistent state of a markdown widget, keyed by the widget id
+struct MarkdownWidgetState
+{
+	std::string text; /// the source text the layout was built from
+	f32 layoutWidth = 0;
+	f32 layoutScale = 0;
+	void* layoutTheme = nullptr;
+	u64 layoutHash = 0;
+	u64 textHash = 0;
+	bool layoutValid = false;
+	std::vector<MarkdownLine> lines;
+	std::vector<MarkdownCodePanel> codePanels;
+	std::vector<MarkdownTableRowLayout> tables;
+	std::vector<std::string> links;
+	f32 contentWidth = 0;
+	f32 contentHeight = 0;
+
+	// selection, as byte offsets in the source text
+	u32 anchor = 0;
+	u32 caret = 0;
+	bool hasSelection = false;
+	bool dragging = false;
+	Point dragStartMouse;
+	u32 hoveredLink = ~0u;
+	std::string clickedLink;
+
+	// find
+	bool findOpen = false;
+	bool findFocusRequest = false;
+	char findText[128] = { 0 };
+	std::vector<u32> findMatches;
+	u32 findIndex = 0;
+	u64 findHash = 0;
+
+	// code block copy feedback
+	f32 copiedAt = -1000.0f;
+	i32 copiedPanel = -1;
+	i32 codeCopyArmed = -1;
+};
+
+void markdownDestroyStates()
+{
+	for (auto& entry : ctx->markdownStates)
+		delete (MarkdownWidgetState*)entry.second;
+
+	ctx->markdownStates.clear();
+}
+
 static const u32 markdownNoLink = ~0u;
 
 // a contiguous chunk of source text sharing the same inline style
@@ -1724,7 +1854,12 @@ static void markdownLayout(
 				(block.type == MarkdownBlock::Type::ListItem && previousType == (i32)MarkdownBlock::Type::ListItem)
 				|| (block.type == MarkdownBlock::Type::Code && previousType == (i32)MarkdownBlock::Type::Code);
 
-			if (!tight)
+			if (block.type == MarkdownBlock::Type::Code && previousType == (i32)MarkdownBlock::Type::Code)
+			{
+				// every code line is its own block, keep the configured line spacing between them
+				penY += settings.codeLineSpacing * scale;
+			}
+			else if (!tight)
 			{
 				penY += settings.blockSpacing * scale;
 
@@ -2215,7 +2350,14 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 	u32 sourceSize = (u32)strlen(source);
 
 	ctx->id = genId(id);
-	auto& state = ctx->markdownStates[ctx->id];
+
+	void*& statePtr = ctx->markdownStates[ctx->id];
+
+	if (!statePtr)
+		statePtr = new MarkdownWidgetState();
+
+	auto& state = *(MarkdownWidgetState*)statePtr;
+
 	state.clickedLink.clear();
 
 	Font* fonts[(u32)MarkdownFontRole::Count];
@@ -2289,6 +2431,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		widgetSetNextFocusable();
 
 	addWidget(state.contentHeight / scale, false);
+	WidgetId markdownId = ctx->id;
 	buttonBehavior(false, selectable);
 
 	if (ctx->widget.focusable)
@@ -2375,7 +2518,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		tooltip(state.links[state.hoveredLink].c_str());
 
 	// without text selection the widget still reports link clicks
-	if (!selectable && ctx->widget.visible
+	if (!selectable && !ctx->widget.disabled && ctx->widget.visible
 		&& ctx->event.type == InputEvent::Type::MouseUp
 		&& ctx->event.mouse.button == MouseButton::Left
 		&& ctx->widget.hovered
@@ -2385,7 +2528,21 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		state.clickedLink = state.links[state.hoveredLink];
 	}
 
-	if (selectable && ctx->widget.visible && ctx->isActiveLayer())
+	if (ctx->event.type == InputEvent::Type::WindowLostFocus
+		|| ctx->widget.disabled
+		|| !ctx->isActiveLayer())
+	{
+		state.dragging = false;
+		state.codeCopyArmed = -1;
+
+		if (ctx->widget.captureId == markdownId)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
+	}
+
+	if (selectable && !ctx->widget.disabled && ctx->widget.visible && ctx->isActiveLayer())
 	{
 		bool leftDown = ctx->event.type == InputEvent::Type::MouseDown && ctx->event.mouse.button == MouseButton::Left;
 		bool leftUp = ctx->event.type == InputEvent::Type::MouseUp && ctx->event.mouse.button == MouseButton::Left;
@@ -2492,7 +2649,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		}
 	}
 
-	if (selectable && ctx->widget.focused && ctx->isActiveLayer()
+	if (selectable && !ctx->widget.disabled && ctx->widget.focused && ctx->isActiveLayer()
 		&& ctx->event.type == InputEvent::Type::Key && ctx->event.key.down)
 	{
 		const InputEvent::KeyData& key = ctx->event.key;
@@ -2895,7 +3052,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 	Rect contentViewport = ctx->renderer.getClipRect();
 
 	// right click menu for the text actions, called after the widget is drawn so it cannot disturb it
-	if (selectable && ctx->widget.hovered && ctx->isActiveLayer() && contextMenuBegin())
+	if (selectable && !ctx->widget.disabled && ctx->widget.hovered && ctx->isActiveLayer() && contextMenuBegin())
 	{
 		bool copy = menuItem("Copy##mdCopy", "Ctrl+C");
 		bool copyMarkdown = menuItem("Copy as Markdown##mdCopyMarkdown", "Ctrl+Shift+C");
@@ -2924,6 +3081,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		}
 
 		contextMenuEnd();
+		ctx->id = markdownId;
 	}
 
 	// the find bar, drawn as a popup pinned to the visible viewport
@@ -2937,7 +3095,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		};
 
 		// ids are derived from the widget id, two markdown widgets must not share the find bar
-		std::string idSuffix = std::to_string(ctx->id);
+		std::string idSuffix = std::to_string(markdownId);
 		std::string popupId = "##mdFindPopup" + idSuffix;
 		std::string inputId = "##mdFindInput" + idSuffix;
 		std::string prevId = "Prev##mdFindPrev" + idSuffix;

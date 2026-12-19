@@ -84,7 +84,16 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 	auto& bodyElemState = ctx->theme->getElement(WidgetElementId::LabelBody).normalState();
 	Font* useFont = fontGetCurrent(bodyElemState.font);
 	auto& padding = widgetGetPadding();
-	f32 width = ctx->layout.width - padding.x * 2.0f * ctx->scale;
+	f32 pixelWidth = ctx->layout.width;
+
+	if (ctx->widget.hasNextWidth)
+		pixelWidth = ctx->widget.nextWidth > 1.0f
+			? ctx->widget.nextWidth * ctx->scale
+			: ctx->widget.nextWidth * ctx->layout.width;
+	else if (ctx->widget.hasCustomWidth)
+		pixelWidth = ctx->widget.customWidth * ctx->scale;
+
+	f32 width = pixelWidth - padding.x * 2.0f * ctx->scale;
 
 	if (width < 0.0f)
 		width = 0.0f;
@@ -93,8 +102,8 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 
 	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str(), (u32)round(width));
 
-	// textSize.height is already scaled with the theme, so normalize it here
-	addWidget(textSize.height / ctx->scale + padding.y * 2.0f, false);
+	// textSize.height is already scaled with the theme; addWidget applies widget padding once
+	addWidget(textSize.height / ctx->scale, false);
 
 	if (bodyElemState.textShadow.enabled)
 	{

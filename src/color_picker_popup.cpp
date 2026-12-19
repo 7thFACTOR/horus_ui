@@ -30,6 +30,11 @@ static f32 colorPickerIntToChannel(i32 value)
 	return (f32)value / 255.0f;
 }
 
+static bool colorPickerColorsEqual(const Color& a, const Color& b)
+{
+	return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 static f32 colorPickerButtonHeight()
 {
 	if (ctx->widget.hasNextHeight)
@@ -165,6 +170,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 {
 	//TODO: move constants to settings or theme
 	const f32 indicatorSize = 20.0f * ctx->scale;
+	Color initialColor = *inOutColor;
 	Color crtColor = *inOutColor;
 	i32 crtIntR = colorPickerChannelToInt(crtColor.r);
 	i32 crtIntG = colorPickerChannelToInt(crtColor.g);
@@ -280,6 +286,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 	if (ctx->isActiveLayer()
 		&& ctx->event.type == InputEvent::Type::MouseDown
+		&& ctx->event.mouse.button == MouseButton::Left
 		&& !ctx->widget.disabled
 		&& ctx->hoveringThisWindow)
 	{
@@ -288,21 +295,23 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			ctx->colorPickerState.currentEditingId = ctx->id;
 			ctx->colorPickerState.draggingElementId = 0;
 			ctx->widget.captureId = ctx->id;
+			windowSetCapture();
 		}
 		else if (clippedRcHue.contains(ctx->mousePosition))
 		{
 			ctx->colorPickerState.currentEditingId = ctx->id;
 			ctx->colorPickerState.draggingElementId = 1;
 			ctx->widget.captureId = ctx->id;
+			windowSetCapture();
 		}
 		else if (clippedRcAlpha.contains(ctx->mousePosition))
 		{
 			ctx->colorPickerState.currentEditingId = ctx->id;
 			ctx->colorPickerState.draggingElementId = 2;
 			ctx->widget.captureId = ctx->id;
+			windowSetCapture();
 		}
 		else if (oldColor
-			&& ctx->event.mouse.button == MouseButton::Left
 			&& clippedOldSample.contains(ctx->mousePosition))
 		{
 			setPickedColor(*oldColor);
@@ -316,11 +325,27 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 		}
 	}
 
+	if (ctx->colorPickerState.draggingElementId != ~0u
+		&& ctx->colorPickerState.currentEditingId == ctx->id
+		&& (ctx->widget.disabled
+			|| !ctx->isActiveLayer()
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+	{
+		ctx->colorPickerState.draggingElementId = ~0u;
+		ctx->widget.pressed = false;
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
+	}
+
 	bool hueChanged = false;
 	bool svChanged = false;
 	bool alphaChanged = false;
 
-	if (ctx->isActiveLayer() && ctx->widget.pressed)
+	if (ctx->isActiveLayer()
+		&& ctx->widget.pressed
+		&& ctx->colorPickerState.draggingElementId != ~0u
+		&& ctx->colorPickerState.currentEditingId == ctx->id)
 	{
 		if (ctx->colorPickerState.draggingElementId == 0)
 		{
@@ -360,6 +385,18 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			std::string hexColorStr = colorToHex(crtColor);
 			std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
 		}
+	}
+
+	if (ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left
+		&& ctx->colorPickerState.draggingElementId != ~0u
+		&& ctx->colorPickerState.currentEditingId == ctx->id)
+	{
+		ctx->colorPickerState.draggingElementId = ~0u;
+		ctx->widget.pressed = false;
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
 	}
 
 	auto clampedHsv = hsv;
@@ -887,7 +924,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 	idPop();
 
-	return true;
+	return !colorPickerColorsEqual(initialColor, crtColor);
 }
 
 bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors)
@@ -899,6 +936,7 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 {
 	ctx->setLabelAndId(id);
 	auto pickerId = ctx->id;
+	bool changed = false;
 
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ColorPickerButtonBody);
 	auto& colorPickerCheckersState = ctx->theme->getElement(WidgetElementId::ColorPickerCheckers).normalState();
@@ -1008,6 +1046,9 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 
 					if (button("OK"))
 					{
+						if (!colorPickerColorsEqual(originalColor, tempColor))
+							changed = true;
+
 						*inOutColor = tempColor;
 						popupClose();
 						popupOpen = false;
@@ -1042,6 +1083,9 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 
 					if (button("OK"))
 					{
+						if (!colorPickerColorsEqual(originalColor, tempColor))
+							changed = true;
+
 						*inOutColor = tempColor;
 						popupClose();
 						popupOpen = false;
@@ -1069,7 +1113,9 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 			else
 			{
 				const Color* popupOldColor = oldColor ? oldColor : &ctx->colorPickerState.oldColor;
-				colorPicker("##cpInner", inOutColor, flags, popupOldColor, customColors, customColorCount, maxCustomColors);
+
+				if (colorPicker("##cpInner", inOutColor, flags, popupOldColor, customColors, customColorCount, maxCustomColors))
+					changed = true;
 			}
 		}
 		space();
@@ -1078,7 +1124,7 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 
 	widgetSetFocusable();
 
-	return popupOpen;
+	return changed;
 }
 
 }

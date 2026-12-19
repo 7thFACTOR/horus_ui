@@ -1079,8 +1079,8 @@ void Renderer::cmdDrawImageTiled(Image* image, const Rect& destRect, const Point
 
     if (!(tileCountXf > 0.0) || !(tileCountYf > 0.0)
         || !std::isfinite(tileCountXf) || !std::isfinite(tileCountYf)
-        || tileCountXf > (f64)std::numeric_limits<u32>::max()
-        || tileCountYf > (f64)std::numeric_limits<u32>::max())
+        || tileCountXf > (f64)(std::numeric_limits<u32>::max)()
+        || tileCountYf > (f64)(std::numeric_limits<u32>::max)())
         return;
 
     u32 tileCountX = (u32)tileCountXf;
@@ -1773,7 +1773,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 	lines.push_back({ lineStart, finalLineLen, crtLineWidth });
 
 	// if text ends with a trailing newline, remove the artificially pushed empty line
-	if (size > 0 && text[size - 1] == '\n')
+	if (!noWordWrap && size > 0 && text[size - 1] == '\n')
 	{
 		if (lineCount > 0) --lineCount;
 	}

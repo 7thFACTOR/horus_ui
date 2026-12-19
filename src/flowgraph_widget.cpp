@@ -717,6 +717,9 @@ static bool flowGraphCanConnect(const FlowGraphState& state, i32 fromNode, i32 f
 	const auto& fromNodeData = state.nodes[fromNode];
 	const auto& toNodeData = state.nodes[toNode];
 
+	if (fromNodeData.isGroup || toNodeData.isGroup)
+		return false;
+
 	if (fromSlot < 0 || fromSlot >= (i32)fromNodeData.outputs.size()
 		|| toSlot < 0 || toSlot >= (i32)toNodeData.inputs.size())
 		return false;
@@ -739,6 +742,9 @@ static void flowGraphInsertLink(FlowGraphState& state, i32 fromNode, i32 fromSlo
 
 	const auto& fromNodeData = state.nodes[fromNode];
 	const auto& toNodeData = state.nodes[toNode];
+
+	if (fromNodeData.isGroup || toNodeData.isGroup)
+		return;
 
 	if (fromSlot < 0 || fromSlot >= (i32)fromNodeData.outputs.size()
 		|| toSlot < 0 || toSlot >= (i32)toNodeData.inputs.size())
@@ -1117,18 +1123,21 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 		f32 handleZoom = (std::max)(state->zoom, 0.0001f);
 
-		for (i32 orderIndex = (i32)runtime.drawOrder.size() - 1; orderIndex >= 0; orderIndex--)
+		if (hoverNode < 0 || state->nodes[hoverNode].isGroup)
 		{
-			i32 i = runtime.drawOrder[orderIndex];
-
-			if (!state->nodes[i].isGroup)
-				continue;
-
-			if (flowGraphGroupResizeHandle(layouts[i].rect, settings, uiScale, handleZoom).contains(mouse))
+			for (i32 orderIndex = (i32)runtime.drawOrder.size() - 1; orderIndex >= 0; orderIndex--)
 			{
-				hoverGroupResizeNode = i;
-				hoverNode = i;
-				break;
+				i32 i = runtime.drawOrder[orderIndex];
+
+				if (!state->nodes[i].isGroup)
+					continue;
+
+				if (flowGraphGroupResizeHandle(layouts[i].rect, settings, uiScale, handleZoom).contains(mouse))
+				{
+					hoverGroupResizeNode = i;
+					hoverNode = i;
+					break;
+				}
 			}
 		}
 
@@ -1251,8 +1260,15 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				const auto& fromNode = state->nodes[link.fromNode];
 				const auto& toNode = state->nodes[link.toNode];
 
+				if (fromNode.isGroup || toNode.isGroup)
+					continue;
+
 				if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
 					|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
+					continue;
+
+				if (layouts[link.fromNode].outputSlots.size() <= (size_t)link.fromSlot
+					|| layouts[link.toNode].inputSlots.size() <= (size_t)link.toSlot)
 					continue;
 
 				Point from = layouts[link.fromNode].outputSlots[link.fromSlot];
@@ -1374,7 +1390,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			consumed = true;
 		}
 
-		if (event.type == InputEvent::Type::MouseDown && mouseInWidget)
+		if (event.type == InputEvent::Type::MouseDown && mouseInWidget
+			&& runtime.dragType == FlowGraphWidgetState::DragType::None)
 		{
 			if (event.mouse.button == MouseButton::Left)
 			{
@@ -1896,6 +1913,20 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		}
 	}
 
+	if (widgetDisabled
+		&& event.type == InputEvent::Type::MouseUp
+		&& runtime.dragType != FlowGraphWidgetState::DragType::None)
+	{
+		runtime.dragType = FlowGraphWidgetState::DragType::None;
+		runtime.dragNode = -1;
+		runtime.resizeNode = -1;
+		runtime.linkNode = -1;
+		runtime.linkSlot = -1;
+		runtime.linkFromInput = false;
+		runtime.dragNodes.clear();
+		endCapture();
+	}
+
 	if (event.type == InputEvent::Type::WindowLostFocus)
 	{
 		runtime.dragType = FlowGraphWidgetState::DragType::None;
@@ -2125,8 +2156,15 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		const auto& fromNode = state->nodes[link.fromNode];
 		const auto& toNode = state->nodes[link.toNode];
 
+		if (fromNode.isGroup || toNode.isGroup)
+			return;
+
 		if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
 			|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
+			return;
+
+		if (layouts[link.fromNode].outputSlots.size() <= (size_t)link.fromSlot
+			|| layouts[link.toNode].inputSlots.size() <= (size_t)link.toSlot)
 			return;
 
 		Point from = layouts[link.fromNode].outputSlots[link.fromSlot];
@@ -2180,8 +2218,15 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			const auto& fromNode = state->nodes[link.fromNode];
 			const auto& toNode = state->nodes[link.toNode];
 
+			if (fromNode.isGroup || toNode.isGroup)
+				continue;
+
 			if (link.fromSlot < 0 || link.fromSlot >= (i32)fromNode.outputs.size()
 				|| link.toSlot < 0 || link.toSlot >= (i32)toNode.inputs.size())
+				continue;
+
+			if (layouts[link.fromNode].outputSlots.size() <= (size_t)link.fromSlot
+				|| layouts[link.toNode].inputSlots.size() <= (size_t)link.toSlot)
 				continue;
 
 			f32 localTime = state->flowAnimationTime - (f32)flowDepths[i] * settings.flowAnimationDepthDelay;
@@ -2245,10 +2290,10 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		auto& layout = layouts[index];
 		f32 pinRadius = layout.slotRadius;
 
-		if (node.collapsed)
+		if (node.isGroup || node.collapsed)
 			continue;
 
-		for (size_t slot = 0; slot < node.inputs.size(); slot++)
+		for (size_t slot = 0; slot < node.inputs.size() && slot < layout.inputSlots.size(); slot++)
 		{
 			if (!flowGraphInputConnected(*state, index, (i32)slot))
 				continue;
@@ -2257,7 +2302,7 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 			flowGraphDrawSlot(inputSlotElem.normalState(), { layout.rect.x, layout.inputSlots[slot].y }, pinRadius, pinColor, uiScale * viewZoom);
 		}
 
-		for (size_t slot = 0; slot < node.outputs.size(); slot++)
+		for (size_t slot = 0; slot < node.outputs.size() && slot < layout.outputSlots.size(); slot++)
 		{
 			if (!flowGraphOutputConnected(*state, index, (i32)slot))
 				continue;
@@ -2422,7 +2467,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		{
 			const auto& node = state->nodes[runtime.linkNode];
 
-			if (runtime.linkSlot >= 0 && runtime.linkSlot < (i32)node.inputs.size())
+			if (!node.isGroup && runtime.linkSlot >= 0 && runtime.linkSlot < (i32)node.inputs.size()
+				&& (size_t)runtime.linkSlot < layouts[runtime.linkNode].inputSlots.size())
 			{
 				Point from = mouse;
 				Point to = layouts[runtime.linkNode].inputSlots[runtime.linkSlot];
@@ -2434,7 +2480,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 						settings, uiScale, viewZoom)
 					: 0.0f;
 
-				if (validTarget && hoverOutputNode < (i32)layouts.size())
+				if (validTarget && hoverOutputNode < (i32)layouts.size()
+					&& (size_t)hoverOutputSlot < layouts[hoverOutputNode].outputSlots.size())
 					from = layouts[hoverOutputNode].outputSlots[hoverOutputSlot];
 
 				flowGraphDrawConnection(from, to, connectionStub, channelOffset, state->linkStyle, color, connectionWidth);
@@ -2444,7 +2491,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		{
 			const auto& node = state->nodes[runtime.linkNode];
 
-			if (runtime.linkSlot >= 0 && runtime.linkSlot < (i32)node.outputs.size())
+			if (!node.isGroup && runtime.linkSlot >= 0 && runtime.linkSlot < (i32)node.outputs.size()
+				&& (size_t)runtime.linkSlot < layouts[runtime.linkNode].outputSlots.size())
 			{
 				Point from = layouts[runtime.linkNode].outputSlots[runtime.linkSlot];
 				Point to = mouse;
@@ -2456,7 +2504,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 						settings, uiScale, viewZoom)
 					: 0.0f;
 
-				if (validTarget && hoverInputNode < (i32)layouts.size())
+				if (validTarget && hoverInputNode < (i32)layouts.size()
+					&& (size_t)hoverInputSlot < layouts[hoverInputNode].inputSlots.size())
 					to = layouts[hoverInputNode].inputSlots[hoverInputSlot];
 
 				flowGraphDrawConnection(from, to, connectionStub, channelOffset, state->linkStyle, color, connectionWidth);
