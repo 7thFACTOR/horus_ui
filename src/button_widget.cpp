@@ -353,7 +353,15 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 	ctx->dragDrop.allowDrop = false;
 
 	if (!ctx->isActiveLayer() && !menuItem)
+	{
+		if (ctx->keyboardPressedId == ctx->id)
+		{
+			ctx->keyboardPressedId = 0;
+			ctx->widget.pressed = false;
+		}
+
 		return;
+	}
 
 	if (ctx->widget.disabled)
 	{

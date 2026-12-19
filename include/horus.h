@@ -1940,6 +1940,7 @@ struct LineStyle
 
 	Color color = Color::white;
 	f32 width = 1.0f;
+	f32 miterLimit = 4.0f; /// maximum miter join length relative to half the line width
 	bool useStipple = false;
 	bool useAntiAliasing = false; /// force anti-aliasing for this line even when Settings::lineAntiAliasing is off
 	f32 stipplePattern[stipplePatternMaxCount] = {5, 5}; /// first value is the dash size, second is empty space size and so on, toggle

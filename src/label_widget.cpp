@@ -81,8 +81,13 @@ static bool labelInternal(const char* label, HAlignType horizontalAlign, const C
 
 static bool labelMultilineInternal(const char* label, const Color* textColor, HAlignType horizontalAlign)
 {
-	auto& bodyElemState = ctx->theme->getElement(WidgetElementId::LabelBody).normalState();
-	Font* useFont = fontGetCurrent(bodyElemState.font);
+	auto& labelElem = ctx->theme->getElement(WidgetElementId::LabelBody);
+	auto bodyElemState = &labelElem.normalState();
+
+	if (widgetGetDisabled())
+		bodyElemState = &labelElem.disabledState();
+
+	Font* useFont = fontGetCurrent(bodyElemState->font);
 	auto& padding = widgetGetPadding();
 	f32 pixelWidth = ctx->layout.width;
 
@@ -105,15 +110,15 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 	// textSize.height is already scaled with the theme; addWidget applies widget padding once
 	addWidget(textSize.height / ctx->scale, false);
 
-	if (bodyElemState.textShadow.enabled)
+	if (bodyElemState->textShadow.enabled)
 	{
 		Rect shadowRect = {
-			ctx->widget.rect.x + (padding.x + bodyElemState.textShadow.offsetX) * ctx->scale,
-			ctx->widget.rect.y + (padding.y + bodyElemState.textShadow.offsetY) * ctx->scale,
+			ctx->widget.rect.x + (padding.x + bodyElemState->textShadow.offsetX) * ctx->scale,
+			ctx->widget.rect.y + (padding.y + bodyElemState->textShadow.offsetY) * ctx->scale,
 			width,
 			0,
 		};
-		ctx->renderer.cmdSetColor(tintApply(bodyElemState.textShadow.color, TintColorType::Text));
+		ctx->renderer.cmdSetColor(tintApply(bodyElemState->textShadow.color, TintColorType::Text));
 		ctx->renderer.cmdSetFont(useFont);
 		ctx->renderer.cmdDrawTextInBox(
 			ctx->widgetLabel.c_str(),
@@ -122,7 +127,7 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 			VAlignType::Top);
 	}
 
-	Color finalColor = textColor ? tintApply(*textColor, TintColorType::Text) : tintApply(bodyElemState.textColor, TintColorType::Text);
+	Color finalColor = textColor ? tintApply(*textColor, TintColorType::Text) : tintApply(bodyElemState->textColor, TintColorType::Text);
 	ctx->renderer.cmdSetColor(finalColor);
 	ctx->renderer.cmdSetFont(useFont);
 	ctx->renderer.cmdDrawTextInBox(

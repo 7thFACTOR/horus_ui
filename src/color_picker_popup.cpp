@@ -189,12 +189,28 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 	if (ctx->colorPickerState.currentEditingId == pickerId)
 	{
-		hsv = ctx->colorPickerState.currentHsv;
-		crtColor = ctx->colorPickerState.currentRgb;
-		crtIntR = ctx->colorPickerState.intR;
-		crtIntG = ctx->colorPickerState.intG;
-		crtIntB = ctx->colorPickerState.intB;
-		crtIntA = ctx->colorPickerState.intA;
+		if (!colorPickerColorsEqual(ctx->colorPickerState.currentRgb, *inOutColor))
+		{
+			ctx->colorPickerState.currentEditingId = 0;
+
+			if (ctx->colorPickerState.draggingElementId != ~0u)
+			{
+				ctx->colorPickerState.draggingElementId = ~0u;
+				ctx->widget.pressed = false;
+
+				if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+					windowReleaseCapture();
+			}
+		}
+		else
+		{
+			hsv = ctx->colorPickerState.currentHsv;
+			crtColor = ctx->colorPickerState.currentRgb;
+			crtIntR = ctx->colorPickerState.intR;
+			crtIntG = ctx->colorPickerState.intG;
+			crtIntB = ctx->colorPickerState.intB;
+			crtIntA = ctx->colorPickerState.intA;
+		}
 	}
 
 	WidgetId hexInputId = genId("colorPicker_hexColorEdit");

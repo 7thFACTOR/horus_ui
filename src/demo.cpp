@@ -792,6 +792,15 @@ struct DemoState
 	f32 complexVec[3] = { 1.0f, 2.0f, 3.0f };
 	Color complexColor = Color::fromU8(80, 140, 220);
 	char complexName[64] = "Player";
+
+	~DemoState()
+	{
+		for (HLottieAnimation animation : lottieAnimations)
+		{
+			if (animation)
+				lottieAnimationDestroy(animation);
+		}
+	}
 };
 
 static DemoState demo;

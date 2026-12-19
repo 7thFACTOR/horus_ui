@@ -62,35 +62,64 @@ bool textInput(
 	ctx->id = genId(id);
 	addWidget(std::max(bodyElem->normalState().height, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 
+	if (ctx->id == ctx->textInput.id)
+		ctx->textInput.disabled = ctx->widget.disabled;
+
 	// report edit end for the widget whose editor was dismissed by clicking outside
 	if (ctx->textInput.changeEndedId == ctx->id)
 	{
-		ctx->widget.changeEnded = true;
+		if (ctx->textInput.changeEndedFrame == ctx->frameCount)
+			ctx->widget.changeEnded = true;
+
 		ctx->textInput.changeEndedId = 0;
 	}
 
 	// always run button behavior so hover state is updated even when focusChanged is set
 	buttonBehavior();
 
+	if (ctx->widget.disabled && ctx->textInput.id == ctx->id)
+	{
+		ctx->widget.changeEnded = true;
+		ctx->textInput.id = 0;
+		ctx->textInput.editNow = false;
+		ctx->textInput.disabled = false;
+		ctx->textInput.composing = false;
+		ctx->textInput.compositionText.clear();
+
+		if (ctx->textInput.id == 0 && ctx->activeMultilineInputId == 0)
+			ctx->settings.services.stopTextInput();
+
+		ctx->widget.pressed = false;
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
+	}
+
 	if (ctx->focusChanged
 		&& ctx->id != ctx->widget.focusedId
-		&& ctx->textInput.id == ctx->id)
+		&& (ctx->textInput.id == ctx->id || ctx->frameStartTextInputId == ctx->id))
 	{
 		ctx->widget.changeEnded = true;
 
-		// focus moved away from this editor, stop the OS text input
-		ctx->textInput.id = 0;
-		ctx->textInput.editNow = false;
-		ctx->textInput.composing = false;
-		ctx->textInput.compositionText.clear();
-		ctx->settings.services.stopTextInput();
+		if (ctx->textInput.id == ctx->id)
+		{
+			// focus moved away from this editor, stop the OS text input
+			ctx->textInput.id = 0;
+			ctx->textInput.editNow = false;
+			ctx->textInput.composing = false;
+			ctx->textInput.compositionText.clear();
+
+			if (ctx->textInput.id == 0 && ctx->activeMultilineInputId == 0)
+				ctx->settings.services.stopTextInput();
+		}
 	}
 
 	auto bodyElemState = &bodyElem->normalState();
 	bool isEditingThis =
 		ctx->id == ctx->textInput.id
 		&& ctx->widget.focused
-		&& ctx->isActiveLayer();
+		&& ctx->isActiveLayer()
+		&& !ctx->widget.disabled;
 
 	if (ctx->widget.disabled)
 	{
@@ -109,7 +138,7 @@ bool textInput(
 
 	// show the clear image when requested by the flag or when a hint is provided,
 	// and the current text is not empty
-	bool showClearImage = (has(flags, TextInputFlags::ShowClearButton) || defaultText) && text && text[0];
+	bool showClearImage = (has(flags, TextInputFlags::ShowClearButton) || (defaultText && defaultText[0])) && text && text[0];
 
 	// compute the clear-filter hit rect with the same shared rect used for drawing,
 	// even when the field is not focused (processEvent is only called for active editor)
@@ -146,7 +175,8 @@ bool textInput(
 
 	if (ctx->event.type == InputEvent::Type::Key
 		&& ctx->event.key.down
-		&& ctx->widget.focused)
+		&& ctx->widget.focused
+		&& !ctx->widget.disabled)
 	{
 		if (ctx->event.key.code == KeyCode::Enter)
 		{
@@ -194,10 +224,13 @@ bool textInput(
 		{
 			ctx->textInput.id = ctx->id;
 			ctx->textInput.editNow = true;
+			ctx->textInput.composing = false;
+			ctx->textInput.compositionText.clear();
 		}
 	}
 
 	if (ctx->widget.pressed
+		&& ctx->widget.captureId == ctx->id
 		&& ctx->id != ctx->textInput.id)
 	{
 		ctx->textInput.id = ctx->id;
@@ -240,7 +273,7 @@ bool textInput(
 		{
 			ctx->textInput.selectionActive = false;
 
-			if (ctx->widget.pressed)
+			if (ctx->widget.pressed && ctx->widget.captureId == ctx->id)
 			{
 				ctx->textInput.caretPosition = ctx->textInput.getCharIndexAtX(ctx->mousePosition.x);
 				ctx->textInput.mouseDown = true;

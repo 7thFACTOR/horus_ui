@@ -375,6 +375,8 @@ void frameBegin()
 {
 	ctx->frameStartTime = std::chrono::high_resolution_clock::now();
 	ctx->frameTimeRecorded = false;
+	ctx->frameCount++;
+	ctx->frameStartTextInputId = ctx->textInput.id;
 	ctx->lastWidgetRects.clear();
 
 	if (ctx->event.type == InputEvent::Type::WindowLostFocus)
@@ -532,7 +534,6 @@ void frameBegin()
 	ctx->widget.hoveredId = 0;
 	ctx->widget.hoveredType = WidgetType::None;
 	ctx->widget.changeEnded = false;
-	ctx->frameCount++;
 	ctx->totalTime += ctx->settings.deltaTime;
 	ctx->sameLine.wasEnabled = false;
 	ctx->fontStack.clear();
@@ -667,6 +668,7 @@ void frameEnd()
 			if (popup.lastTextInputId && ctx->textInput.id == popup.lastTextInputId)
 			{
 				ctx->textInput.changeEndedId = ctx->textInput.id;
+				ctx->textInput.changeEndedFrame = ctx->frameCount;
 				ctx->textInput.id = 0;
 				ctx->textInput.editNow = false;
 				ctx->textInput.composing = false;
@@ -681,6 +683,7 @@ void frameEnd()
 				if (iter != ctx->textMultilineInput.end())
 				{
 					iter->second.changeEndedId = iter->second.id;
+					iter->second.changeEndedFrame = ctx->frameCount;
 					iter->second.id = 0;
 					iter->second.editNow = false;
 					iter->second.composing = false;

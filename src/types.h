@@ -1069,7 +1069,11 @@ struct SequencerWidgetState
 	i32 pressedToolbarButton = -1;
 	f32 snapGuideTime = FLT_MAX;
 	f32 pushAppliedDelta = 0;
+	f32 dragLastRawDelta = 0;
+	f32 dragStartEndTime = 0;
 	std::vector<SequencerSegmentDragItem> dragItems;
+	std::vector<SequencerSegmentDragItem> dragStartItems;
+	std::vector<SequencerTrack> dragStartTracks;
 };
 
 struct PerfProfilerWidgetState

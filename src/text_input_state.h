@@ -7,6 +7,7 @@ struct TextInputState
 {
 	WidgetId id = 0;
 	WidgetId changeEndedId = 0;
+	u32 changeEndedFrame = 0;
 	bool mouseDownOnClear = false;
 	bool disabled = false;
 	bool editNow = false;

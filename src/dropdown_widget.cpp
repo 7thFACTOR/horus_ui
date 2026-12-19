@@ -38,9 +38,14 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		f32 bodyChrome = bodyElem.normalState().border * 2.0f + padding.x + arrowBoxElem.normalState().width;
 		f32 listChrome = (listBodyElem.normalState().border + selectableElem.normalState().border) * 2.0f + listPaddingX * 2.0f;
 		f32 customWidth = maxTextWidth / ctx->scale + std::max(bodyChrome, listChrome);
-		f32 maxWidth = ctx->layout.width / ctx->scale;
+		f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
 
-		ctx->widget.customWidth = std::max(80.0f, std::min(customWidth, maxWidth));
+		if (!ctx->sameLine.wasEnabled)
+			consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+		f32 maxWidth = std::max(ctx->layout.width - consumedX, 0.0f) / ctx->scale;
+
+		ctx->widget.customWidth = std::min(std::max(80.0f, customWidth), maxWidth);
 		ctx->widget.hasCustomWidth = true;
 	}
 

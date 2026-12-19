@@ -1279,7 +1279,9 @@ void plot3dEnd()
 	if (state.dragMode != Plot3DWidgetState::DragMode::None)
 	{
 		if ((event.type == InputEvent::Type::MouseUp && event.mouse.button == state.dragButton)
-			|| event.type == InputEvent::Type::WindowLostFocus)
+			|| event.type == InputEvent::Type::WindowLostFocus
+			|| widgetDisabled
+			|| !ctx->isActiveLayer())
 		{
 			state.dragMode = Plot3DWidgetState::DragMode::None;
 			endCapture();

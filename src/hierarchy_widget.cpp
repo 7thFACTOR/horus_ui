@@ -56,10 +56,21 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	f32 gutterWidth = (f32)dataSource.leftIconCount * iconSize;
 	f32 gap = 4.0f * scale;
 
-	f32 widgetHeight = height > 0.0f ? height * scale : layoutGetRemainingHeight();
+	bool hasPendingHeight = ctx->widget.hasNextHeight;
+	f32 widgetHeight = hasPendingHeight
+		? ctx->widget.nextHeight * scale
+		: (height > 0.0f ? height * scale : layoutGetRemainingHeight());
 
 	if (widgetHeight <= 0.0f)
+	{
+		if (hasPendingHeight)
+		{
+			ctx->widget.hasNextHeight = false;
+			ctx->widget.nextHeight = 0.0f;
+		}
+
 		return result;
+	}
 
 	result.rowHeight = rowHeightPixels;
 	result.iconSize = iconSize;
@@ -123,7 +134,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 	paddingPush(PaddingType::ScrollView, Point(0, 0));
 	ctx->idStack.push_back(widgetId);
 
-	scrollViewBegin(id, widgetHeight, scrollOffset, Point(0, 0), ScrollViewFlags::NoHorizontalScroll);
+	scrollViewBegin(id, hasPendingHeight ? ctx->widget.nextHeight * scale : widgetHeight, scrollOffset, Point(0, 0), ScrollViewFlags::NoHorizontalScroll);
 
 	// rows are positioned manually, so a pending same line group left by the caller
 	// must not shift the in place rename input placed with widgetSetPosition
@@ -419,7 +430,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 			result.hovered = (i32)i;
 
 		// while dragging, decide how the row under the cursor would receive the drop
-		if (drag && drag->dragging && rowHovered && drag->draggedRow != (i32)i)
+		if (drag && drag->dragging && rowHovered && !disabled && drag->draggedRow != (i32)i)
 		{
 			f32 relY = rowRect.height > 0.0f ? (mouse.y - rowRect.y) / rowRect.height : 0.5f;
 

@@ -1464,7 +1464,11 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 
 		runtime.dragType = SequencerWidgetState::DragType::None;
 		runtime.dragItems.clear();
+		runtime.dragStartItems.clear();
+		runtime.dragStartTracks.clear();
 		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragLastRawDelta = 0.0f;
+		runtime.dragStartEndTime = 0.0f;
 		runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
 		runtime.pressedToolbarButton = -1;
 		endCapture();
@@ -1478,7 +1482,11 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 	{
 		runtime.dragType = SequencerWidgetState::DragType::None;
 		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragLastRawDelta = 0.0f;
+		runtime.dragStartEndTime = 0.0f;
 		runtime.dragItems.clear();
+		runtime.dragStartItems.clear();
+		runtime.dragStartTracks.clear();
 		runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
 		endCapture();
 		consumed = true;
@@ -1657,8 +1665,12 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 								runtime.dragStartMouse = mouse;
 								runtime.dragStartTime = sequencerXToTime(*state, canvasRect, mouse.x);
 								runtime.dragItems.clear();
+								runtime.dragStartItems.clear();
+								runtime.dragStartTracks.clear();
 								runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
 								runtime.pushAppliedDelta = 0.0f;
+								runtime.dragLastRawDelta = 0.0f;
+								runtime.dragStartEndTime = state->endTime;
 
 								for (i32 trackIndex = 0; trackIndex < (i32)state->tracks.size(); trackIndex++)
 								{
@@ -1679,6 +1691,9 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 											selectedTrack.segments[segmentIndex].end });
 									}
 								}
+
+								runtime.dragStartItems = runtime.dragItems;
+								runtime.dragStartTracks = state->tracks;
 							}
 							else
 							{
@@ -1805,8 +1820,28 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 				// the original positions and undoes any applied push delta
 				if (!runtime.dragItems.empty())
 				{
-					if (sequencerApplyMoveDelta(*state, runtime.dragItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
+					if (state->push && !runtime.dragStartTracks.empty())
+					{
+						if (rawDelta != runtime.dragLastRawDelta)
+						{
+							f32 previousApplied = runtime.pushAppliedDelta;
+
+							state->tracks = runtime.dragStartTracks;
+							state->endTime = runtime.dragStartEndTime;
+							runtime.dragItems = runtime.dragStartItems;
+							runtime.pushAppliedDelta = 0.0f;
+							runtime.dragLastRawDelta = rawDelta;
+
+							if (sequencerApplyMoveDelta(*state, runtime.dragItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
+								changed = true;
+							else if (previousApplied != 0.0f)
+								changed = true;
+						}
+					}
+					else if (sequencerApplyMoveDelta(*state, runtime.dragItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
+					{
 						changed = true;
+					}
 				}
 
 				consumed = true;

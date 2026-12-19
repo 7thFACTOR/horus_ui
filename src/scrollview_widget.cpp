@@ -256,6 +256,7 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 	Rect clipRect = rect;
 
 	clipRect.x += internalPadding;
+	clipRect.width -= internalPadding * 2.0f;
 	clipRect.y += border;
 	clipRect.height -= border * 2.0f;
 
@@ -280,8 +281,11 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 
 	if (reserveVBar)
 	{
-		clipRect.width -= scrollViewScrollBarElemStateV.width * ctx->scale + internalPadding * 2.0f;
+		clipRect.width -= scrollViewScrollBarElemStateV.width * ctx->scale;
 	}
+
+	if (clipRect.width < 0.0f)
+		clipRect.width = 0.0f;
 
 	if (willHaveHBar)
 	{

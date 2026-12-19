@@ -331,6 +331,7 @@ void popupClose()
 		if (popup.lastTextInputId && ctx->textInput.id == popup.lastTextInputId)
 		{
 			ctx->textInput.changeEndedId = ctx->textInput.id;
+			ctx->textInput.changeEndedFrame = ctx->frameCount;
 			ctx->textInput.id = 0;
 			ctx->textInput.editNow = false;
 			ctx->textInput.composing = false;
@@ -345,6 +346,7 @@ void popupClose()
 			if (iter != ctx->textMultilineInput.end())
 			{
 				iter->second.changeEndedId = iter->second.id;
+				iter->second.changeEndedFrame = ctx->frameCount;
 				iter->second.id = 0;
 				iter->second.editNow = false;
 				iter->second.composing = false;

@@ -573,6 +573,7 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 			{
 				ctx->settings.services.setAbsoluteMousePosition(ctx->comboSlider.hiddenCursorPos);
 				ctx->settings.services.showMouseCursor();
+				ctx->widget.changeEnded = true;
 			}
 
 			ctx->comboSlider.dragging = false;

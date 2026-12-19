@@ -32,7 +32,7 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 
 	auto arrowElemState = expanded ? expandedArrowState : collapsedArrowState;
 
-	if (ctx->widget.disabled)
+	if (widgetGetDisabled())
 	{
 		arrowElemState = expanded ? &expandedArrow.disabledState() : &collapsedArrow.disabledState();
 	}

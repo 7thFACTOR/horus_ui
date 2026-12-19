@@ -90,6 +90,10 @@ static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str,
 		? std::min(maxUtf8StrLen - 1, chars.size())
 		: 0;
 
+	while (copyCount > 0 && copyCount < chars.size()
+		&& (((u8)chars[copyCount]) & 0xC0) == 0x80)
+		--copyCount;
+
 	for (size_t i = 0; i < copyCount; i++)
 	{
 		((char*)outUtf8Str)[i] = chars[i];
@@ -163,6 +167,10 @@ static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char
 	size_t copyCount = maxOutUtf8StrSize > 0
 		? std::min(maxOutUtf8StrSize - 1, chars.size())
 		: 0;
+
+	while (copyCount > 0 && copyCount < chars.size()
+		&& (((u8)chars[copyCount]) & 0xC0) == 0x80)
+		--copyCount;
 
 	for (size_t i = 0; i < copyCount; i++)
 	{

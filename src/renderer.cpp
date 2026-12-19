@@ -1436,7 +1436,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 				pos.y = rect.bottom() + fnt->getMetrics().descender;
 				break;
 			case hui::VAlignType::Center:
-				pos.y = rect.y + (rect.height - (fnt->getMetrics().ascender - fnt->getMetrics().descender)) * .5f + fnt->getMetrics().ascender;
+				pos.y = rect.y + (rect.height - fnt->getMetrics().height) * .5f + fnt->getMetrics().ascender;
 				break;
 			default:
 				pos.y = rect.y + fnt->getMetrics().ascender;
@@ -1789,6 +1789,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 	if (doDraw)
 	{
 		Point pos;
+		const f32 lineHeight = fnt->getMetrics().height;
 
 		switch (vertAlign)
 		{
@@ -1796,10 +1797,10 @@ FontTextSize Renderer::computeSizeOrDrawText(
 			pos.y = rect.y + fnt->getMetrics().ascender;
 			break;
 		case hui::VAlignType::Bottom:
-			pos.y = rect.bottom() + fnt->getMetrics().descender;
+			pos.y = rect.bottom() + fnt->getMetrics().descender - (f32)(lineCount > 0 ? lineCount - 1 : 0) * lineHeight;
 			break;
 		case hui::VAlignType::Center:
-			pos.y = rect.y + (rect.height - (fnt->getMetrics().ascender - fnt->getMetrics().descender) * (f32)lineCount) * .5f + fnt->getMetrics().ascender;
+			pos.y = rect.y + (rect.height - lineHeight * (f32)lineCount) * .5f + fnt->getMetrics().ascender;
 			break;
 		default:
 			pos.y = rect.y;
@@ -1807,8 +1808,6 @@ FontTextSize Renderer::computeSizeOrDrawText(
 		}
 
 		pos.y = round(pos.y);
-
-		const f32 lineHeight = fnt->getMetrics().height;
 
 		for (size_t li = 0; li < lines.size(); ++li)
 		{
@@ -2472,14 +2471,16 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 
 	const f32 bodyHalf = lineTex ? half + 0.5f : half;
 	const f32 minJointSinAngle = 0.0001f;
+	const f32 miterLimit = currentLineStyle.miterLimit > 0.0f ? currentLineStyle.miterLimit : 4.0f;
 
-	auto jointExtrudeScale = [minJointSinAngle](f32 sinAngle) -> f32
+	auto jointExtrudeScale = [minJointSinAngle, miterLimit](f32 sinAngle) -> f32
 	{
 		if (fabsf(sinAngle) < minJointSinAngle)
 			return 1.0f;
 
 		f32 scale = 1.0f / sinAngle;
-		return std::isfinite(scale) ? scale : 1.0f;
+		scale = std::isfinite(scale) ? scale : 1.0f;
+		return std::clamp(scale, -miterLimit, miterLimit);
 	};
 
 	// p11----------P21

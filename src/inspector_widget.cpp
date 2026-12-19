@@ -298,7 +298,7 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 	// or editing just ended this frame (so the persisted edit can be committed)
 	if (ctx->widget.focusedId != widgetId
 		&& !ctx->focusChanged
-		&& ctx->textInput.changeEndedId != widgetId
+		&& !(ctx->textInput.changeEndedId == widgetId && ctx->textInput.changeEndedFrame == ctx->frameCount)
 		&& ctx->textInput.id != widgetId)
 	{
 		char text[64];
@@ -671,6 +671,7 @@ void inspector(const InspectorParams& params)
 	// borderless property grid, label and value share one row
 	if (tableBegin(tableId, 2, 0, TableFlags::Stretch | TableFlags::Resizable | TableFlags::FixedSize))
 	{
+		ctx->idStack.push_back(inspectorId);
 		tableColumnSetup(0, params.labelColumnWidth, TableColumnFlags::FixedResize);
 		tableColumnSetup(1, 0, TableColumnFlags::Stretch);
 		tableCellPaddingPush(8.0f, 4.0f);
@@ -701,7 +702,6 @@ void inspector(const InspectorParams& params)
 				else
 				{
 					// internal expansion state, expanded by default
-					ctx->idStack.push_back(inspectorId);
 					WidgetId groupId = genId(group.name);
 					auto iter = ctx->inspectorGroupExpanded.find(groupId);
 
@@ -709,7 +709,6 @@ void inspector(const InspectorParams& params)
 
 					expandable(group.name, &groupOpen);
 					ctx->inspectorGroupExpanded[groupId] = groupOpen;
-					idPop();
 				}
 			}
 
@@ -816,6 +815,7 @@ void inspector(const InspectorParams& params)
 			}
 		}
 
+		ctx->idStack.pop_back();
 		tableCellPaddingPop();
 		tableEnd();
 	}

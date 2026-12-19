@@ -20,6 +20,9 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 
 	idPush(id);
 
+	ctx->widget.focusable = ctx->widget.nextFocusable;
+	ctx->widget.nextFocusable = false;
+
 	auto& leftElem = ctx->theme->getElement(WidgetElementId::ButtonGroupLeftBody);
 	auto& middleElem = ctx->theme->getElement(WidgetElementId::ButtonGroupMiddleBody);
 	auto& rightElem = ctx->theme->getElement(WidgetElementId::ButtonGroupRightBody);
@@ -54,7 +57,9 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		{
 			auto& elem = i == 0 ? leftElem : i == count - 1 ? rightElem : middleElem;
 			auto& state = elem.normalState();
-			f32 textWidth = fontGetCurrent(state.font)->computeTextSize(labels[i]).width / ctx->scale;
+			Font* stateFont = fontGetCurrent(state.font);
+			const char* labelText = labels[i] ? labels[i] : "";
+			f32 textWidth = stateFont ? stateFont->computeTextSize(labelText).width / ctx->scale : 0.0f;
 			f32 segWidth = textWidth + (state.border + labelSideSpacing) * 2.0f;
 			segmentWidths[i] = segWidth;
 			totalWidth += segWidth;
@@ -146,8 +151,11 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 
 		ctx->renderer.cmdDrawImageBordered(image, elemState->border, ctx->widget.rect, ctx->scale);
 
+		Font* elemFont = fontGetCurrent(elemState->font);
+		const char* labelText = labels[i] ? labels[i] : "";
+
 		// draw text shadow first (for embossed/Win95 disabled button look)
-		if (elemState->textShadow.enabled)
+		if (elemFont && elemState->textShadow.enabled)
 		{
 			Rect shadowRect = {
 				ctx->widget.rect.x + elemState->textShadow.offsetX * ctx->scale,
@@ -156,25 +164,29 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 				ctx->widget.rect.height
 			};
 			ctx->renderer.cmdSetColor(tintApply(elemState->textShadow.color, TintColorType::Text));
-			ctx->renderer.cmdSetFont(fontGetCurrent(elemState->font));
+			ctx->renderer.cmdSetFont(elemFont);
 			ctx->renderer.cmdDrawTextInBox(
-				labels[i],
+				labelText,
 				shadowRect,
 				HAlignType::Center,
 				VAlignType::Center,
 				true);
 		}
 
-		ctx->renderer.cmdSetColor(tintApply(elemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(fontGetCurrent(elemState->font));
-		ctx->renderer.cmdDrawTextInBox(
-			labels[i],
-			ctx->widget.rect,
-			HAlignType::Center,
-			VAlignType::Center,
-			true);
+		if (elemFont)
+		{
+			ctx->renderer.cmdSetColor(tintApply(elemState->textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(elemFont);
+			ctx->renderer.cmdDrawTextInBox(
+				labelText,
+				ctx->widget.rect,
+				HAlignType::Center,
+				VAlignType::Center,
+				true);
+		}
 
-		widgetSetFocusable();
+		if (ctx->widget.focusable)
+			widgetSetFocusable();
 
 		groupWidth += segPixelWidth;
 	}

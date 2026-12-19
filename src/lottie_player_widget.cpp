@@ -476,13 +476,16 @@ static LottieBezierPath parsePathData(const Json::Value& node)
 	{
 		LottieBezierPath::Vertex vertex;
 
-		if (vertices[i].isArray() && vertices[i].size() >= 2)
+		if (vertices[i].isArray() && vertices[i].size() >= 2
+			&& vertices[i][0].isNumeric() && vertices[i][1].isNumeric())
 			vertex.point = Point(vertices[i][0].asFloat(), vertices[i][1].asFloat());
 
-		if (inTangents.isArray() && i < inTangents.size() && inTangents[i].isArray() && inTangents[i].size() >= 2)
+		if (inTangents.isArray() && i < inTangents.size() && inTangents[i].isArray() && inTangents[i].size() >= 2
+			&& inTangents[i][0].isNumeric() && inTangents[i][1].isNumeric())
 			vertex.inTangent = Point(inTangents[i][0].asFloat(), inTangents[i][1].asFloat());
 
-		if (outTangents.isArray() && i < outTangents.size() && outTangents[i].isArray() && outTangents[i].size() >= 2)
+		if (outTangents.isArray() && i < outTangents.size() && outTangents[i].isArray() && outTangents[i].size() >= 2
+			&& outTangents[i][0].isNumeric() && outTangents[i][1].isNumeric())
 			vertex.outTangent = Point(outTangents[i][0].asFloat(), outTangents[i][1].asFloat());
 
 		path.vertices.push_back(vertex);
@@ -2503,6 +2506,28 @@ static void drawFilledCircle(const Point& center, f32 radius, const Rgba32 color
 	}
 }
 
+static void drawSolidSquareCap(
+	const Point& center,
+	const Point& intoDirection,
+	f32 halfWidth,
+	const Rgba32 color)
+{
+	Point direction = intoDirection.getNormalized();
+
+	if (direction.getSquaredLength() <= lottieMinDistance)
+		return;
+
+	Point normal(-direction.y, direction.x);
+	Point back = center - direction * halfWidth;
+	Point a = center + normal * halfWidth;
+	Point b = center - normal * halfWidth;
+	Point c = back - normal * halfWidth;
+	Point d = back + normal * halfWidth;
+
+	ctx->renderer.cmdDrawSolidTriangle(a, b, c, color, color, color);
+	ctx->renderer.cmdDrawSolidTriangle(a, c, d, color, color, color);
+}
+
 static Point gradientRotateVector(const Point& vector, f32 radians)
 {
 	f32 c = cosf(radians);
@@ -2621,7 +2646,7 @@ static void drawGradientStrokeContour(
 			Point miter = length > lottieMinDistance ? normalSum.getNormalized() : nextNormal;
 			f32 scale = 1.0f;
 
-			if (lineJoin != 3)
+			if (lineJoin == 1)
 			{
 				f32 dot = miter.dot(nextNormal);
 
@@ -2716,7 +2741,7 @@ static void renderPaint(
 	{
 		LottieGradientRuntime gradient;
 
-		if (!setupGradientRuntime(item.gradient, matrix, frame, combinedAlpha, gradient))
+		if (!setupGradientRuntime(item.gradient, matrix, frame, alpha, gradient))
 			return;
 
 		drawFilledContours(contours, Color::white, item.fillRule, clipContours, &gradient);
@@ -2743,6 +2768,9 @@ static void renderPaint(
 
 		LineStyle lineStyle(color, std::max(width, 0.5f));
 
+		lineStyle.miterLimit = (item.lineJoin == 2 || item.lineJoin == 3)
+			? 1.0f
+			: (item.miterLimit > 0.0f ? item.miterLimit : 4.0f);
 		lineStyle.useAntiAliasing = true;
 
 		if (!item.dashValues.empty())
@@ -2791,12 +2819,22 @@ static void renderPaint(
 
 			ctx->renderer.cmdDrawPolyLine(contour.points.data(), (u32)contour.points.size(), contour.closed);
 
-			if (!clipped && !contour.closed && item.lineCap == 2)
+			if (!clipped && !contour.closed && (item.lineCap == 2 || item.lineCap == 3))
 			{
-				f32 radius = width * 0.5f;
+				f32 halfWidth = width * 0.5f;
+				Point startDirection = contour.points[1] - contour.points[0];
+				Point endDirection = contour.points[contour.points.size() - 2] - contour.points.back();
 
-				drawFilledCircle(contour.points.front(), radius, capColor);
-				drawFilledCircle(contour.points.back(), radius, capColor);
+				if (item.lineCap == 2)
+				{
+					drawFilledCircle(contour.points.front(), halfWidth, capColor);
+					drawFilledCircle(contour.points.back(), halfWidth, capColor);
+				}
+				else
+				{
+					drawSolidSquareCap(contour.points.front(), startDirection, halfWidth, capColor);
+					drawSolidSquareCap(contour.points.back(), endDirection, halfWidth, capColor);
+				}
 			}
 		}
 	}
@@ -2815,7 +2853,7 @@ static void renderPaint(
 
 		LottieGradientRuntime gradient;
 
-		if (!setupGradientRuntime(item.gradient, matrix, frame, combinedAlpha, gradient))
+		if (!setupGradientRuntime(item.gradient, matrix, frame, alpha, gradient))
 			return;
 
 		std::vector<LottieContour> clippedContours;
@@ -3081,14 +3119,21 @@ HLottieAnimation lottieAnimationLoadFromMemory(const char* jsonText, u32 jsonSiz
 	Json::Value root;
 	std::string errors;
 
-	if (!reader->parse(start, start + length, &root, &errors) || !root.isObject())
+	try
+	{
+		if (!reader->parse(start, start + length, &root, &errors) || !root.isObject())
+			return nullptr;
+
+		std::unique_ptr<LottieAnimationData> animation(new LottieAnimationData());
+
+		parseAnimationData(root, *animation);
+
+		return animation.release();
+	}
+	catch (const Json::Exception&)
+	{
 		return nullptr;
-
-	LottieAnimationData* animation = new LottieAnimationData();
-
-	parseAnimationData(root, *animation);
-
-	return animation;
+	}
 }
 
 HLottieAnimation lottieAnimationLoadFromFile(const char* path)

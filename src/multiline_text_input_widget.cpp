@@ -47,13 +47,35 @@ bool textInputMultiline(
 
 	// totalHeight is already scaled, so keep the row single scaled
 	addWidget(totalHeight / ctx->scale, false);
+	state.disabled = ctx->widget.disabled;
 	buttonBehavior();
 
 	// report edit end for the widget whose editor was dismissed by clicking outside
-	bool changeEnded = state.changeEndedId == ctx->id;
+	bool changeEnded = state.changeEndedId == ctx->id && state.changeEndedFrame == ctx->frameCount;
 
-	if (changeEnded)
+	if (state.changeEndedId == ctx->id)
 		state.changeEndedId = 0;
+
+	if (ctx->widget.disabled && state.id == ctx->id)
+	{
+		changeEnded = true;
+		state.id = 0;
+
+		if (ctx->activeMultilineInputId == ctx->id)
+			ctx->activeMultilineInputId = 0;
+
+		state.editNow = false;
+		state.composing = false;
+		state.compositionText.clear();
+
+		if (ctx->textInput.id == 0 && ctx->activeMultilineInputId == 0)
+			ctx->settings.services.stopTextInput();
+
+		ctx->widget.pressed = false;
+
+		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			windowReleaseCapture();
+	}
 
 	// pre-calculate scroll ID for focus checks
 	std::string scrollIdName = std::string(id) + ".scroller";
@@ -72,17 +94,23 @@ bool textInputMultiline(
 
 		// focus moved away from this editor, stop the OS text input
 		state.id = 0;
-		ctx->activeMultilineInputId = 0;
+
+		if (ctx->activeMultilineInputId == ctx->id)
+			ctx->activeMultilineInputId = 0;
+
 		state.composing = false;
 		state.compositionText.clear();
-		ctx->settings.services.stopTextInput();
+
+		if (ctx->textInput.id == 0 && ctx->activeMultilineInputId == 0)
+			ctx->settings.services.stopTextInput();
 	}
 
 	auto bodyElemState = &bodyElem->normalState();
 	bool isEditingThis =
 		(ctx->id == state.id || state.id == ctx->widget.focusedId)
 		&& (ctx->widget.focused || ctx->widget.focusedId == state.scrollId)
-		&& ctx->isActiveLayer();
+		&& ctx->isActiveLayer()
+		&& !ctx->widget.disabled;
 
 	state.themeElement = bodyElem;
 	state.font = font;
@@ -103,12 +131,16 @@ bool textInputMultiline(
 	// handle Enter key differently don't end editing
 	if (ctx->event.type == InputEvent::Type::Key
 		&& ctx->event.key.down
-		&& ctx->widget.focused)
+		&& ctx->widget.focused
+		&& !ctx->widget.disabled)
 	{
 		if (ctx->event.key.code == KeyCode::Esc)
 		{
 			state.id = 0;
-			ctx->activeMultilineInputId = 0;
+
+			if (ctx->activeMultilineInputId == ctx->id)
+				ctx->activeMultilineInputId = 0;
+
 			state.editNow = false;
 			state.composing = false;
 			state.compositionText.clear();
@@ -133,7 +165,7 @@ bool textInputMultiline(
 		}
 	}
 
-	if (ctx->widget.pressed && ctx->id != state.id)
+	if (ctx->widget.pressed && ctx->widget.captureId == ctx->id && ctx->id != state.id)
 	{
 		state.id = ctx->id;
 		ctx->activeMultilineInputId = ctx->id;
@@ -205,7 +237,7 @@ bool textInputMultiline(
 		{
 			state.selectionActive = false;
 
-			if (ctx->widget.pressed)
+			if (ctx->widget.pressed && ctx->widget.captureId == ctx->id)
 			{
 				state.ensureCaretVisible();
 				state.getCharIndexAtPoint(ctx->mousePosition);

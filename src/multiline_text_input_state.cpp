@@ -1900,7 +1900,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 {
 	textChanged = false;
 
-	if (!id)
+	if (!id || disabled)
 		return false;
 
 	const Point& mousePos = ctx->mousePosition;
@@ -1910,6 +1910,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		if (!rect.contains(ev.mouse.point))
 		{
 			changeEndedId = id;
+			changeEndedFrame = ctx->frameCount;
 			id = 0;
 			ctx->activeMultilineInputId = 0;
 			composing = false;

@@ -3,6 +3,7 @@
 #include <json/reader.h>
 #include <json/writer.h>
 #include <cstring>
+#include <memory>
 #include <utility>
 
 namespace hui
@@ -188,12 +189,10 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 	try
 	{
 		Json::CharReaderBuilder builder;
-		Json::CharReader* reader = builder.newCharReader();
+		std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
 		Json::Value root;
 		std::string errors;
 		bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
-
-		delete reader;
 
 		if (!parsed || !root.isObject())
 			return false;

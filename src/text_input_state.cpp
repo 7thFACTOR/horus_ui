@@ -56,7 +56,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 	textChanged = false;
 	clearFilterHovered = false;
 
-	if (!id)
+	if (!id || disabled)
 	{
 		return false;
 	}
@@ -75,7 +75,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		&& !text.empty();
 
 	// only compute the clear-filter hit rect when the clear image is actually shown
-	if (showClearImage && ctx->isActiveLayer() && ctx->hoveringThisWindow)
+	if (showClearImage && ctx->hoveringThisWindow)
 	{
 		auto& bodyTextFilterClearImageElemState = ctx->theme->getElement(WidgetElementId::TextInputFilterClearImage).normalState();
 		Rect clearFilterRc = textInputClearButtonRect(clipRect, bodyTextFilterClearImageElemState, widgetGetPadding(), ctx->scale);
@@ -88,6 +88,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		if (!rect.contains(ev.mouse.point))
 		{
 			changeEndedId = id;
+			changeEndedFrame = ctx->frameCount;
 			id = 0;
 			composing = false;
 			compositionText.clear();

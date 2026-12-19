@@ -82,9 +82,19 @@ void MemoryStream::writeData(const u8* data, size_t dataSize)
 	if (!data)
 		return;
 
-	if (this->data.capacity() < this->data.size() + dataSize)
+	if (dataSize > this->data.max_size() - this->data.size())
+		return;
+
+	const size_t newSize = this->data.size() + dataSize;
+
+	if (this->data.capacity() < newSize)
 	{
-		this->data.reserve(this->data.size() + dataSize + writeGrowSize);
+		size_t reserveSize = newSize;
+
+		if (writeGrowSize <= this->data.max_size() - newSize)
+			reserveSize = newSize + writeGrowSize;
+
+		this->data.reserve(reserveSize);
 	}
 
 	this->data.insert(this->data.end(), data, data + dataSize);

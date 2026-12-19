@@ -73,6 +73,7 @@ struct Context
 	// Widgets
 	WidgetId id = 42;
 	WidgetId keyboardPressedId = 0;
+	WidgetId frameStartTextInputId = 0;
 	WidgetState widget;
 	std::unordered_map<WidgetId, Rect> lastWidgetRects;
 	TextInputState textInput;

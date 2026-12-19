@@ -377,7 +377,7 @@ static WidgetElementInfo getElementInfoFromState(
 		elemInfo.image = getFallbackImage(theme);
 	}
 
-	if (state.isMember("border") && state["border"].isNumeric())
+	if (state.isMember("border") && state["border"].isInt())
 		elemInfo.border = state["border"].asInt();
 
 	if (state.isMember("color") && state["color"].isString())
@@ -389,10 +389,10 @@ static WidgetElementInfo getElementInfoFromState(
 	if (state.isMember("font") && state["font"].isString())
 		elemInfo.font = themeFontGetFromTheme(theme, state["font"].asString().c_str());
 
-	if (state.isMember("width") && state["width"].isNumeric())
+	if (state.isMember("width") && state["width"].isInt())
 		elemInfo.width = state["width"].asInt();
 
-	if (state.isMember("height") && state["height"].isNumeric())
+	if (state.isMember("height") && state["height"].isInt())
 		elemInfo.height = state["height"].asInt();
 
 	// parse textShadow object if present
@@ -482,7 +482,16 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 	Json::Reader reader;
 	Json::Value root;
 	auto json = readTextFile(filename);
-	bool ok = reader.parse(json, root);
+	bool ok = false;
+
+	try
+	{
+		ok = reader.parse(json, root);
+	}
+	catch (const Json::Exception&)
+	{
+		ok = false;
+	}
 	std::string themeDir = getPath(filename);
 	std::string themePath = themeDir.empty() ? std::string() : themeDir + "/";
 
@@ -515,7 +524,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 				continue;
 
 			if (!fnt.isMember("file") || !fnt["file"].isString()
-				|| !fnt.isMember("size") || !fnt["size"].isNumeric())
+				|| !fnt.isMember("size") || !fnt["size"].isUInt())
 				continue;
 
 			std::string fontFilename = fnt["file"].asString();
@@ -584,8 +593,8 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 				if (!elem.isObject())
 					continue;
 
-				auto width = elem.isMember("width") && elem["width"].isNumeric() ? elem["width"].asInt() : 0;
-				auto height = elem.isMember("height") && elem["height"].isNumeric() ? elem["height"].asInt() : 0;
+				auto width = elem.isMember("width") && elem["width"].isInt() ? elem["width"].asInt() : 0;
+				auto height = elem.isMember("height") && elem["height"].isInt() ? elem["height"].asInt() : 0;
 				auto elemStates = elem.getMemberNames();
 				WidgetElementInfo defaultInfo;
 				defaultInfo.color = Color::white;
@@ -655,8 +664,8 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 				if (!elem.isObject())
 					continue;
 
-				auto width = elem.isMember("width") && elem["width"].isNumeric() ? elem["width"].asInt() : 0;
-				auto height = elem.isMember("height") && elem["height"].isNumeric() ? elem["height"].asInt() : 0;
+				auto width = elem.isMember("width") && elem["width"].isInt() ? elem["width"].asInt() : 0;
+				auto height = elem.isMember("height") && elem["height"].isInt() ? elem["height"].asInt() : 0;
 				auto elemStates = elem.getMemberNames();
 				WidgetElementInfo defaultInfo;
 				defaultInfo.color = Color::white;

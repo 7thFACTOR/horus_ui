@@ -68,38 +68,45 @@ static bool parseTranslationFile(const fs::path& path, TranslationLanguage& outL
 	Json::Value root;
 	std::string errors;
 
-	if (!reader->parse(text.data(), text.data() + text.size(), &root, &errors) || !root.isObject())
-		return false;
-
-	const Json::Value& labels = root["labels"];
-
-	if (!labels.isObject())
-		return false;
-
-	outLanguage = TranslationLanguage();
-	outLanguage.code = languageCodeFromPath(path);
-
-	if (root["code"].isString() && !root["code"].asString().empty())
-		outLanguage.code = normalizedLanguageCode(root["code"].asString());
-
-	if (outLanguage.code.empty())
-		return false;
-
-	if (root["language"].isString())
-		outLanguage.name = root["language"].asString();
-
-	if (outLanguage.name.empty())
-		outLanguage.name = outLanguage.code;
-
-	for (auto iter = labels.begin(); iter != labels.end(); ++iter)
+	try
 	{
-		if (!iter.key().isString() || !iter->isString())
-			continue;
+		if (!reader->parse(text.data(), text.data() + text.size(), &root, &errors) || !root.isObject())
+			return false;
 
-		outLanguage.labels[iter.key().asString()] = iter->asString();
+		const Json::Value& labels = root["labels"];
+
+		if (!labels.isObject())
+			return false;
+
+		outLanguage = TranslationLanguage();
+		outLanguage.code = languageCodeFromPath(path);
+
+		if (root["code"].isString() && !root["code"].asString().empty())
+			outLanguage.code = normalizedLanguageCode(root["code"].asString());
+
+		if (outLanguage.code.empty())
+			return false;
+
+		if (root["language"].isString())
+			outLanguage.name = root["language"].asString();
+
+		if (outLanguage.name.empty())
+			outLanguage.name = outLanguage.code;
+
+		for (auto iter = labels.begin(); iter != labels.end(); ++iter)
+		{
+			if (!iter.key().isString() || !iter->isString())
+				continue;
+
+			outLanguage.labels[iter.key().asString()] = iter->asString();
+		}
+
+		return !outLanguage.labels.empty();
 	}
-
-	return !outLanguage.labels.empty();
+	catch (const Json::Exception&)
+	{
+		return false;
+	}
 }
 
 static void addOrReplaceLanguage(TranslationState& state, TranslationLanguage&& language)

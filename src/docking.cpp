@@ -2902,6 +2902,7 @@ void handleDockingMouseDown(const InputEvent& event, DockNode* node)
 
 	ds.lastMousePosSinceMouseDown = mousePos;
 	ds.lastMousePos = mousePos;
+	ds.mouseDragDelta = {};
 	ds.resizingNode = node->findResizeDockNode(mousePos);
 	ds.dragWindow = nullptr;
 	ds.dragStarted = false;

@@ -9,6 +9,8 @@ struct MultilineTextInputState
 {
 	WidgetId id = 0;
 	WidgetId changeEndedId = 0;
+	u32 changeEndedFrame = 0;
+	bool disabled = false;
 	bool editNow = false;
 
 	MultilineTextInputState();

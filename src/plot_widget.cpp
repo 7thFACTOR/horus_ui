@@ -1384,6 +1384,8 @@ void plotEnd()
 	if (state.dragging)
 	{
 		if (event.type == InputEvent::Type::WindowLostFocus
+			|| widgetDisabled
+			|| !ctx->isActiveLayer()
 			|| (event.type == InputEvent::Type::MouseUp && event.mouse.button == state.dragButton))
 		{
 			state.dragging = false;

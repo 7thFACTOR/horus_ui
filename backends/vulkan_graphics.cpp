@@ -342,7 +342,7 @@ void VulkanTexture::resize(u32 newWidth, u32 newHeight)
 
 	if (!checkErrorVK(vkCreateImage(device, &imageInfo, nullptr, &handle), "VulkanTexture::resize vkCreateImage"))
 	{
-		handle = VK_NULL_HANDLE;
+		destroy();
 		return;
 	}
 
@@ -355,13 +355,15 @@ void VulkanTexture::resize(u32 newWidth, u32 newHeight)
 
 	if (!checkErrorVK(vkAllocateMemory(device, &allocInfo, nullptr, &memory), "VulkanTexture::resize vkAllocateMemory"))
 	{
-		memory = VK_NULL_HANDLE;
-		vkDestroyImage(device, handle, nullptr);
-		handle = VK_NULL_HANDLE;
+		destroy();
 		return;
 	}
 
-	vkBindImageMemory(device, handle, memory, 0);
+	if (!checkErrorVK(vkBindImageMemory(device, handle, memory, 0), "VulkanTexture::resize vkBindImageMemory"))
+	{
+		destroy();
+		return;
+	}
 
 	VkImageViewCreateInfo viewInfo{};
 	viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -374,12 +376,16 @@ void VulkanTexture::resize(u32 newWidth, u32 newHeight)
 	viewInfo.subresourceRange.baseArrayLayer = 0;
 	viewInfo.subresourceRange.layerCount = 1;
 
-	checkErrorVK(vkCreateImageView(device, &viewInfo, nullptr, &view), "VulkanTexture::resize vkCreateImageView");
+	if (!checkErrorVK(vkCreateImageView(device, &viewInfo, nullptr, &view), "VulkanTexture::resize vkCreateImageView"))
+	{
+		destroy();
+		return;
+	}
 }
 
 void VulkanTexture::updateData(Rgba32* pixels)
 {
-	if (!device || !pixels || width == 0 || height == 0) return;
+	if (!device || !handle || !view || !pixels || width == 0 || height == 0) return;
 
 	VkDeviceSize imageSize = (VkDeviceSize)width * (VkDeviceSize)height * sizeof(Rgba32);
 
@@ -413,7 +419,7 @@ void VulkanTexture::updateData(Rgba32* pixels)
 
 void VulkanTexture::updateRectData(const Rect& rect, Rgba32* pixels)
 {
-	if (!device || !pixels || width == 0 || height == 0
+	if (!device || !handle || !view || !pixels || width == 0 || height == 0
 		|| !std::isfinite(rect.x) || !std::isfinite(rect.y)
 		|| !std::isfinite(rect.width) || !std::isfinite(rect.height)
 		|| rect.width <= 0.0f || rect.height <= 0.0f

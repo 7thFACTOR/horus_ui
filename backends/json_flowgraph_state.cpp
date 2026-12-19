@@ -4,6 +4,7 @@
 #include <json/writer.h>
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -302,12 +303,10 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 	try
 	{
 		Json::CharReaderBuilder builder;
-		Json::CharReader* reader = builder.newCharReader();
+		std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
 		Json::Value root;
 		std::string errors;
 		bool parsed = reader->parse(json, json + strlen(json), &root, &errors);
-
-		delete reader;
 
 		if (!parsed || !root.isObject())
 			return false;
