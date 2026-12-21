@@ -267,6 +267,18 @@ bool textInput(
 		ctx->settings.services.utf8To32(text, ctx->textInput.text);
 		ctx->settings.services.utf8To32(defaultText, ctx->textInput.defaultText);
 
+		// the centered offset belongs to the previous editor until updated; refresh it
+		// before hit-testing the click so caret placement uses this input's layout
+		if (centerText)
+		{
+			f32 displayTextWidth = useFont ? useFont->computeTextSize(ctx->textInput.text).width : 0.0f;
+			ctx->textInput.textCenterOffset = std::max((clipRect.width - displayTextWidth) * 0.5f, 0.0f);
+		}
+		else
+		{
+			ctx->textInput.textCenterOffset = 0.0f;
+		}
+
 		if (!ctx->textInput.mouseDownOnClear
 			&& ctx->textInput.selectAllOnFocus
 			&& has(flags, TextInputFlags::AutoSelectAll))

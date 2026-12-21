@@ -8,6 +8,7 @@ These files are used by the Lottie player section of the Horus demo.
 - `bullseye.json` - from the airbnb/lottie-android sample raw resources (Apache-2.0)
 - `lottie_logo.json` - from the airbnb/lottie-android sample assets, original name "Lottie Logo 1.json" (Apache-2.0)
 - `shapes.json` - hand written showcase for rounded rectangles, ellipses, stars, polygons, fills, strokes and trim paths
+- `horus_logo.json` - hand-written animated HorusUI logo with the eye emblem, wordmark, orbit arcs, glow and sparkles
 
 ## Limited Lottie support
 

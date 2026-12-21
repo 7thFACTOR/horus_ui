@@ -17,6 +17,18 @@ static TableState* currentTable()
 	return ctx->tableStack.empty() ? nullptr : &ctx->tableStack.back();
 }
 
+// returns true if the pointer is inside the table's visible bounds within the current clip rect,
+// so resizing cannot be triggered from outside a parent scroll view or panel
+static bool isTableResizePointerVisible(const TableState& state, f32 bottomY)
+{
+	const Rect& clipRect = ctx->renderer.getClipRect();
+
+	return ctx->mousePosition.x >= clipRect.x
+		&& ctx->mousePosition.x < clipRect.right()
+		&& ctx->mousePosition.y >= std::max(state.tableRect.y, clipRect.y)
+		&& ctx->mousePosition.y <= std::min(bottomY, clipRect.bottom());
+}
+
 static bool isColumnFixed(const TableColumnState& column)
 {
 	return static_cast<bool>(column.flags & TableColumnFlags::Fixed)
@@ -834,8 +846,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 			: persistent.lastHeight);
 
 		if (hitBottom > state.tableRect.y
-			&& ctx->mousePosition.y >= state.tableRect.y
-			&& ctx->mousePosition.y <= hitBottom)
+			&& isTableResizePointerVisible(state, hitBottom))
 		{
 			f32 currentX = state.tableRect.x;
 			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * scale;
@@ -1050,25 +1061,22 @@ void tableEnd()
 			persistent.resizeAbsorbIndex = ~0;
 		}
 
-		// only process resize logic if the mouse is within the table's visible bounds,
+		// only process resize logic if the mouse is within the visible table bounds,
 		// this prevents triggering when hovering over other widgets below the table
-		f32 visibleHeight = state.needsScrollViewStart
+		// or outside the parent scroll view clipping the table
+		f32 resizeHeight = state.needsScrollViewStart
 			? (state.headerRect.height + state.innerHeight)
 			: finalHeight;
+		f32 resizeBottomY = state.tableRect.y + resizeHeight;
 
-		if (ctx->currentWindow
-			&& state.tableRect.y + finalHeight > ctx->currentWindow->clientRect.bottom())
-		{
-			// clip visible height to window bottom
-			visibleHeight = ctx->currentWindow->clientRect.bottom() - state.tableRect.y;
-		}
+		if (ctx->currentWindow)
+			resizeBottomY = std::min(resizeBottomY, ctx->currentWindow->clientRect.bottom());
 		
 		// check if mouse is within table bounds AND hovering this window on the active layer
 		if (!state.disabled
 			&& ctx->isActiveLayer()
 			&& ctx->hoveringThisWindow
-			&& ctx->mousePosition.y >= state.tableRect.y
-			&& ctx->mousePosition.y <= state.tableRect.y + visibleHeight)
+			&& isTableResizePointerVisible(state, resizeBottomY))
 		{
 			f32 currentX = state.tableRect.x;
 			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * ctx->scale;
@@ -1085,9 +1093,7 @@ void tableEnd()
 					ctx->mouseCursor = MouseCursorType::SizeWE;
 
 					// draw the resize guide line, the width was already applied in tableBegin
-					f32 lineBottomY = state.needsScrollViewStart
-						? (state.tableRect.y + state.headerRect.height + state.innerHeight)
-						: (state.tableRect.y + finalHeight);
+					f32 lineBottomY = std::min(resizeBottomY, ctx->renderer.getClipRect().bottom());
 
 					ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", resizeLineFallback), tableResizeLineWidth));
 					ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),
@@ -1100,11 +1106,7 @@ void tableEnd()
 					continue;
 
 				// limit the separator height to the visible table area
-				f32 separatorHeight = state.needsScrollViewStart
-					? (state.headerRect.height + state.innerHeight)
-					: finalHeight;
-
-				Rect separatorRect(currentX - separatorWidth, state.tableRect.y, separatorWidth * 2.0f, separatorHeight);
+				Rect separatorRect(currentX - separatorWidth, state.tableRect.y, separatorWidth * 2.0f, resizeHeight);
 
 				if (!separatorRect.contains(ctx->mousePosition))
 					continue;
@@ -1134,9 +1136,7 @@ void tableEnd()
 				ctx->mouseCursor = MouseCursorType::SizeWE;
 
 				// draw the hover guide line
-				f32 lineBottomY = state.needsScrollViewStart
-					? (state.tableRect.y + state.headerRect.height + state.innerHeight)
-					: (state.tableRect.y + finalHeight);
+				f32 lineBottomY = std::min(resizeBottomY, ctx->renderer.getClipRect().bottom());
 
 				ctx->renderer.cmdSetLineStyle(LineStyle(tableBodyElem.currentStyle->getColorParameter("columnResizeLineColor", resizeLineFallback), tableResizeLineWidth));
 				ctx->renderer.cmdDrawLine(Point(currentX, state.tableRect.y),

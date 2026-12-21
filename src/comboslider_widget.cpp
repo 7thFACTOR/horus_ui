@@ -497,11 +497,10 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 
 		bool isKeyEvent = ctx->event.type == InputEvent::Type::Key && ctx->event.key.down;
 		bool isEscPressed = isKeyEvent && ctx->event.key.code == KeyCode::Esc;
-		bool isEnterPressed = isKeyEvent && ctx->event.key.code == KeyCode::Enter;
+		bool editInputActive = ctx->textInput.id == editId;
 
-		if ((!ctx->textInput.id
+		if ((!editInputActive
 			|| ctx->comboSlider.requestChangeToOtherComboSlider)
-			&& (isEnterPressed || isEscPressed || ctx->widget.focusedId != ctx->id)
 			&& ctx->isActiveLayer())
 		{
 			ctx->comboSlider.editingText = false;
