@@ -998,6 +998,15 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 	Point origin = outerRect.topLeft();
 	FlowGraphWidgetState& runtime = ctx->flowGraphStates[flowGraphId];
 
+	auto releaseStaleCapture = [&]()
+	{
+		if (ctx->widget.captureId == flowGraphId)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
+	};
+
 	if (runtime.editingNode >= (i32)state->nodes.size())
 	{
 		runtime.editingNode = -1;
@@ -1009,12 +1018,15 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 	{
 		runtime.dragType = FlowGraphWidgetState::DragType::None;
 		runtime.dragNode = -1;
+		runtime.dragNodes.clear();
+		releaseStaleCapture();
 	}
 
 	if (runtime.resizeNode >= (i32)state->nodes.size())
 	{
 		runtime.dragType = FlowGraphWidgetState::DragType::None;
 		runtime.resizeNode = -1;
+		releaseStaleCapture();
 	}
 
 	// the draw order is kept internal so dragging a node to the front does not

@@ -1230,6 +1230,7 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 	};
 
 	std::vector<NativeWindowTarget> targets(nativeWindowCount);
+	std::vector<HNativeWindow> createdNativeWindows;
 	size_t userIndex = 0;
 	size_t floatingIndex = 0;
 
@@ -1250,6 +1251,9 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 			{
 				// the title is set by windowBegin every frame
 				target.nativeWindow = nativeWindowCreate("Window", NativeWindowFlags::Resizable, NativeWindowState::Normal, info.rect);
+
+				if (target.nativeWindow)
+					createdNativeWindows.push_back(target.nativeWindow);
 			}
 		}
 		else if (userIndex < userNativeWindows.size())
@@ -1259,6 +1263,18 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 		else
 		{
 			target.nativeWindow = nativeWindowCreate("Window", NativeWindowFlags::Resizable, NativeWindowState::Normal, info.rect);
+
+			if (target.nativeWindow)
+				createdNativeWindows.push_back(target.nativeWindow);
+		}
+
+		if (!target.nativeWindow)
+		{
+			for (auto createdWindow : createdNativeWindows)
+				nativeWindowDestroy(createdWindow);
+
+			deferredDeleteObjects();
+			return false;
 		}
 
 		auto iter = ctx->docking.rootNativeWindowDockNodes.find(target.nativeWindow);
@@ -1477,15 +1493,50 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 			// no tabs node is left in the restored tree, give the window its own
 			// floating native window instead of losing it
 			auto nativeWindow = nativeWindowCreate(preserved.window->title, NativeWindowFlags::Resizable, NativeWindowState::Normal, preserved.window->clientRect);
-			DockNode* root = dockNodeRootCreateInternal(nativeWindow);
+			DockNode* root = nullptr;
 
-			root->type = DockNode::Type::Tabs;
-			root->createdByDockingSystem = true;
-			root->windows.push_back(preserved.window);
-			preserved.window->dockNode = root;
-			ctx->docking.windowsDockNodeAssignments[preserved.window->id] = root->id;
+			if (nativeWindow)
+			{
+				root = dockNodeRootCreateInternal(nativeWindow);
 
-			continue;
+				if (!root)
+					nativeWindowDestroy(nativeWindow);
+			}
+
+			if (root)
+			{
+				root->type = DockNode::Type::Tabs;
+				root->createdByDockingSystem = true;
+				root->windows.push_back(preserved.window);
+				preserved.window->dockNode = root;
+				ctx->docking.windowsDockNodeAssignments[preserved.window->id] = root->id;
+
+				continue;
+			}
+
+			// fall back to an existing restored tabs node instead of dropping the window
+			for (auto& pair : ctx->docking.rootNativeWindowDockNodes)
+			{
+				destination = dockingStateFindTabsNode(pair.second);
+
+				if (destination)
+					break;
+			}
+
+			if (!destination)
+			{
+				for (auto& pair : ctx->docking.rootNativeWindowDockNodes)
+				{
+					if (pair.second)
+					{
+						destination = pair.second;
+						break;
+					}
+				}
+			}
+
+			if (!destination)
+				continue;
 		}
 
 		destination->windows.push_back(preserved.window);
@@ -1558,6 +1609,9 @@ HNativeWindow nativeWindowCreate(const std::string& title, NativeWindowFlags fla
 {
 	auto wnd = ctx->settings.services.createWindow(title.c_str(), flags, state, rect);
 
+	if (!wnd)
+		return nullptr;
+
 	ctx->nativeWindows.push_back(wnd);
 
 	return wnd;
@@ -1585,6 +1639,9 @@ void nativeWindowDestroy(HNativeWindow nativeWnd)
 
 DockNode* dockNodeRootCreateInternal(HNativeWindow nativeWindow)
 {
+	if (!nativeWindow)
+		return nullptr;
+
 	auto size = ctx->settings.services.getWindowSize(nativeWindow);
 	Rect rect = { 0, 0, size.x, size.y };
 	auto dockNode = new DockNode();
@@ -1646,9 +1703,22 @@ Window* windowCreateInternal(const std::string& id, DockNode* targetNode, DockTy
 		if (!nativeWindow)
 		{
 			nativeWindow = nativeWindowCreate(title, NativeWindowFlags::Resizable, NativeWindowState::Normal, initialRect ? *initialRect : defaultRect);
+
+			if (!nativeWindow)
+			{
+				delete newWnd;
+				return nullptr;
+			}
 		}
 		
 		newWnd->dockNode = dockNodeRootCreateInternal(nativeWindow);
+
+		if (!newWnd->dockNode)
+		{
+			delete newWnd;
+			return nullptr;
+		}
+
 		newWnd->dockNode->createdByDockingSystem = true;
 		newWnd->dockNode->windows.push_back(newWnd);
 		newWnd->clientRect = newWnd->dockNode->rect;
@@ -2552,7 +2622,22 @@ bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u3
 				// already a floating single nativeWindow, skip
 				return true;
 			}
+		}
 
+		Rect rcWnd = wnd->clientRect;
+		
+		if (undockedWindowPos) {
+			rcWnd.x = undockedWindowPos->x;
+			rcWnd.y = undockedWindowPos->y;
+		}
+
+		auto nativeWnd = nativeWindowCreate(wnd->title, NativeWindowFlags::Resizable, NativeWindowState::Normal, rcWnd);
+
+		if (!nativeWnd)
+			return false;
+
+		if (source)
+		{
 			if (source->windows.size() == 1)
 			{
 				source = source->removeFromParent();
@@ -2565,16 +2650,14 @@ bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u3
 			}
 		}
 
-		Rect rcWnd = wnd->clientRect;
-		
-		if (undockedWindowPos) {
-			rcWnd.x = undockedWindowPos->x;
-			rcWnd.y = undockedWindowPos->y;
+		wnd->dockNode = dockNodeRootCreateInternal(nativeWnd);
+
+		if (!wnd->dockNode)
+		{
+			ctx->docking.nativeWindowsToDelete.insert(nativeWnd);
+			return false;
 		}
 
-		auto nativeWnd = nativeWindowCreate(wnd->title, NativeWindowFlags::Resizable, NativeWindowState::Normal, rcWnd);
-				
-		wnd->dockNode = dockNodeRootCreateInternal(nativeWnd);
 		wnd->dockNode->createdByDockingSystem = true;
 		wnd->dockNode->windows.push_back(wnd);
 		wnd->clientRect = wnd->dockNode->rect;
@@ -2902,7 +2985,8 @@ void handleDockingMouseDown(const InputEvent& event, DockNode* node)
 
 	ds.lastMousePosSinceMouseDown = mousePos;
 	ds.lastMousePos = mousePos;
-	ds.mouseDragDelta = {};
+	ds.mouseDragDelta.x = 0.0f;
+	ds.mouseDragDelta.y = 0.0f;
 	ds.resizingNode = node->findResizeDockNode(mousePos);
 	ds.dragWindow = nullptr;
 	ds.dragStarted = false;
@@ -3755,9 +3839,12 @@ void handleDockingMouseMove(const InputEvent& event, DockNode* node)
 			{
 				// use width of the images to compute hit box
 				// the guide images are considered to be square
-				auto boxSizeV = ctx->theme->getElement(WidgetElementId::WindowDockGuideVerticalSplit).normalState().image->width * ctx->scale * ctx->settings.dockIndicatorBoxScale;
-				auto boxSizeH = ctx->theme->getElement(WidgetElementId::WindowDockGuideHorizontalSplit).normalState().image->width * ctx->scale * ctx->settings.dockIndicatorBoxScale;
-				auto boxSizeT = ctx->theme->getElement(WidgetElementId::WindowDockGuideAsTab).normalState().image->width * ctx->scale * ctx->settings.dockIndicatorBoxScale;
+				auto verticalGuideImg = ctx->theme->getElement(WidgetElementId::WindowDockGuideVerticalSplit).normalState().image;
+				auto horizontalGuideImg = ctx->theme->getElement(WidgetElementId::WindowDockGuideHorizontalSplit).normalState().image;
+				auto tabGuideImg = ctx->theme->getElement(WidgetElementId::WindowDockGuideAsTab).normalState().image;
+				auto boxSizeV = (verticalGuideImg ? verticalGuideImg->width : 0.0f) * ctx->scale * ctx->settings.dockIndicatorBoxScale;
+				auto boxSizeH = (horizontalGuideImg ? horizontalGuideImg->width : 0.0f) * ctx->scale * ctx->settings.dockIndicatorBoxScale;
+				auto boxSizeT = (tabGuideImg ? tabGuideImg->width : 0.0f) * ctx->scale * ctx->settings.dockIndicatorBoxScale;
 
 				auto boxGap = ctx->settings.dockIndicatorBoxSpacing;
 

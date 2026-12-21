@@ -22,6 +22,33 @@
 		<a href="theme.html">Themes & fonts</a>
 		<a href="layout.html">Layout & tables</a>
 		<a href="widgets.html" class="active">Widgets</a>
+		<div class="subnav">
+			<a href="#boxes">Boxes</a>
+			<a href="#popups-message-boxes">Popups &amp; message boxes</a>
+			<a href="#widget-state-control">Widget state control</a>
+			<a href="#buttons">Buttons</a>
+			<a href="#text-inputs">Text inputs</a>
+			<a href="#sliders">Sliders</a>
+			<a href="#images">Images</a>
+			<a href="#lottie-player">Lottie player</a>
+			<a href="#progress-selections">Progress &amp; selections</a>
+			<a href="#labels">Labels</a>
+			<a href="#markdown">Markdown</a>
+			<a href="#expandable-tree-hierarchy">Expandable, tree &amp; hierarchy</a>
+			<a href="#property-inspector">Property inspector</a>
+			<a href="#dropdown-list-selectable">Dropdown, list &amp; selectable</a>
+			<a href="#animation-editor">Animation editor</a>
+			<a href="#sequencer">Sequencer</a>
+			<a href="#flowgraph">Flowgraph</a>
+			<a href="#plot">Plot</a>
+			<a href="#3d-plot">3D Plot</a>
+			<a href="#performance-profiler">Performance profiler</a>
+			<a href="#separators-spacing">Separators &amp; spacing</a>
+			<a href="#viewport">Viewport</a>
+			<a href="#menus">Menus</a>
+			<a href="#tabs">Tabs</a>
+			<a href="#immediate-state-queries">Immediate state queries</a>
+		</div>
 		<a href="rendering.html">Rendering & utility</a>
 	</nav>
 </aside>
@@ -29,9 +56,9 @@
 <main class="main">
 
 	<h1>Widgets</h1>
-	<p class="lead">All built-in widgets: boxes, popups, message boxes, buttons, inputs, sliders, images, progress, spinners, checks, toggles, radio, labels, markdown, expandable, tree, hierarchy, property inspector, dropdown, list, selectable, link, 2D and 3D plots, separators, viewport, menus, tabs, and immediate state queries.</p>
+	<p class="lead">All built-in widgets: boxes, popups, message boxes, buttons, inputs, sliders, images, Lottie player, progress, spinners, checks, toggles, radio, labels, markdown, expandable, tree, hierarchy, property inspector, dropdown, list, selectable, link, animation editor, sequencer, flowgraph, 2D and 3D plots, performance profiler, separators, viewport, menus, tabs, and immediate state queries.</p>
 
-	<h2>Boxes</h2>
+	<h2 id="boxes">Boxes</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">boxBegin</span>(<span class="prm">const char*</span> id, <span class="prm">const Color&</span> tintColor, <span class="prm">WidgetElementId</span> widgetElementId = WidgetElementId::BoxBody, <span class="prm">WidgetStateType</span> state = WidgetStateType::Normal, <span class="prm">f32</span> customHeight = 0.0f)</code></div>
 		<p class="brief">Begin drawing a box, which may contain other widgets.</p>
@@ -53,7 +80,7 @@
 		<p class="returns">Returns true if the box was drawn.</p>
 	</div>
 
-	<h2>Popups & message boxes</h2>
+	<h2 id="popups-message-boxes">Popups & message boxes</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">popupBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> width, <span class="prm">PopupFlags</span> flags = PopupFlags::BelowLastWidget, <span class="prm">const Point&</span> position = Point(), <span class="prm">WidgetElementId</span> widgetElementId = WidgetElementId::PopupBody)</code></div>
 		<p class="brief">Begin drawing a modal popup widget on top of all other popups or widgets.</p>
@@ -103,7 +130,7 @@
 		<p class="returns">Returns the pushed button in the message box.</p>
 	</div>
 
-	<h2>Widget state control</h2>
+	<h2 id="widget-state-control">Widget state control</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">widgetSetNextDisabled</span>(<span class="prm">bool</span> disabled = true)</code></div>
 		<p class="brief">Set the next widget as disabled.</p>
@@ -129,7 +156,7 @@
 		<p class="brief">Set whether the next widget can receive keyboard focus. Buttons and icon buttons are not focusable by default.</p>
 	</div>
 
-	<h2>Buttons</h2>
+	<h2 id="buttons">Buttons</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">button</span>(<span class="prm">const char*</span> label)</code></div>
 		<p class="brief">Draw a button widget.</p>
@@ -171,7 +198,7 @@
 		<p class="returns">Returns which part was pressed (<a href="types.html">IconButtonResult</a>): <code>None</code>, <code>Button</code> or <code>Arrow</code>.</p>
 	</div>
 
-	<h2>Text inputs</h2>
+	<h2 id="text-inputs">Text inputs</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">textInput</span>(<span class="prm">const char*</span> id, <span class="prm">char*</span> text, <span class="prm">u32</span> maxTextSize, <span class="prm">TextInputFlags</span> flags = TextInputFlags::None, <span class="prm">const char*</span> defaultText = nullptr, <span class="prm">HImage</span> img = 0, <span class="prm">bool</span> password = false, <span class="prm">const char*</span> passwordChar = "*")</code></div>
 		<p class="brief">Draw a text input widget.</p>
@@ -197,7 +224,7 @@
 		<p class="brief">Multi-line text input widget. Enter key creates a new line instead of submitting.</p>
 	</div>
 
-	<h2>Sliders</h2>
+	<h2 id="sliders">Sliders</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">sliderInt</span>(<span class="prm">const char*</span> id, <span class="prm">i32</span> minVal, <span class="prm">i32</span> maxVal, <span class="prm">i32&</span> value, <span class="prm">bool</span> useStep = false, <span class="prm">i32</span> step = 0)</code></div>
 		<p class="brief">Draw an integer number slider widget.</p>
@@ -238,7 +265,7 @@
 		<p class="returns">Returns true if the value was modified.</p>
 	</div>
 
-	<h2>Images</h2>
+	<h2 id="images">Images</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">image</span>(<span class="prm">HImage</span> image, <span class="prm">f32</span> height = 0, <span class="prm">HAlignType</span> horizontalAlign = HAlignType::Center, <span class="prm">VAlignType</span> verticalAlign = VAlignType::Center, <span class="prm">ImageFitType</span> fit = ImageFitType::KeepAspect)</code></div>
 		<p class="brief">Draw an image widget.</p>
@@ -256,7 +283,80 @@
 		<p class="brief">Draw a texture widget.</p>
 	</div>
 
-	<h2>Progress & selections</h2>
+	<h2 id="lottie-player">Lottie player</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">HLottieAnimation</span> <span class="fn">lottieAnimationLoadFromFile</span>(<span class="prm">const char*</span> path)</code></div>
+		<p class="brief">Load a Lottie animation from a JSON file.</p>
+		<ul class="params">
+			<li><span class="pname">path</span> the path to the Lottie JSON file</li>
+		</ul>
+		<p class="returns">Returns the loaded animation handle, or null on failure.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">HLottieAnimation</span> <span class="fn">lottieAnimationLoadFromMemory</span>(<span class="prm">const char*</span> jsonText, <span class="prm">u32</span> jsonSize)</code></div>
+		<p class="brief">Load a Lottie animation from an in-memory JSON string.</p>
+		<ul class="params">
+			<li><span class="pname">jsonText</span> the Lottie JSON text</li>
+			<li><span class="pname">jsonSize</span> the size of the JSON text in bytes</li>
+		</ul>
+		<p class="returns">Returns the loaded animation handle, or null on failure.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">void</span> <span class="fn">lottieAnimationDestroy</span>(<span class="prm">HLottieAnimation</span> animation)</code></div>
+		<p class="brief">Destroy a loaded Lottie animation.</p>
+		<ul class="params">
+			<li><span class="pname">animation</span> the animation handle to destroy</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">lottieAnimationGetWidth</span>(<span class="prm">HLottieAnimation</span> animation)</code></div>
+		<p class="brief">Return the width of the Lottie animation in composition units.</p>
+		<ul class="params">
+			<li><span class="pname">animation</span> the loaded Lottie animation</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">lottieAnimationGetHeight</span>(<span class="prm">HLottieAnimation</span> animation)</code></div>
+		<p class="brief">Return the height of the Lottie animation in composition units.</p>
+		<ul class="params">
+			<li><span class="pname">animation</span> the loaded Lottie animation</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">lottieAnimationGetDuration</span>(<span class="prm">HLottieAnimation</span> animation)</code></div>
+		<p class="brief">Return the duration of the Lottie animation in seconds.</p>
+		<ul class="params">
+			<li><span class="pname">animation</span> the loaded Lottie animation</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">lottieAnimationGetFrameRate</span>(<span class="prm">HLottieAnimation</span> animation)</code></div>
+		<p class="brief">Return the frame rate of the Lottie animation.</p>
+		<ul class="params">
+			<li><span class="pname">animation</span> the loaded Lottie animation</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">lottieAnimationGetTotalFrames</span>(<span class="prm">HLottieAnimation</span> animation)</code></div>
+		<p class="brief">Return the number of frames in the Lottie animation.</p>
+		<ul class="params">
+			<li><span class="pname">animation</span> the loaded Lottie animation</li>
+		</ul>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">lottiePlayer</span>(<span class="prm">const char*</span> id, <span class="prm">HLottieAnimation</span> animation, <span class="prm">LottiePlayerState*</span> state = nullptr, <span class="prm">f32</span> height = 0.0f, <span class="prm">LottiePlayerFlags</span> flags = LottiePlayerFlags::None)</code></div>
+		<p class="brief">Draw a Lottie animation player widget. The animation is scaled to fit the widget rectangle and clipped to it, unless disabled by the flags. Lottie support is limited: shape layers (groups, rect, ellipse, star, paths, solid and gradient fills and strokes, trim paths, transforms, parenting, solid layers, precompositions and basic alpha mattes) are supported; text, image, masks, effects, blend modes, merge paths, round corners, offset paths, expressions and other advanced features are not. <code>Settings::lottie</code> controls the default height and curve tolerance.</p>
+		<ul class="params">
+			<li><span class="pname">id</span> unique widget id</li>
+			<li><span class="pname">animation</span> the loaded Lottie animation</li>
+			<li><span class="pname">state</span> the playback state, owned by the caller; may be null to draw the first frame statically</li>
+			<li><span class="pname">height</span> the widget height, if zero it takes the settings default height</li>
+			<li><span class="pname">flags</span> the player flags (<code>Stretch</code>, <code>NoClip</code>)</li>
+		</ul>
+		<p class="returns">Returns true if the widget was clicked.</p>
+	</div>
+
+	<h2 id="progress-selections">Progress & selections</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">progress</span>(<span class="prm">f32</span> value, <span class="prm">f32</span> maxValue = 0.0f, <span class="prm">bool</span> showText = false, <span class="prm">bool</span> showRealValues = true, <span class="prm">const char*</span> indeterminateText = nullptr)</code></div>
 		<p class="brief">Draw a progress bar widget.</p>
@@ -298,7 +398,7 @@
 		<p class="brief">Draw a radio box widget.</p>
 	</div>
 
-	<h2>Labels</h2>
+	<h2 id="labels">Labels</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">label</span>(<span class="prm">const char*</span> label, <span class="prm">HAlignType</span> horizontalAlign = HAlignType::Left)</code></div>
 		<p class="brief">Draw a label text widget.</p>
@@ -316,7 +416,7 @@
 		<p class="brief">Draw a multiline label text widget with a custom color.</p>
 	</div>
 
-	<h2>Markdown</h2>
+	<h2 id="markdown">Markdown</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">markdown</span>(<span class="prm">const char*</span> id, <span class="prm">const char*</span> text, <span class="prm">MarkdownFlags</span> flags = MarkdownFlags::None, <span class="prm">const char**</span> clickedLink = nullptr)</code></div>
 		<p class="brief">Draw a markdown document. The whole document is laid out and drawn by this single widget, so a selection can span headings, paragraphs, lists and code blocks, and the copied text keeps the document order.</p>
@@ -343,7 +443,7 @@
 		<p class="returns">Returns the new scroll position.</p>
 	</div>
 
-	<h2>Expandable, tree & hierarchy</h2>
+	<h2 id="expandable-tree-hierarchy">Expandable, tree & hierarchy</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">expandable</span>(<span class="prm">const char*</span> label, <span class="prm">bool*</span> expandedVar = nullptr)</code></div>
 		<p class="brief">Draw an expandable widget.</p>
@@ -383,7 +483,7 @@
 		<p class="returns">Returns the interaction result of this frame (<a href="types.html">HierarchyResult</a>).</p>
 	</div>
 
-	<h2>Property inspector</h2>
+	<h2 id="property-inspector">Property inspector</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">inspector</span>(<span class="prm">const InspectorParams&</span> params)</code></div>
 		<p class="brief">Draw a property inspector, every property is a row with a label column and a value column. Properties support numeric, vector, bool, string, object reference, color, enum, read only label and custom value widgets, grouped in expandable sections. Right clicking a label opens a context menu with Copy/Paste/Reset; the reset copies the property default value back.</p>
@@ -392,7 +492,7 @@
 		</ul>
 	</div>
 
-	<h2>Dropdown, list & selectable</h2>
+	<h2 id="dropdown-list-selectable">Dropdown, list & selectable</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">dropdown</span>(<span class="prm">const char*</span> id, <span class="prm">i32&</span> selectedIndex, <span class="prm">const char**</span> items, <span class="prm">u32</span> itemCount, <span class="prm">u32</span> maxVisibleDropDownItems = ~0, <span class="prm">const char*</span> indeterminateStr = nullptr)</code></div>
 		<p class="brief">Draw a dropdown widget.</p>
@@ -410,7 +510,7 @@
 		<p class="brief">Draw a hyperlink text widget.</p>
 	</div>
 
-	<h2>Animation editor</h2>
+	<h2 id="animation-editor">Animation editor</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">animationEditor</span>(<span class="prm">const char*</span> id, <span class="prm">AnimationEditorState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
 		<p class="brief">Draw an animation editor with a channels list, time ruler, keyframe/curve editing, key selection, channel enable toggles, multi-selectable channel/component visibility with expandable sub-channels, playhead scrubbing, zooming, panning and frame snapping. Vector channels can be expanded into component lanes, shown in both view modes; the + Key toolbar button and the double click add a key at the playhead or the clicked position, belonging only to the selected sub-channels when specific components are selected. Curves mode uses Hermite interpolation with automatic tangents; selected keys show editable in/out tangent handles. Selecting a single key shows its time and component values as combo sliders in the toolbar plus an editable text tag; the time slider is clamped to the animation editor range, while the component value sliders are unbounded. Key tags are also drawn as labels next to the keys. A Play/Pause toolbar button starts and stops playback, and Space toggles it while the animation editor is focused or hovered. Optional ripple editing shifts the keys after a moved selection in time, push mode drags the selection into the neighbouring keys and pushes them along, and <code>extendEndTime</code> lets keys grow the time range. The built in toolbar can be hidden with <code>AnimationEditorSettings::showToolbar</code>, see <code>animationEditorAction</code> for a custom one. The mouse wheel zooms around the cursor; when <code>autoValueRange</code> is off, the wheel zooms both axes freely. The caller owns the <code>AnimationEditorState</code> and passes it in every frame.</p>
@@ -426,7 +526,7 @@
 		<p class="returns">Returns true if the state changed.</p>
 	</div>
 
-	<h2>Sequencer</h2>
+	<h2 id="sequencer">Sequencer</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">sequencer</span>(<span class="prm">const char*</span> id, <span class="prm">SequencerState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
 		<p class="brief">Draw a sequencer with a tracks list, time ruler and start/end segments on each track. Segments can be selected, moved and resized by dragging, box selected on the empty lanes and deleted with the Delete key or the toolbar button; the + Seg toolbar button and the double click add a one second segment at the playhead or the clicked position, in the nearest free gap. Segments cannot overlap each other: moves and resizes stop at the neighbouring segments, but a dragged segment crosses to the other side of a neighbour when there is free space for it there. With <code>ripple</code> enabled a moved segment pushes the segments on the drag side in time; with <code>push</code> enabled dragged and resized segments push the segments blocking them. Dragged and resized edges snap to the closest segment edges on all the tracks, a dashed guide line shows the snapped position, and <code>extendEndTime</code> lets segments grow the time range. The mouse wheel zooms around the cursor, dragging the ruler scrubs the playhead, middle dragging pans the view and Space toggles playback while the sequencer is focused or hovered. The built in toolbar can be hidden with <code>SequencerSettings::showToolbar</code>, see <code>sequencerAction</code> for a custom one. The caller owns the <code>SequencerState</code> and passes it in every frame.</p>
@@ -448,7 +548,7 @@
 		<p class="returns">Returns true if the state changed.</p>
 	</div>
 
-	<h2>Flowgraph</h2>
+	<h2 id="flowgraph">Flowgraph</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">flowgraph</span>(<span class="prm">const char*</span> id, <span class="prm">FlowGraphState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
 		<p class="brief">Draw a node graph editor. Nodes have input slots on the left and output slots on the right, with labels next to each slot. Drag a node body with the left mouse button to move it; clicking a node brings it to the front. Drag an output slot onto a compatible input slot to create a connection; drag a connected input slot to detach that link and drop it on another input; drag an empty input slot to an output slot to create the connection in reverse. Dropping a connection on empty space, including a node body away from its slots, opens a filterable, category grouped node create popup built from <code>nodeTemplates</code>; a right click without dragging opens the same popup. Dragging empty space draws a marquee that selects nodes, and a selected group moves together. Nodes with <code>isGroup</code> set are background group boxes with their own body and title bar colors: they stay behind links and normal nodes, only order among themselves, and resize from a triangular handle in their bottom-right corner. Moving a group carries every node whose center is inside the group. Slots use the per-type <code>FlowGraphSlotTypeColor</code> palette and unconnected slots are faded; hovering a slot or its label highlights the slot, its label and all connections touching it, hovering a connection highlights its endpoint slots and labels, and hovering a connected slot shows its connected node and slot name in a tooltip. Use <code>flowGraphSignalSlotType</code> for logic signal pins; signal inputs always take one connection, and the <code>FlowGraphState::signalOneToOne</code> option (default true) limits each signal output to one connection. Set <code>FlowGraphSlot::oneToOne</code> to limit any other slot to one connection too; a new link from an output replaces its older links. Connections that would join a node to itself or close a cycle through existing links are rejected. Right clicking a slot deletes its connections, while right dragging empty space pans; the wheel zooms around the cursor. Double click a node title to rename it in place. Clicking the arrow at the right of a node title bar collapses the node to just its header, hiding the slots and preview, and clicking it again expands the node. Set <code>FlowGraphState::flowAnimationPlaying</code> to animate a width/color flow pulse and travelling glow dots from the selected node down its connections. The global <code>FlowGraphState::linkStyle</code> selects the connection shape for the whole graph: curves, right angle segments or straight stubs joined by a diagonal line. Hovering a connection highlights it when the mouse is within <code>FlowGraphSettings::connectionHitDistance</code> of the actual path. With <code>FlowGraphState::snapToGrid</code> enabled, moved nodes and resized groups snap to <code>FlowGraphSettings::gridSpacing</code>. The theme provides the canvas, node body, title bar and slot elements; the node <code>drawPreview</code> callback draws arbitrary content in the node preview area. Slot labels are hidden when the zoomed text becomes too small, and new connections are validated against <code>FlowGraphState::connectionRules</code> (an empty rule list allows any type pair). The caller owns the <code>FlowGraphState</code> and passes it in every frame.</p>
@@ -479,7 +579,7 @@
 		<p class="returns"><code>flowGraphStateToJson</code> returns the JSON text, the other functions return true on success.</p>
 	</div>
 
-	<h2>Plot</h2>
+	<h2 id="plot">Plot</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plotBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height = 0.0f, <span class="prm">PlotFlags</span> flags = PlotFlags::None)</code></div>
 		<p class="brief">Begin a 2D plot inspired by implot. Add the series for the current frame with the <code>plotLine</code>, <code>plotScatter</code>, <code>plotStairs</code>, <code>plotShaded</code>, <code>plotBars</code>, <code>plotBarGroups</code>, <code>plotErrorBars</code>, <code>plotStems</code>, <code>plotInfiniteLines</code>, <code>plotHeatmap</code>, <code>plotHistogram</code>, <code>plotDigital</code>, <code>plotText</code> or <code>plotDummy</code> functions, then call <code>plotEnd</code>. The widget keeps its own persistent view state keyed by <code>id</code>: axes limits, auto fitting, pan and zoom, and hidden legend entries. Drag with the left mouse button to pan, use the wheel to zoom around the cursor, and double click or press <code>A</code> to fit the data. Holding Shift restricts zoom and pan to the X axis, Control to the Y axis. Clicking a legend entry hides or shows that series. Colors and grid parameters come from the <code>PlotBody</code> theme element when <code>PlotSettings::useThemeColors</code> is true.</p>
@@ -583,7 +683,7 @@
 		<p class="brief">Add a legend only entry without drawing anything.</p>
 	</div>
 
-	<h2>3D Plot</h2>
+	<h2 id="3d-plot">3D Plot</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">plot3dBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height = 0.0f, <span class="prm">Plot3DFlags</span> flags = Plot3DFlags::None)</code></div>
 		<p class="brief">Begin a 3D plot with an orbit camera. Add the series for the current frame with the <code>plot3dLine</code>, <code>plot3dScatter</code>, <code>plot3dBars</code>, <code>plot3dSurface</code>, <code>plot3dMesh</code>, <code>plot3dText</code> or <code>plot3dDummy</code> functions, then call <code>plot3dEnd</code>. The widget keeps its own persistent view state keyed by <code>id</code>: axis limits, auto fitting, the orbit camera (yaw, pitch, zoom and pan) and hidden legend entries. Drag with the left mouse button to orbit, drag with the right or middle mouse button to pan, use the wheel to zoom, and double click or press <code>A</code> to reset the view and fit the data. Solid series are shaded and depth sorted; the wall grids, bounding box and axis labels come from the <code>Plot3DBody</code> theme element when <code>Plot3DSettings::useThemeColors</code> is true.</p>
@@ -671,7 +771,7 @@
 		<p class="brief">Add a legend only entry without drawing anything.</p>
 	</div>
 
-	<h2>Performance profiler</h2>
+	<h2 id="performance-profiler">Performance profiler</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">perfProfiler</span>(<span class="prm">const char*</span> id, <span class="prm">PerfProfilerState*</span> state, <span class="prm">f32</span> height = 0.0f)</code></div>
 		<p class="brief">Draw a single frame performance profiler widget with a time ruler, one lane per thread, nested linear blocks, zoom and pan. The mouse wheel zooms around the cursor, middle dragging pans, clicking a block selects it and the arrow keys navigate frames. Frames are collected with <code>perfProfilerFrameBegin</code>/<code>perfProfilerFrameEnd</code> and markers with <code>perfProfilerBegin</code>/<code>perfProfilerEnd</code>, <code>PerfProfilerScope</code>, <code>HUI_PERF_SCOPE</code> or <code>perfProfilerAddBlock</code>.</p>
@@ -742,7 +842,7 @@
 		<p class="returns">Returns true if the state changed.</p>
 	</div>
 
-	<h2>Separators & spacing</h2>
+	<h2 id="separators-spacing">Separators & spacing</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">line</span>()</code></div>
 		<p class="brief">Draw a horizontal line widget.</p>
@@ -764,7 +864,7 @@
 		<p class="brief">Set the height of the next widget drawn, overriding <code>Settings::lineHeight</code> and the default widget height. The value is the total widget height including padding.</p>
 	</div>
 
-	<h2>Viewport</h2>
+	<h2 id="viewport">Viewport</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">Rect</span> <span class="fn">viewportBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height = 0)</code></div>
 		<p class="brief">Begin a custom user viewport area.</p>
@@ -776,7 +876,7 @@
 		<p class="brief">End the current user viewport.</p>
 	</div>
 
-	<h2>Menus</h2>
+	<h2 id="menus">Menus</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">menuBarBegin</span>()</code></div>
 		<p class="brief">Begin a menu bar widget.</p>
@@ -810,7 +910,7 @@
 		<p class="brief">Draw a menu item separator.</p>
 	</div>
 
-	<h2>Tabs</h2>
+	<h2 id="tabs">Tabs</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">tabGroupBegin</span>(<span class="prm">TabIndex</span> selectedIndex)</code></div>
 		<p class="brief">Start a tab group.</p>
@@ -824,7 +924,7 @@
 		<p class="brief">End the tab group.</p>
 	</div>
 
-	<h2>Immediate state queries</h2>
+	<h2 id="immediate-state-queries">Immediate state queries</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">widgetIsHovered</span>()</code></div>
 		<p class="brief">Return true if the previous widget is hovered.</p>

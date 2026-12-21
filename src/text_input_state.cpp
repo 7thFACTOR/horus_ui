@@ -162,10 +162,19 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		{
 			deselect();
 			caretPosition = getCharIndexAtX(ev.mouse.point.x);
-			selectionActive = true;
 
-			if (!text.empty())
+			if (caretPosition < 0)
+				caretPosition = 0;
+			if (caretPosition > (i32)text.size())
+				caretPosition = (i32)text.size();
+
+			selectionBegin = selectionEnd = caretPosition;
+			selectionActive = false;
+
+			if (!text.empty() && caretPosition < (i32)text.size())
 			{
+				selectionActive = true;
+
 				// select a word
 				while (caretPosition >= 0 && text.size() > caretPosition)
 				{
@@ -181,6 +190,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 				if (caretPosition < 0)
 				{
 					caretPosition = 0;
+					selectionBegin = 0;
 				}
 
 				if (caretPosition < text.size())

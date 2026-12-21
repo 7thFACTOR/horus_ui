@@ -59,10 +59,11 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 	scrollViewBegin("listScrollView", widgetHeight, scrollOffset.y, totalHeight, ScrollViewFlags::NoHorizontalScroll);
 
 	Rect listRect = ctx->scrollViewState[ctx->id].rect;
+	bool listDisabled = ctx->scrollViewState[ctx->id].disabled;
 
 	// lists get their own body, distinct from the scroll view/window background
 	auto& listBodyElem = ctx->theme->getElement(WidgetElementId::DropdownListBody);
-	auto& listBodyState = ctx->widget.disabled ? listBodyElem.disabledState() : listBodyElem.normalState();
+	auto& listBodyState = listDisabled ? listBodyElem.disabledState() : listBodyElem.normalState();
 
 	ctx->renderer.cmdSetColor(tintApply(listBodyState.color, TintColorType::Body));
 	ctx->renderer.cmdDrawImageBordered(listBodyState.image, listBodyState.border, listRect, ctx->scale);
@@ -78,9 +79,32 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 	if (anchor < 0 || anchor >= (i32)itemCount)
 		anchor = -1;
 
-	if (ctx->isActiveLayer() && listRect.contains(ctx->mousePosition))
+	if (ctx->isActiveLayer() && !listDisabled
+		&& ctx->event.type == InputEvent::Type::Key && ctx->event.key.down
+		&& (ctx->event.key.code == KeyCode::Esc
+			|| (selectionType == ListSelectionMode::Multiple
+				&& ctx->event.key.code == KeyCode::A
+				&& has(ctx->event.key.modifiers, KeyModifiers::Control))))
 	{
-		if (ctx->event.type == InputEvent::Type::Key && ctx->event.key.down)
+		bool hasKeyboardFocus = false;
+		WidgetId savedId = ctx->id;
+		std::string savedLabel = ctx->widgetLabel;
+
+		for (u32 i = 0; i < itemCount; i++)
+		{
+			ctx->setLabelAndId(items[i]);
+
+			if (ctx->widget.focusedId == ctx->id)
+			{
+				hasKeyboardFocus = true;
+				break;
+			}
+		}
+
+		ctx->id = savedId;
+		ctx->widgetLabel = std::move(savedLabel);
+
+		if (hasKeyboardFocus)
 		{
 			if (ctx->event.key.code == KeyCode::Esc)
 			{
@@ -89,9 +113,7 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 				anchor = -1;
 				inputEventCancel();
 			}
-			else if (selectionType == ListSelectionMode::Multiple
-				&& ctx->event.key.code == KeyCode::A
-				&& (has(ctx->event.key.modifiers, KeyModifiers::Control)))
+			else
 			{
 				for (u32 i = 0; i < itemCount; i++) selectedItems[i] = true;
 				changed = true;
@@ -182,14 +204,14 @@ bool list(const char* id, bool* selectedItems, ListSelectionMode selectionType, 
 		WidgetId savedId = ctx->id;
 		ctx->id = listId;
 
-		bool dragDropHovered = !ctx->widget.disabled
+		bool dragDropHovered = !listDisabled
 			&& ctx->isActiveLayer()
 			&& ctx->hoveringThisWindow
 			&& listRect.contains(ctx->mousePosition);
 
 		ctx->widget.hovered = dragDropHovered;
 
-		bool canStartDrag = !ctx->widget.disabled
+		bool canStartDrag = !listDisabled
 			&& ctx->isActiveLayer()
 			&& pressedItem >= 0;
 		bool wantsToDrag = false;
@@ -247,11 +269,15 @@ bool selectableInternal(const char* label, SelectableFlags stateFlags)
 	}
 
 	ctx->setLabelAndId(label);
+
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	// getMetrics().height is already scaled with the theme, so keep the row single scaled
 	addWidget(fmaxf(
 		bodyElem.normalState().height,
 		fnt ? fnt->getMetrics().height / ctx->scale : 16.0f));
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	auto bodyElemState = &bodyElem.normalState();
 
@@ -282,7 +308,9 @@ bool selectableInternal(const char* label, SelectableFlags stateFlags)
 			VAlignType::Center, true);
 	}
 
-	widgetSetFocusable();
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
+
 	if (fnt)
 		ctx->menuItemTextWidth = fnt->computeTextSize(ctx->widgetLabel.c_str()).width + bodyElemState->border * 2.0f * ctx->scale;
 

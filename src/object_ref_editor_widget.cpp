@@ -7,6 +7,9 @@ namespace hui
 {
 bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage iconImg, const char* objectTypeName, const char* valueAsString, u32 objectType, void** outObject, bool* objectValueWasModified, u32 refCount, const char** refNames, void** refValues, f32 iconSize, const char* indeterminateStr)
 {
+	if (!outObject)
+		return false;
+
 	idPush(id);
 	bool returnValue = false;
 	bool changeEnded = false;
@@ -71,8 +74,12 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 
 	widgetSetNextWidth(boxWidthPx / ctx->scale);
 	ctx->setLabelAndId(id);
+
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	addWidget(contentHeightPx / ctx->scale, false);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::TextInputBody);
 	auto bodyState = &bodyElem.normalState();
@@ -157,12 +164,18 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			text = valueAsString;
 		}
 
-		ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(fontGetCurrent(textFont));
-		ctx->renderer.cmdDrawTextInBox(text.c_str(), textRect, HAlignType::Left, VAlignType::Center, true);
+		Font* resolvedTextFont = fontGetCurrent(textFont);
+
+		if (resolvedTextFont)
+		{
+			ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(resolvedTextFont);
+			ctx->renderer.cmdDrawTextInBox(text.c_str(), textRect, HAlignType::Left, VAlignType::Center, true);
+		}
 	}
 
-	widgetSetFocusable();
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.doubleClicked)
 		returnValue = true;
@@ -227,8 +240,12 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		ctx->widget.customWidth = btnSize;
 		ctx->widget.hasCustomWidth = true;
 		ctx->setLabelAndId("targetBtn");
+
+		if (!ctx->widget.hasNextFocusable)
+			widgetSetNextFocusable(true);
+
 		addWidget(btnSize, false);
-		buttonBehavior();
+		buttonBehavior(false, ctx->widget.focusable);
 
 		auto& btnBody = ctx->theme->getElement(WidgetElementId::ImageButtonBody);
 		auto state = &btnBody.normalState();
@@ -250,12 +267,18 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			ctx->renderer.cmdSetColor(tintApply(state->color, TintColorType::Body));
 			ctx->renderer.cmdDrawImageBordered(bodyImage, state->border, ctx->widget.rect, ctx->scale);
 
-			ctx->renderer.cmdSetColor(tintApply(state->textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(fontGetCurrent(state->font));
-			ctx->renderer.cmdDrawTextInBox("...", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+			Font* stateFont = fontGetCurrent(state->font);
+
+			if (stateFont)
+			{
+				ctx->renderer.cmdSetColor(tintApply(state->textColor, TintColorType::Text));
+				ctx->renderer.cmdSetFont(stateFont);
+				ctx->renderer.cmdDrawTextInBox("...", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+			}
 		}
 
-		widgetSetFocusable();
+		if (ctx->widget.focusable)
+			widgetSetFocusable();
 		if (widgetIsClicked())
 			forceRepaint();
 
@@ -320,8 +343,12 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			ctx->widget.customWidth = btnSize;
 			ctx->widget.hasCustomWidth = true;
 			ctx->setLabelAndId("clearBtn");
+
+			if (!ctx->widget.hasNextFocusable)
+				widgetSetNextFocusable(true);
+
 			addWidget(btnSize, false);
-			buttonBehavior();
+			buttonBehavior(false, ctx->widget.focusable);
 
 			auto& btnBody = ctx->theme->getElement(WidgetElementId::ImageButtonBody);
 			auto state = &btnBody.normalState();
@@ -343,12 +370,18 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 				ctx->renderer.cmdSetColor(tintApply(clearColor, TintColorType::Body));
 				ctx->renderer.cmdDrawImageBordered(bodyImage, state->border, ctx->widget.rect, ctx->scale);
 
-				ctx->renderer.cmdSetColor(tintApply(clearColor, TintColorType::Text));
-				ctx->renderer.cmdSetFont(fontGetCurrent(state->font));
-				ctx->renderer.cmdDrawTextInBox("X", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+				Font* stateFont = fontGetCurrent(state->font);
+
+				if (stateFont)
+				{
+					ctx->renderer.cmdSetColor(tintApply(clearColor, TintColorType::Text));
+					ctx->renderer.cmdSetFont(stateFont);
+					ctx->renderer.cmdDrawTextInBox("X", ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+				}
 			}
 
-			widgetSetFocusable();
+			if (ctx->widget.focusable)
+				widgetSetFocusable();
 			if (widgetIsClicked())
 				forceRepaint();
 

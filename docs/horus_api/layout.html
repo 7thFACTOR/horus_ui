@@ -21,6 +21,16 @@
 		<a href="windows.html">Windowing &amp; toolbars</a>
 		<a href="theme.html">Themes & fonts</a>
 		<a href="layout.html" class="active">Layout & tables</a>
+		<div class="subnav">
+			<a href="#layout-areas">Layout areas</a>
+			<a href="#id-stack">ID stack</a>
+			<a href="#tables">Tables</a>
+			<a href="#scroll-views">Scroll views</a>
+			<a href="#virtual-lists">Virtual lists</a>
+			<a href="#padding-spacing-scale-tint">Padding, spacing, scale &amp; tint</a>
+			<a href="#same-line-groups">Same-line groups</a>
+			<a href="#delayed-tooltips">Delayed tooltips</a>
+		</div>
 		<a href="widgets.html">Widgets</a>
 		<a href="rendering.html">Rendering & utility</a>
 	</nav>
@@ -31,7 +41,7 @@
 	<h1>Layout & Tables</h1>
 	<p class="lead">Layout areas, the id stack, tables, scroll views, virtual lists, padding, spacing, scale, tint, same-line groups and delayed tooltips.</p>
 
-	<h2>Layout areas</h2>
+	<h2 id="layout-areas">Layout areas</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">layoutBegin</span>(<span class="prm">const Rect&</span> rect)</code></div>
 		<p class="brief">Begin a layout area, an invisible rectangle on the current window area where widgets will be laid out.</p>
@@ -62,7 +72,7 @@
 		<p class="brief">Return the size of the current layout in unscaled pixels.</p>
 	</div>
 
-	<h2>ID stack</h2>
+	<h2 id="id-stack">ID stack</h2>
 	<p>The id stack scopes widget ids. Push before a group of widgets, pop after.</p>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">idPush</span>(<span class="prm">const char*</span> id)</code></div>
@@ -84,7 +94,7 @@
 		<p class="brief">Pop the previously pushed id from the id stack.</p>
 	</div>
 
-	<h2>Tables</h2>
+	<h2 id="tables">Tables</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">tableBegin</span>(<span class="prm">const char*</span> id, <span class="prm">u32</span> columnCount, <span class="prm">f32</span> height = -1, <span class="prm">TableFlags</span> flags = TableFlags::None)</code></div>
 		<p class="brief">Begin a table widget.</p>
@@ -149,7 +159,7 @@
 		<p class="brief">Pop the previous cell padding.</p>
 	</div>
 
-	<h2>Scroll views</h2>
+	<h2 id="scroll-views">Scroll views</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">scrollViewBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height, <span class="prm">f32</span> scrollPosition, <span class="prm">f32</span> virtualHeight, <span class="prm">ScrollViewFlags</span> flags)</code></div>
 		<p class="brief">Begin a scroll view area widget.</p>
@@ -183,7 +193,7 @@
 		<p class="brief">Scroll the view to the bounds of the last submitted widget (or a specific widget if id is provided). When called inside a virtual list, <code>id</code> is interpreted as the <code>virtualItemIndex</code>.</p>
 	</div>
 
-	<h2>Virtual lists</h2>
+	<h2 id="virtual-lists">Virtual lists</h2>
 	<p>For lists with many items. Use inside <code>scrollViewBegin</code>/<code>End</code>.</p>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">virtualListContentBegin</span>(<span class="prm">u32</span> totalRowCount, <span class="prm">f32</span> itemHeight, <span class="prm">f32</span> scrollPosition)</code></div>
@@ -203,7 +213,7 @@
 		<p class="brief">End a virtual list content area.</p>
 	</div>
 
-	<h2>Padding, spacing, scale & tint</h2>
+	<h2 id="padding-spacing-scale-tint">Padding, spacing, scale & tint</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">paddingPush</span>(<span class="prm">PaddingType</span> type, <span class="prm">const Point&</span> newPadding)</code></div>
 		<p class="brief">Push the old padding and set a new one; padding is the left/right horizontal spacing for widgets.</p>
@@ -223,6 +233,10 @@
 	<div class="member">
 		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">spacingGet</span>()</code></div>
 		<p class="brief">Return the current vertical spacing value.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">lineGetHeight</span>()</code></div>
+		<p class="brief">Return the current widget line height in unscaled ui units, including padding.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">sameLineSpacingGet</span>()</code></div>
@@ -265,7 +279,7 @@
 		<p class="brief">Apply the current tint color to a color.</p>
 	</div>
 
-	<h2>Same-line groups</h2>
+	<h2 id="same-line-groups">Same-line groups</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">sameLineGroupBegin</span>(<span class="prm">u32</span> widgetCount)</code></div>
 		<p class="brief">Begin a same-line group where all widgets get equal width from available layout width.</p>
@@ -279,7 +293,7 @@
 		<p class="brief">End the same-line group.</p>
 	</div>
 
-	<h2>Delayed tooltips</h2>
+	<h2 id="delayed-tooltips">Delayed tooltips</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">tooltip</span>(<span class="prm">const char*</span> text)</code></div>
 		<p class="brief">Draw a delayed tooltip widget near the previous widget.</p>

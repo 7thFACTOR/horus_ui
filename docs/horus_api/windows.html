@@ -19,6 +19,14 @@
 		<a href="types.html">Types</a>
 		<a href="core.html">Core</a>
 		<a href="windows.html" class="active">Windowing &amp; toolbars</a>
+		<div class="subnav">
+			<a href="#how-windows-and-docking-work">How windows and docking work</a>
+			<a href="#native-windows-the-dock-tree">Native windows &amp; the dock tree</a>
+			<a href="#dockable-windows">Dockable windows</a>
+			<a href="#docking-layout-persistence">Docking layout persistence</a>
+			<a href="#overlay-toolbars">Overlay toolbars</a>
+			<a href="#application">Application</a>
+		</div>
 		<a href="theme.html">Themes &amp; fonts</a>
 		<a href="layout.html">Layout &amp; tables</a>
 		<a href="widgets.html">Widgets</a>
@@ -31,7 +39,7 @@
 	<h1>Windowing &amp; toolbars</h1>
 	<p class="lead">Native windows, the dock node layout, dockable windows, docking layout persistence and overlay toolbars.</p>
 
-	<h2>How windows and docking work</h2>
+	<h2 id="how-windows-and-docking-work">How windows and docking work</h2>
 	<p>
 		Horus windows live inside a <strong>dock tree</strong>. Each native window gets a root dock node (
 		<code>dockNodeCreateRoot</code>); dock nodes split into child nodes (<code>dockNodeSplit</code>) and windows are assigned to
@@ -41,7 +49,7 @@
 		everything else is docked in the content area below or around them.
 	</p>
 
-	<h2>Native windows &amp; the dock tree</h2>
+	<h2 id="native-windows-the-dock-tree">Native windows &amp; the dock tree</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">nativeWindowSetCurrent</span>(<span class="prm">HNativeWindow</span> nativeWnd)</code></div>
 		<p class="brief">Set the current native OS window; subsequent window drawing happens inside it.</p>
@@ -96,7 +104,7 @@
 		<p class="brief">Return the dock area node id, 0 if docking is not restricted.</p>
 	</div>
 
-	<h2>Dockable windows</h2>
+	<h2 id="dockable-windows">Dockable windows</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">windowBegin</span>(<span class="prm">const char*</span> windowId, <span class="prm">const char*</span> title, <span class="prm">Rect*</span> initialRect = nullptr, <span class="prm">HImage</span> img = 0)</code></div>
 		<p class="brief">Begin a dockable window. The window is created on first call and remembers its dock position across frames.</p>
@@ -187,7 +195,7 @@
 		<ul class="params"><li><span class="pname">windowId</span> the window id</li></ul>
 	</div>
 
-	<h2>Docking layout persistence</h2>
+	<h2 id="docking-layout-persistence">Docking layout persistence</h2>
 	<p class="note">The in-memory functions are declared in <code>include/horus.h</code>. The file-based functions come from the JSON backend: include <code>backends/json_docking_state.h</code> to use them.</p>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">dockingStateSaveInMemory</span>(<span class="prm">WindowsDockingState&amp;</span> dockingState)</code></div>
@@ -234,7 +242,7 @@
 		<p class="returns">Returns true if the file was read, passed the version check and the layout was loaded.</p>
 	</div>
 
-	<h2>Overlay toolbars</h2>
+	<h2 id="overlay-toolbars">Overlay toolbars</h2>
 	<p>
 		Overlay toolbars are dockable strips that float over a viewport. Wrap the whole toolbar pass in
 		<code>overlayToolbarsBegin</code>/<code>overlayToolbarsEnd</code>, then call
@@ -381,7 +389,7 @@
 		<ul class="params"><li><span class="pname">viewportPoint</span> the point relative to the <code>overlayToolbarsBegin</code> viewport rect</li></ul>
 	</div>
 
-	<h2>Application</h2>
+	<h2 id="application">Application</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">present</span>()</code></div>
 		<p class="brief">Present the contents of the backbuffer for each OS native window. Call after all rendering is done.</p>

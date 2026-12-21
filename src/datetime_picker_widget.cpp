@@ -241,9 +241,12 @@ static bool dateTimePickerDay(const char* label, bool selected)
 			? backgroundState->textColor
 			: bodyState.textColor;
 
-		ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(useFont);
-		ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+		if (useFont)
+		{
+			ctx->renderer.cmdSetColor(tintApply(textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(useFont);
+			ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+		}
 	}
 
 	return ctx->widget.clicked;
@@ -419,11 +422,18 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 	dateTimeNormalize(displayValue);
 	dateTimeFormatValue(displayValue, flags, dateText, sizeof(dateText));
 
-	auto textWidth = useFont->computeTextSize(dateText);
+	auto textWidth = useFont ? useFont->computeTextSize(dateText) : FontTextSize();
 	ctx->widget.customWidth = btnBodyNormalState.border * 2.0f + textWidth.width / ctx->scale;
 	ctx->widget.hasCustomWidth = true;
+
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	addWidget(std::max(btnBodyNormalState.height, textWidth.height / ctx->scale));
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	auto btnBodyElemState = &btnBodyElem.normalState();
 
@@ -456,14 +466,20 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 				ctx->widget.rect.height
 			};
 
-			ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textShadow.color, TintColorType::Text));
-			ctx->renderer.cmdSetFont(useFont);
-			ctx->renderer.cmdDrawTextInBox(dateText, shadowRect, HAlignType::Center, VAlignType::Center, true);
+			if (useFont)
+			{
+				ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textShadow.color, TintColorType::Text));
+				ctx->renderer.cmdSetFont(useFont);
+				ctx->renderer.cmdDrawTextInBox(dateText, shadowRect, HAlignType::Center, VAlignType::Center, true);
+			}
 		}
 
-		ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(useFont);
-		ctx->renderer.cmdDrawTextInBox(dateText, ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+		if (useFont)
+		{
+			ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(useFont);
+			ctx->renderer.cmdDrawTextInBox(dateText, ctx->widget.rect, HAlignType::Center, VAlignType::Center, true);
+		}
 	}
 
 	auto& wbs = ctx->widgetBools[pickerId];
@@ -528,8 +544,6 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 		space();
 		popupEnd();
 	}
-
-	widgetSetFocusable();
 
 	return popupOpen;
 }

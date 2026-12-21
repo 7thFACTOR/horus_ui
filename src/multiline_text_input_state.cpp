@@ -375,8 +375,9 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 			if (currentLine < (i32)lines.size())
 			{
 				const auto& srcLine = lines[currentLine];
-			
-				for (size_t i = 0; i < srcLine.size(); ++i)
+				size_t indentLimit = std::min<size_t>((size_t)std::max(caretColumn, 0), srcLine.size());
+
+				for (size_t i = 0; i < indentLimit; ++i)
 				{
 					if (srcLine[i] == ' ' || srcLine[i] == '\t')
 						prevIndentCount++;

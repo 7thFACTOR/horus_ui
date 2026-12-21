@@ -118,7 +118,8 @@ static void drawEdgeTrianglesAt(
 static Rect colorPreviewSampleRect(const Rect& rc, const char* text)
 {
 	auto& colorPickerState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
-	auto tsize = colorPickerState.font->computeTextSize(text);
+	Font* font = fontGetCurrent(colorPickerState.font);
+	auto tsize = font ? font->computeTextSize(text) : FontTextSize();
 
 	return {
 		rc.x,
@@ -132,20 +133,25 @@ static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const cha
 {
 	auto& colorPickerState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
 	auto& colorPickerCheckersState = ctx->theme->getElement(WidgetElementId::ColorPickerCheckers).normalState();
-	auto tsize = colorPickerState.font->computeTextSize(text);
+	Font* font = fontGetCurrent(colorPickerState.font);
+	auto tsize = font ? font->computeTextSize(text) : FontTextSize();
 
 	ctx->renderer.cmdSetColor(colorPickerState.textColor);
-	ctx->renderer.cmdSetFont(colorPickerState.font);
-	ctx->renderer.cmdDrawTextInBox(
-		text,
-		{
-			rc.x,
-			rc.y,
-			rc.width,
-			tsize.height
-		},
-		HAlignType::Left,
-		VAlignType::Center);
+
+	if (font)
+	{
+		ctx->renderer.cmdSetFont(font);
+		ctx->renderer.cmdDrawTextInBox(
+			text,
+			{
+				rc.x,
+				rc.y,
+				rc.width,
+				tsize.height
+			},
+			HAlignType::Left,
+			VAlignType::Center);
+	}
 
 	Rect rcSample = colorPreviewSampleRect(rc, text);
 
@@ -168,6 +174,9 @@ static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const cha
 
 static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors, Rect* outButtonsArea)
 {
+	if (!inOutColor)
+		return false;
+
 	//TODO: move constants to settings or theme
 	const f32 indicatorSize = 20.0f * ctx->scale;
 	Color initialColor = *inOutColor;
@@ -248,7 +257,8 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	{
 		// the empty region below the preview/old swatches, above the sliders
 		auto& pickerBodyState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
-		f32 textHeight = pickerBodyState.font->computeTextSize("Old").height;
+		Font* textFont = fontGetCurrent(pickerBodyState.font);
+		f32 textHeight = textFont ? textFont->computeTextSize("Old").height : 0.0f;
 		f32 swatchHeight = 32.0f * ctx->scale;
 		f32 previewY = rcAlpha.y;
 		f32 oldY = previewY + 64.0f * ctx->scale;
@@ -945,11 +955,17 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 bool colorPicker(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors)
 {
+	if (!inOutColor)
+		return false;
+
 	return colorPickerInternal(id, inOutColor, flags, oldColor, customColors, customColorCount, maxCustomColors, nullptr);
 }
 
 bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors)
 {
+	if (!inOutColor)
+		return false;
+
 	ctx->setLabelAndId(id);
 	auto pickerId = ctx->id;
 	bool changed = false;
@@ -960,8 +976,15 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 
 	ctx->widget.customWidth = swatchHeight * 3.0f;
 	ctx->widget.hasCustomWidth = true;
+
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	addWidget(swatchHeight, false);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.visible)
 	{
@@ -1137,8 +1160,6 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 		space();
 		popupEnd();
 	}
-
-	widgetSetFocusable();
 
 	return changed;
 }

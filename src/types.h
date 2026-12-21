@@ -525,6 +525,7 @@ struct WidgetState
 	bool changeEnded = false;
 	bool focusable = false; // whether the current widget can receive keyboard focus
 	bool nextFocusable = false; // whether the next widget can receive keyboard focus
+	bool hasNextFocusable = false; // whether widgetSetNextFocusable was called for the next widget
 	bool nextDisabled = false; // whether the next widget will be disabled
 	Rect rect;
 	Rect hoveredWidgetRect;
@@ -657,6 +658,7 @@ struct PopupState
 	bool alreadyClickedOnSomething = false;
 	bool alreadyClosedWithEscape = false;
 	bool active = false;
+	bool disabled = false;
 	Rect savedWidgetRect;
 	u32 lastUsedFrame = 0; // the last frame this popup was begun, used to drop popups that stop being drawn
 	i32 oldZOrder = 0;
@@ -1028,8 +1030,12 @@ struct AnimationEditorWidgetState
 	Point boxStart;
 	Point boxEnd;
 	f32 pushAppliedDelta = 0;
+	f32 dragLastRawDelta = 0;
 	std::vector<AnimationEditorKeyDragItem> dragItems;
+	std::vector<AnimationEditorKeyDragItem> dragStartItems;
 	std::vector<AnimationEditorKeyDragItem> rippleItems;
+	std::vector<AnimationEditorKeyDragItem> dragStartRippleItems;
+	std::vector<AnimationEditorChannel> dragStartChannels;
 };
 
 struct SequencerSegmentDragItem

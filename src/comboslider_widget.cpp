@@ -286,16 +286,27 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 
 	if (notEditingText)
 	{
-		f32 availableWidth = ctx->sameLine.enabled
-			? (std::max)(ctx->layout.width - (ctx->position.x - ctx->layout.savedPosition.x), 0.0f)
-			: ctx->layout.width;
+		f32 availableWidth = ctx->layout.width;
+
+		if (ctx->sameLine.enabled)
+		{
+			f32 consumedX = ctx->position.x - ctx->layout.savedPosition.x;
+
+			if (!ctx->sameLine.wasEnabled)
+				consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+			availableWidth = (std::max)(ctx->layout.width - consumedX, 0.0f);
+		}
 
 		ctx->widget.customWidth = availableWidth/ctx->scale;
 		ctx->widget.hasCustomWidth = true;
 
+		if (!ctx->widget.hasNextFocusable)
+			widgetSetNextFocusable(true);
+
 		addWidget(std::max(leftButtonElem.normalState().height,
 			useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
-		buttonBehavior();
+		buttonBehavior(false, ctx->widget.focusable);
 
 		if (ctx->comboSlider.dragging && ctx->id == ctx->comboSlider.id)
 		{
@@ -306,7 +317,8 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 		arrowZoneWidth = leftButtonNormalState->width;
 		if (arrowZoneWidth <= 0)
 		{
-			arrowZoneWidth = leftArrowElem.normalState().image->width + padding.x * 2.0f;
+			Image* leftArrowImage = leftArrowElem.normalState().image;
+			arrowZoneWidth = (leftArrowImage ? leftArrowImage->width : 0.0f) + padding.x * 2.0f;
 		}
 		arrowZoneWidth *= ctx->scale;
 
@@ -620,7 +632,7 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 					deltaValue = ctx->settings.sliderInvertVerticalDragAmount ? delta.y : -delta.y;
 				break;
 			case SliderDragDirection::VerticalOnly:
-				deltaValue = delta.y;
+				deltaValue = ctx->settings.sliderInvertVerticalDragAmount ? delta.y : -delta.y;
 				break;
 			case SliderDragDirection::HorizontalOnly:
 				deltaValue = delta.x;
@@ -777,6 +789,7 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 		}
 
 		// draw left arrow centered on its button
+		if (leftArrowImage)
 		{
 			auto arrowX = leftBgRect.x + leftBgRect.width / 2.0f - (leftArrowImage->width * ctx->scale) / 2.0f;
 			auto arrowY = leftBgRect.y + leftBgRect.height / 2.0f - (leftArrowImage->height * ctx->scale) / 2.0f;
@@ -792,6 +805,7 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 		}
 
 		// draw right arrow centered on its button
+		if (rightArrowImage)
 		{
 			auto arrowX = rightBgRect.x + rightBgRect.width / 2.0f - (rightArrowImage->width * ctx->scale) / 2.0f;
 			auto arrowY = rightBgRect.y + rightBgRect.height / 2.0f - (rightArrowImage->height * ctx->scale) / 2.0f;
@@ -821,9 +835,12 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 				? indeterminateTextElem.getState(WidgetStateType::Disabled)
 				: indeterminateTextElem.normalState();
 
-			ctx->renderer.cmdSetColor(tintApply(indeterminateState.textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(useFont);
-			ctx->renderer.cmdDrawTextInBox(indeterminateStr, middleBgRect, HAlignType::Center, VAlignType::Center);
+			if (useFont)
+			{
+				ctx->renderer.cmdSetColor(tintApply(indeterminateState.textColor, TintColorType::Text));
+				ctx->renderer.cmdSetFont(useFont);
+				ctx->renderer.cmdDrawTextInBox(indeterminateStr, middleBgRect, HAlignType::Center, VAlignType::Center);
+			}
 		}
 		else
 		{
@@ -858,11 +875,16 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 				}
 			}
 
-			ctx->renderer.cmdSetColor(tintApply(middleButtonState->textColor, TintColorType::Body));
-			ctx->renderer.cmdSetFont(useFont);
-			ctx->renderer.cmdDrawTextInBox(str, middleBgRect, HAlignType::Center, VAlignType::Center);
+			if (useFont)
+			{
+				ctx->renderer.cmdSetColor(tintApply(middleButtonState->textColor, TintColorType::Body));
+				ctx->renderer.cmdSetFont(useFont);
+				ctx->renderer.cmdDrawTextInBox(str, middleBgRect, HAlignType::Center, VAlignType::Center);
+			}
 		}
-		widgetSetFocusable();
+
+		if (ctx->widget.focusable)
+			widgetSetFocusable();
 	}
 
 	return ctx->widget.changeEnded;

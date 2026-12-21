@@ -187,7 +187,7 @@ static Point sequencerTextSize(Font* font, const char* text)
 
 static void sequencerDrawText(Font* font, const char* text, const Rect& rect, const Color& color, HAlignType align, bool ellipsis = true)
 {
-	if (!text || !text[0])
+	if (!font || !text || !text[0])
 		return;
 
 	ctx->renderer.cmdSetFont(font);
@@ -937,6 +937,18 @@ static bool sequencerApplyMoveDelta(
 			sequencerSortSegments(track);
 
 		sequencerRemapDraggedSegments(dragItems, state, newStarts);
+
+		if (state.extendEndTime)
+		{
+			for (auto& track : state.tracks)
+			{
+				for (auto& segment : track.segments)
+				{
+					if (segment.end > state.endTime)
+						state.endTime = segment.end;
+				}
+			}
+		}
 	}
 
 	return moved;
@@ -1706,6 +1718,9 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 								runtime.dragStartTime = sequencerXToTime(*state, canvasRect, mouse.x);
 								runtime.snapGuideTime = sequencerInvalidSnapGuideTime;
 								runtime.pushAppliedDelta = 0.0f;
+								runtime.dragStartTracks = state->tracks;
+								runtime.dragStartEndTime = state->endTime;
+								runtime.dragLastRawDelta = runtime.dragStartTime;
 							}
 
 							beginCapture();
@@ -1841,6 +1856,22 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					else if (sequencerApplyMoveDelta(*state, runtime.dragItems, rawDelta, snapSeconds, runtime.snapGuideTime, runtime.pushAppliedDelta))
 					{
 						changed = true;
+
+						if (state->extendEndTime)
+						{
+							f32 newEndTime = runtime.dragStartEndTime;
+
+							for (auto& track : state->tracks)
+							{
+								for (auto& segment : track.segments)
+								{
+									if (segment.end > newEndTime)
+										newEndTime = segment.end;
+								}
+							}
+
+							state->endTime = newEndTime;
+						}
 					}
 				}
 
@@ -1851,6 +1882,20 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			case SequencerWidgetState::DragType::SegmentResizeLeft:
 			case SequencerWidgetState::DragType::SegmentResizeRight:
 			{
+				bool hasPreviousTrack = runtime.dragTrack >= 0 && runtime.dragTrack < (i32)state->tracks.size();
+				SequencerTrack previousTrack;
+
+				if (hasPreviousTrack)
+					previousTrack = state->tracks[runtime.dragTrack];
+
+				f32 previousEndTime = state->endTime;
+
+				if (state->push && !runtime.dragStartTracks.empty())
+				{
+					state->tracks = runtime.dragStartTracks;
+					state->endTime = runtime.dragStartEndTime;
+				}
+
 				if (runtime.dragTrack < 0 || runtime.dragTrack >= (i32)state->tracks.size())
 					break;
 
@@ -1861,6 +1906,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 
 				SequencerSegment& segment = track.segments[runtime.dragSegment];
 				f32 mouseTime = sequencerXToTime(*state, canvasRect, mouse.x);
+				runtime.dragLastRawDelta = mouseTime;
 				f32 minDuration = sequencerSettings.minSegmentDuration;
 				f32 snapSeconds = state->snapToSegments
 					? sequencerSettings.snapDistance / std::max(state->pixelsPerSecond, 0.0001f)
@@ -1882,28 +1928,25 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					if (state->push)
 					{
 						// clamp so the pushed previous segments stay in range
-						if (!state->extendEndTime)
+						for (i32 iteration = 0; iteration < 4; iteration++)
 						{
-							for (i32 iteration = 0; iteration < 4; iteration++)
+							f32 cursor = newStart;
+							f32 overflow = 0.0f;
+
+							for (i32 i = runtime.dragSegment - 1; i >= 0; i--)
 							{
-								f32 cursor = newStart;
-								f32 overflow = 0.0f;
+								f32 duration = track.segments[i].end - track.segments[i].start;
+								f32 segEnd = std::min(track.segments[i].end, cursor);
+								f32 segStart = segEnd - duration;
 
-								for (i32 i = runtime.dragSegment - 1; i >= 0; i--)
-								{
-									f32 duration = track.segments[i].end - track.segments[i].start;
-									f32 segEnd = std::min(track.segments[i].end, cursor);
-									f32 segStart = segEnd - duration;
-
-									overflow = std::max(overflow, state->startTime - segStart);
-									cursor = segStart;
-								}
-
-								if (overflow <= 0.0001f)
-									break;
-
-								newStart += overflow;
+								overflow = std::max(overflow, state->startTime - segStart);
+								cursor = segStart;
 							}
+
+							if (overflow <= 0.0001f)
+								break;
+
+							newStart += overflow;
 						}
 
 						newStart = std::min(newStart, maxStart);
@@ -2012,7 +2055,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 					else
 					{
 						// the next segment limits the right edge
-						f32 maxBound = state->endTime;
+						f32 maxBound = state->extendEndTime ? FLT_MAX : state->endTime;
 
 						if (runtime.dragSegment + 1 < (i32)track.segments.size())
 							maxBound = std::min(maxBound, track.segments[runtime.dragSegment + 1].start);
@@ -2024,10 +2067,58 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 							segment.end = clampedEnd;
 							changed = true;
 						}
+
+						if (state->extendEndTime)
+						{
+							f32 newEndTime = runtime.dragStartEndTime;
+
+							for (auto& otherTrack : state->tracks)
+							{
+								for (auto& otherSegment : otherTrack.segments)
+								{
+									if (otherSegment.end > newEndTime)
+										newEndTime = otherSegment.end;
+								}
+							}
+
+							if (newEndTime != state->endTime)
+							{
+								state->endTime = newEndTime;
+								changed = true;
+							}
+						}
 					}
 				}
 
 				sequencerSortSegments(track);
+
+				bool stateChanged = state->endTime != previousEndTime;
+
+				if (hasPreviousTrack && runtime.dragTrack >= 0 && runtime.dragTrack < (i32)state->tracks.size())
+				{
+					const auto& currentTrack = state->tracks[runtime.dragTrack];
+
+					if (currentTrack.segments.size() != previousTrack.segments.size())
+					{
+						stateChanged = true;
+					}
+					else
+					{
+						for (size_t i = 0; i < currentTrack.segments.size(); i++)
+						{
+							if (currentTrack.segments[i].start != previousTrack.segments[i].start
+								|| currentTrack.segments[i].end != previousTrack.segments[i].end)
+							{
+								stateChanged = true;
+								break;
+							}
+						}
+					}
+				}
+
+				if (stateChanged)
+					changed = true;
+
 				consumed = true;
 				break;
 			}

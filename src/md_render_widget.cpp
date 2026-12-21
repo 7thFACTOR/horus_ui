@@ -3084,8 +3084,14 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		ctx->id = markdownId;
 	}
 
+	if (state.findOpen && ctx->widget.disabled)
+	{
+		state.findOpen = false;
+		state.findFocusRequest = false;
+	}
+
 	// the find bar, drawn as a popup pinned to the visible viewport
-	if (state.findOpen && ctx->widget.visible)
+	if (state.findOpen && ctx->widget.visible && !ctx->widget.disabled && ctx->isActiveLayer())
 	{
 		f32 barWidth = 340.0f;
 		f32 barWidthPixels = barWidth * scale;

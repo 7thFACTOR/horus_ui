@@ -447,12 +447,17 @@ bool customFileDialog(
 			space();
 
 			auto& goBtnElem = ctx->theme->getElement(WidgetElementId::ButtonBody).normalState();
+			Font* goBtnFont = fontGetCurrent(goBtnElem.font);
+			auto buttonTextWidth = [goBtnFont](const char* text) -> f32
+			{
+				return goBtnFont ? goBtnFont->computeTextSize(text).width : 0.0f;
+			};
 
 			// "New folder" editor: a name input + Create/Cancel that calls the create callback
 			if (state.creatingFolder && createFolderCallback)
 			{
-				f32 createButtonWidthPx = (goBtnElem.border * 2.0f + goBtnElem.font->computeTextSize("Create").width) * ctx->scale;
-				f32 cancelButtonWidthPx = (goBtnElem.border * 2.0f + goBtnElem.font->computeTextSize("Cancel").width) * ctx->scale;
+				f32 createButtonWidthPx = goBtnElem.border * 2.0f * ctx->scale + buttonTextWidth("Create");
+				f32 cancelButtonWidthPx = goBtnElem.border * 2.0f * ctx->scale + buttonTextWidth("Cancel");
 				f32 folderInputWidthPx = ctx->layout.width - createButtonWidthPx - cancelButtonWidthPx - ctx->sameLine.spacing * 2.0f * ctx->scale;
 				widgetSetNextWidth(std::max(folderInputWidthPx, 1.0f) / ctx->scale);
 				WidgetId newFolderInputId = genId("##cfdpNewFolder");
@@ -461,28 +466,16 @@ bool customFileDialog(
 					&& ctx->event.key.down
 					&& ctx->event.key.code == KeyCode::Enter
 					&& ctx->textInput.id == newFolderInputId;
-				hui::textInput("##cfdpNewFolder", state.newFolderName, sizeof(state.newFolderName));
+				bool focusNewFolder = focusNewFolderInput;
 
-				// make the field the active editor as soon as the editor appears
-				if (focusNewFolderInput)
+				if (focusNewFolder)
 				{
 					focusNewFolderInput = false;
-					ctx->widget.focusedId = newFolderInputId;
-					ctx->textInput.id = newFolderInputId;
-					ctx->textInput.editNow = true;
-					ctx->textInput.selectAllOnFocus = true;
-					ctx->textInput.selectionActive = false;
-					ctx->textInput.selectingWithMouse = false;
-					ctx->textInput.mouseDown = false;
-					// the editor was forced after the input was drawn, so initialize its
-					// buffer and caret state the way textInput would have on focus
-					ctx->textInput.scrollOffset = 0;
-					ctx->textInput.caretPosition = 0;
-					ctx->textInput.selectionBegin = 0;
-					ctx->textInput.selectionEnd = 0;
-					ctx->settings.services.utf8To32(state.newFolderName, ctx->textInput.text);
-					forceRepaint();
+					textInputStartEdit("##cfdpNewFolder");
 				}
+
+				hui::textInput("##cfdpNewFolder", state.newFolderName, sizeof(state.newFolderName),
+					focusNewFolder ? TextInputFlags::AutoSelectAll : TextInputFlags::None);
 
 				sameLine();
 
@@ -526,7 +519,7 @@ bool customFileDialog(
 			}
 
 			// keep Go inside the popup: size the path input to the row minus the button
-			f32 goButtonWidthPx = (goBtnElem.border * 2.0f + goBtnElem.font->computeTextSize("Go").width) * ctx->scale;
+			f32 goButtonWidthPx = goBtnElem.border * 2.0f * ctx->scale + buttonTextWidth("Go");
 			f32 pathInputWidthPx = ctx->layout.width - goButtonWidthPx - ctx->sameLine.spacing * ctx->scale;
 			widgetSetNextWidth(std::max(pathInputWidthPx, 1.0f) / ctx->scale);
 			WidgetId pathInputId = genId("##cfdpPath");

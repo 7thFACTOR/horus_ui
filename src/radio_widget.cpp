@@ -14,7 +14,7 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 	
 	Font* useFont = fontGetCurrent(radioBodyElem.normalState().font);
 
-	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str());
+	auto textSize = useFont ? useFont->computeTextSize(ctx->widgetLabel.c_str()) : FontTextSize();
 	auto& padding = widgetGetPadding();
 	f32 bulletTextSpacingParam = radioBodyElem.currentStyle->getParameter("bulletTextSpacing", ctx->settings.defaultBulletTextSpacing);
 	f32 bulletTextSpacing = bulletTextSpacingParam * ctx->scale;
@@ -42,14 +42,15 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 	}
 	
 	addWidget(std::max(textSize.height, markHeightScaled) / ctx->scale);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 	ctx->widget.changeEnded = false;
 
-	if (ctx->widget.clicked)
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
+
+	if (ctx->widget.clicked && currentRadioValue && *currentRadioValue != thisValue)
 	{
-		if (currentRadioValue)
-			*currentRadioValue = thisValue;
-		
+		*currentRadioValue = thisValue;
 		ctx->widget.changeEnded = true;
 		forceRepaint();
 	}
@@ -97,7 +98,7 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 			markHeightScaled
 		}, ctx->scale);
 
-	if (currentRadioValue && *currentRadioValue == thisValue)
+	if (currentRadioValue && *currentRadioValue == thisValue && markImage)
 	{
 		ctx->renderer.cmdSetColor(radioMarkElemState->color);
 		ctx->renderer.cmdDrawImageBordered(
@@ -110,17 +111,20 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 			}, ctx->scale);
 	}
 
-	ctx->renderer.cmdSetColor(radioBodyElemState->textColor);
-	ctx->renderer.cmdSetFont(useFont);
-	ctx->renderer.cmdDrawTextInBox(
-		ctx->widgetLabel.c_str(),
-		Rect(
-			ctx->widget.rect.x + markWidthScaled + bulletTextSpacing,
-			ctx->widget.rect.y,
-			ctx->widget.rect.width,
-			ctx->widget.rect.height),
-		HAlignType::Left,
-		VAlignType::Center);
+	if (useFont)
+	{
+		ctx->renderer.cmdSetColor(radioBodyElemState->textColor);
+		ctx->renderer.cmdSetFont(useFont);
+		ctx->renderer.cmdDrawTextInBox(
+			ctx->widgetLabel.c_str(),
+			Rect(
+				ctx->widget.rect.x + markWidthScaled + bulletTextSpacing,
+				ctx->widget.rect.y,
+				ctx->widget.rect.width,
+				ctx->widget.rect.height),
+			HAlignType::Left,
+			VAlignType::Center);
+	}
 
 	ctx->widget.width = 0;
 

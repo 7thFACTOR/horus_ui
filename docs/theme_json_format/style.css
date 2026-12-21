@@ -83,6 +83,25 @@ html, body {
 	background: rgba(92, 200, 255, .07);
 }
 
+.sidebar nav .subnav {
+	margin: 2px 0 6px 22px;
+	padding: 0;
+	border-left: 1px solid var(--border);
+}
+
+.sidebar nav .subnav a {
+	padding: 4px 12px 4px 13px;
+	font-size: 13px;
+	line-height: 1.4;
+	border-left: 2px solid transparent;
+}
+
+.sidebar nav .subnav a:hover {
+	color: var(--text);
+	background: var(--bg-elev-2);
+	border-left-color: var(--accent-2);
+}
+
 .sidebar nav .nav-label {
 	padding: 18px 22px 6px;
 	font-size: 11px;

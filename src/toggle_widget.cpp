@@ -15,7 +15,7 @@ bool toggle(const char* label, bool* value)
 	ctx->setLabelAndId(label);
 
 	Font* useFont = fontGetCurrent(toggleBodyElem.normalState().font);
-	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str());
+	auto textSize = useFont ? useFont->computeTextSize(ctx->widgetLabel.c_str()) : FontTextSize();
 	auto& padding = widgetGetPadding();
 	f32 bulletTextSpacingParam = toggleBodyElem.currentStyle->getParameter("bulletTextSpacing", ctx->settings.defaultBulletTextSpacing);
 	f32 bulletTextSpacing = bulletTextSpacingParam * ctx->scale;
@@ -42,16 +42,19 @@ bool toggle(const char* label, bool* value)
 	f32 knobMarginScaled = std::max((trackHeightScaled - knobSizeScaled) * 0.5f, 0.0f);
 
 	// customWidth and the height passed to addWidget() are scaled internally, so avoid double scaling here
-	ctx->widget.customWidth = (trackWidthScaled + textSize.width + bulletTextSpacing) / ctx->scale;
-	ctx->widget.hasCustomWidth = true;
+	if (!ctx->widget.hasNextWidth)
+	{
+		ctx->widget.customWidth = (trackWidthScaled + textSize.width + bulletTextSpacing) / ctx->scale;
+		ctx->widget.hasCustomWidth = true;
+	}
 
 	addWidget(std::max(textSize.height, trackHeightScaled) / ctx->scale);
 
-	// set this width to just click on the track+text area
-	ctx->widget.rect.width = ctx->widget.customWidth * ctx->scale;
-
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 	ctx->widget.changeEnded = false;
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	bool isOn = value != nullptr && *value;
 
@@ -119,17 +122,20 @@ bool toggle(const char* label, bool* value)
 			knobSizeScaled * 0.5f, 32);
 	}
 
-	ctx->renderer.cmdSetColor(bodyElemState->textColor);
-	ctx->renderer.cmdSetFont(useFont);
-	ctx->renderer.cmdDrawTextInBox(
-		ctx->widgetLabel.c_str(),
-		Rect(
-			ctx->widget.rect.x + trackWidthScaled + bulletTextSpacing,
-			ctx->widget.rect.y,
-			ctx->widget.rect.width,
-			ctx->widget.rect.height),
-		HAlignType::Left,
-		VAlignType::Center, true);
+	if (useFont)
+	{
+		ctx->renderer.cmdSetColor(bodyElemState->textColor);
+		ctx->renderer.cmdSetFont(useFont);
+		ctx->renderer.cmdDrawTextInBox(
+			ctx->widgetLabel.c_str(),
+			Rect(
+				ctx->widget.rect.x + trackWidthScaled + bulletTextSpacing,
+				ctx->widget.rect.y,
+				ctx->widget.rect.width,
+				ctx->widget.rect.height),
+			HAlignType::Left,
+			VAlignType::Center, true);
+	}
 
 	return ctx->widget.changeEnded;
 }

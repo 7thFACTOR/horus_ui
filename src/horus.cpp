@@ -199,6 +199,7 @@ void widgetSetNextFocused()
 void widgetSetNextFocusable(bool focusable)
 {
 	ctx->widget.nextFocusable = focusable;
+	ctx->widget.hasNextFocusable = true;
 }
 
 void addWidget(f32 height, bool useLineHeight)
@@ -209,6 +210,7 @@ void addWidget(f32 height, bool useLineHeight)
 	ctx->widget.doubleClicked = false;
 	ctx->widget.focusable = ctx->widget.nextFocusable;
 	ctx->widget.nextFocusable = false;
+	ctx->widget.hasNextFocusable = false;
 
 	if (ctx->widget.hasNextHeight)
 		height = ctx->widget.nextHeight * ctx->scale;
@@ -652,8 +654,13 @@ void frameEnd()
 			continue;
 
 		popup.active = false;
-		popup.startedToDrag = false;
-		popup.draggingPopup = false;
+		if (popup.startedToDrag || popup.draggingPopup)
+		{
+			windowReleaseCapture();
+			popup.startedToDrag = false;
+			popup.draggingPopup = false;
+		}
+
 		popup.opened = false;
 
 		if (popup.layerIncremented)
@@ -1955,7 +1962,27 @@ void fontPop()
 
 Font* fontGetCurrent(Font* fallback)
 {
-	return ctx->fontStack.empty() ? fallback : (Font*)ctx->fontStack.back();
+	if (!ctx)
+		return fallback;
+
+	if (ctx->fontStack.size() > 0)
+		return (Font*)ctx->fontStack.back();
+
+	if (fallback)
+		return fallback;
+
+	if (ctx && ctx->theme)
+	{
+		Font* themeFont = (Font*)themeFontGetFromTheme(ctx->theme, "normal");
+
+		if (themeFont)
+			return themeFont;
+
+		if (!ctx->theme->fonts.empty())
+			return &ctx->theme->fonts[0]->font;
+	}
+
+	return nullptr;
 }
 
 void layoutBegin(const Rect& rect)

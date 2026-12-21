@@ -34,13 +34,25 @@ struct Dx11SharedVertexBuffer
     void resize(u32 newCount) {
         if (!dx11Device) return;
         if (handle) { handle->Release(); handle = nullptr; }
-        count = newCount;
+        count = 0;
+        if (newCount == 0) return;
+
         D3D11_BUFFER_DESC desc{};
         desc.Usage = D3D11_USAGE_DYNAMIC;
-        desc.ByteWidth = sizeof(Vertex) * count;
+        desc.ByteWidth = sizeof(Vertex) * newCount;
         desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
         desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-		dx11Device->CreateBuffer(&desc, nullptr, &handle);
+        if (FAILED(dx11Device->CreateBuffer(&desc, nullptr, &handle)) || !handle)
+        {
+            handle = nullptr;
+            return;
+        }
+        count = newCount;
+    }
+
+    void destroy() {
+        if (handle) { handle->Release(); handle = nullptr; }
+        count = 0;
     }
 };
 static Dx11SharedVertexBuffer sharedVb;
@@ -305,16 +317,22 @@ static void clearBackbuffer(const Color& color)
 
 static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches, u32 count)
 {
-	if (!dx11DeviceContext || vertexCount == 0) return;
+	if (!dx11DeviceContext || !dx11Device
+		|| !vertexShader || !pixelShader || !inputLayout || !constantBuffer
+		|| !samplerState || !blendState || !rasterizerState || !depthStencilState
+		|| !vertices || vertexCount == 0 || count == 0)
+		return;
 
 	if (sharedVb.count < vertexCount) sharedVb.resize(vertexCount);
+	if (!sharedVb.handle || sharedVb.count < vertexCount)
+		return;
 
 	D3D11_MAPPED_SUBRESOURCE mappedResource;
-	if (SUCCEEDED(dx11DeviceContext->Map(sharedVb.handle, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)))
-	{
-		memcpy(mappedResource.pData, vertices, sizeof(Vertex) * vertexCount);
-		dx11DeviceContext->Unmap(sharedVb.handle, 0);
-	}
+	if (FAILED(dx11DeviceContext->Map(sharedVb.handle, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)) || !mappedResource.pData)
+		return;
+
+	memcpy(mappedResource.pData, vertices, sizeof(Vertex) * vertexCount);
+	dx11DeviceContext->Unmap(sharedVb.handle, 0);
 
 	f32 m[4][4] = { 0 };
 	m[0][0] = 2.0f / currentViewport.width;
@@ -324,11 +342,11 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 	m[3][1] = 1.0f;
 	m[3][3] = 1.0f;
 
-	if (SUCCEEDED(dx11DeviceContext->Map(constantBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)))
-	{
-		memcpy(mappedResource.pData, m, sizeof(m));
-		dx11DeviceContext->Unmap(constantBuffer, 0);
-	}
+	if (FAILED(dx11DeviceContext->Map(constantBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)) || !mappedResource.pData)
+		return;
+
+	memcpy(mappedResource.pData, m, sizeof(m));
+	dx11DeviceContext->Unmap(constantBuffer, 0);
 
 	dx11DeviceContext->IASetInputLayout(inputLayout);
 	UINT stride = sizeof(Vertex);
@@ -494,10 +512,16 @@ bool initDx11(Services& services)
 		createDeviceFlags |= D3D11_CREATE_DEVICE_DEBUG;
 #endif
 		D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
-		D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, createDeviceFlags, &featureLevel, 1, D3D11_SDK_VERSION, &dx11Device, nullptr, &dx11DeviceContext);
+		HRESULT deviceResult = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, createDeviceFlags, &featureLevel, 1, D3D11_SDK_VERSION, &dx11Device, nullptr, &dx11DeviceContext);
+
+		if (FAILED(deviceResult) || !dx11Device || !dx11DeviceContext)
+		{
+			if (dx11DeviceContext) { dx11DeviceContext->Release(); dx11DeviceContext = nullptr; }
+			if (dx11Device) { dx11Device->Release(); dx11Device = nullptr; }
+		}
 	}
 
-	if (!dx11Device)
+	if (!dx11Device || !dx11DeviceContext)
 	{
 		printf("Direct3D 11 device creation failed!\n");
 		return false;
@@ -505,39 +529,92 @@ bool initDx11(Services& services)
 
 	// compile shaders
 	ID3DBlob* vsBlob = nullptr;
-	ID3DBlob* errBlob = nullptr;
-	D3DCompile(uiShaderSource, strlen(uiShaderSource), nullptr, nullptr, nullptr, "VSMain", "vs_5_0", 0, 0, &vsBlob, &errBlob);
-	if (errBlob) { printf("DX11 VS Error: %s\n", (char*)errBlob->GetBufferPointer()); errBlob->Release(); }
-	if (vsBlob) dx11Device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &vertexShader);
-
 	ID3DBlob* psBlob = nullptr;
-	D3DCompile(uiShaderSource, strlen(uiShaderSource), nullptr, nullptr, nullptr, "PSMain", "ps_5_0", 0, 0, &psBlob, &errBlob);
-	if (errBlob) { printf("DX11 PS Error: %s\n", (char*)errBlob->GetBufferPointer()); errBlob->Release(); }
-	if (psBlob) dx11Device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &pixelShader);
+	ID3DBlob* errBlob = nullptr;
+	HRESULT compileResult = D3DCompile(uiShaderSource, strlen(uiShaderSource), nullptr, nullptr, nullptr, "VSMain", "vs_5_0", 0, 0, &vsBlob, &errBlob);
+	if (errBlob) { printf("DX11 VS Error: %s\n", (char*)errBlob->GetBufferPointer()); errBlob->Release(); errBlob = nullptr; }
+	if (FAILED(compileResult) || !vsBlob)
+	{
+		if (vsBlob) { vsBlob->Release(); vsBlob = nullptr; }
+		printf("Direct3D 11 vertex shader compilation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
+
+	HRESULT shaderResult = dx11Device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &vertexShader);
+	if (FAILED(shaderResult) || !vertexShader)
+	{
+		printf("Direct3D 11 vertex shader creation failed!\n");
+		vsBlob->Release();
+		shutdownDx11(services);
+		return false;
+	}
+
+	compileResult = D3DCompile(uiShaderSource, strlen(uiShaderSource), nullptr, nullptr, nullptr, "PSMain", "ps_5_0", 0, 0, &psBlob, &errBlob);
+	if (errBlob) { printf("DX11 PS Error: %s\n", (char*)errBlob->GetBufferPointer()); errBlob->Release(); errBlob = nullptr; }
+	if (FAILED(compileResult) || !psBlob)
+	{
+		if (psBlob) { psBlob->Release(); psBlob = nullptr; }
+		printf("Direct3D 11 pixel shader compilation failed!\n");
+		vsBlob->Release();
+		shutdownDx11(services);
+		return false;
+	}
+
+	shaderResult = dx11Device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &pixelShader);
+	if (FAILED(shaderResult) || !pixelShader)
+	{
+		printf("Direct3D 11 pixel shader creation failed!\n");
+		vsBlob->Release();
+		psBlob->Release();
+		shutdownDx11(services);
+		return false;
+	}
 
 	D3D11_INPUT_ELEMENT_DESC layout[] = {
         { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0 },
     };
-	if (vsBlob) dx11Device->CreateInputLayout(layout, 3, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &inputLayout);
+	HRESULT layoutResult = dx11Device->CreateInputLayout(layout, 3, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &inputLayout);
 
-    if (vsBlob) vsBlob->Release();
-    if (psBlob) psBlob->Release();
+    vsBlob->Release();
+    psBlob->Release();
+
+	if (FAILED(layoutResult) || !inputLayout)
+	{
+		printf("Direct3D 11 input layout creation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
 
     D3D11_BUFFER_DESC cbDesc{};
     cbDesc.ByteWidth = sizeof(f32) * 16;
     cbDesc.Usage = D3D11_USAGE_DYNAMIC;
     cbDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     cbDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-	dx11Device->CreateBuffer(&cbDesc, nullptr, &constantBuffer);
+	HRESULT bufferResult = dx11Device->CreateBuffer(&cbDesc, nullptr, &constantBuffer);
+
+	if (FAILED(bufferResult) || !constantBuffer)
+	{
+		printf("Direct3D 11 constant buffer creation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
 
     D3D11_SAMPLER_DESC sampDesc{};
     sampDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     sampDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampDesc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampDesc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-	dx11Device->CreateSamplerState(&sampDesc, &samplerState);
+	HRESULT stateResult = dx11Device->CreateSamplerState(&sampDesc, &samplerState);
+
+	if (FAILED(stateResult) || !samplerState)
+	{
+		printf("Direct3D 11 sampler state creation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
 
     D3D11_BLEND_DESC blendDesc{};
     blendDesc.RenderTarget[0].BlendEnable = TRUE;
@@ -548,19 +625,40 @@ bool initDx11(Services& services)
     blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
     blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	dx11Device->CreateBlendState(&blendDesc, &blendState);
+	stateResult = dx11Device->CreateBlendState(&blendDesc, &blendState);
+
+	if (FAILED(stateResult) || !blendState)
+	{
+		printf("Direct3D 11 blend state creation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
 
     D3D11_RASTERIZER_DESC rsDesc{};
     rsDesc.FillMode = D3D11_FILL_SOLID;
     rsDesc.CullMode = D3D11_CULL_NONE;
     rsDesc.ScissorEnable = FALSE;
     rsDesc.DepthClipEnable = FALSE;
-	dx11Device->CreateRasterizerState(&rsDesc, &rasterizerState);
+	stateResult = dx11Device->CreateRasterizerState(&rsDesc, &rasterizerState);
+
+	if (FAILED(stateResult) || !rasterizerState)
+	{
+		printf("Direct3D 11 rasterizer state creation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
 
     D3D11_DEPTH_STENCIL_DESC dsDesc{};
     dsDesc.DepthEnable = FALSE;
     dsDesc.StencilEnable = FALSE;
-	dx11Device->CreateDepthStencilState(&dsDesc, &depthStencilState);
+	stateResult = dx11Device->CreateDepthStencilState(&dsDesc, &depthStencilState);
+
+	if (FAILED(stateResult) || !depthStencilState)
+	{
+		printf("Direct3D 11 depth stencil state creation failed!\n");
+		shutdownDx11(services);
+		return false;
+	}
 
 	services.setViewport = setViewport;
 	services.clearBackbuffer = clearBackbuffer;
@@ -573,7 +671,7 @@ bool initDx11(Services& services)
 
 void shutdownDx11(Services& services)
 {
-	if (sharedVb.handle) { sharedVb.handle->Release(); sharedVb.handle = nullptr; }
+	sharedVb.destroy();
 	if (vertexShader) { vertexShader->Release(); vertexShader = nullptr; }
 	if (pixelShader) { pixelShader->Release(); pixelShader = nullptr; }
 	if (inputLayout) { inputLayout->Release(); inputLayout = nullptr; }

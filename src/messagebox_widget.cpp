@@ -113,11 +113,12 @@ MessageBoxButtons messageBox(
 	static const char* messageBoxAllLabels[] = { "OK", "Yes", "No", "Cancel", "Retry", "Abort" };
 
 	auto& btnBodyState = ctx->theme->getElement(WidgetElementId::ButtonBody).normalState();
+	Font* btnFont = fontGetCurrent(btnBodyState.font);
 	f32 buttonWidth = 0.0f;
 
 	for (const char* label : messageBoxAllLabels)
 	{
-		f32 textWidth = btnBodyState.font->computeTextSize(label).width / ctx->scale;
+		f32 textWidth = btnFont ? btnFont->computeTextSize(label).width / ctx->scale : 0.0f;
 		f32 width = btnBodyState.border * 2.0f + textWidth;
 
 		buttonWidth = std::max(buttonWidth, width);

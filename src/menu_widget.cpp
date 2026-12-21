@@ -61,7 +61,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 	Font* menuBarItemFont = ctx->theme->getFont("menu");
 
 	if (!menuBarItemFont)
-		menuBarItemFont = menuBarItemElemState.font;
+		menuBarItemFont = fontGetCurrent(menuBarItemElemState.font);
 	
 	widgetPushDisabled(widgetGetDisabled());
 
@@ -70,7 +70,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 	Utf32String uniStr;
 	
 	ctx->settings.services.utf8To32(ctx->widgetLabel.c_str(), uniStr);
-	FontTextSize fsize = menuBarItemFont->computeTextSize(uniStr);
+	FontTextSize fsize = menuBarItemFont ? menuBarItemFont->computeTextSize(uniStr) : FontTextSize();
 	auto isMenuBarItem = ctx->menuDepth == 0;
 
 	if (isMenuBarItem || contextMenu)
@@ -160,9 +160,14 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 		{
 			ctx->renderer.cmdSetColor(menuBarItemElemState.color);
 			ctx->renderer.cmdDrawImageBordered(menuBarItemElemState.image, menuBarItemElemState.border, ctx->widget.rect, ctx->scale);
-			ctx->renderer.cmdSetFont(menuBarItemFont);
-			ctx->renderer.cmdSetColor(menuBarItemElemState.textColor);
-			ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center);
+
+			if (menuBarItemFont)
+			{
+				ctx->renderer.cmdSetFont(menuBarItemFont);
+				ctx->renderer.cmdSetColor(menuBarItemElemState.textColor);
+				ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), ctx->widget.rect, HAlignType::Center, VAlignType::Center);
+			}
+
 			ctx->position.x += width;
 
 		}
@@ -364,7 +369,8 @@ bool contextMenuBegin(ContextMenuFlags flags)
 	WidgetId id = ctx->id;
 	
 
-	if (ctx->isActiveLayer()
+	if (!widgetGetDisabled() && !ctx->widget.disabled
+		&& ctx->isActiveLayer()
 		&& ctx->event.type == hui::InputEvent::Type::MouseUp
 		&& (ctx->event.mouse.button == MouseButton::Right)
 		&& ctx->widget.rect.contains(ctx->mousePosition)
@@ -403,8 +409,12 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 	bool isChecked = !!(stateFlags & SelectableFlags::Checked);
 
 	ctx->setLabelAndId(label);
+
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	addWidget(std::max(bodyElem.normalState().height, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f), false);
-	buttonBehavior(true);
+	buttonBehavior(true, ctx->widget.focusable);
 
 	if (
 		!ctx->isActiveLayer()
@@ -444,35 +454,43 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 	ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
 
 	// render menu item text
-	ctx->renderer.cmdSetFont(useFont);
-	ctx->renderer.pushClipRect(ctx->widget.rect);
-	ctx->renderer.cmdDrawTextInBox(
-		ctx->widgetLabel.c_str(),
-		Rect(
-			ctx->widget.rect.x + (ctx->menuItemTextSideSpacing + ctx->menuImageSpace) * ctx->scale,
-			ctx->widget.rect.y,
-			ctx->widget.rect.width,
-			ctx->widget.rect.height)
-		,
-		HAlignType::Left,
-		VAlignType::Center);
-	ctx->renderer.popClipRect();
+	if (useFont)
+	{
+		ctx->renderer.cmdSetFont(useFont);
+		ctx->renderer.pushClipRect(ctx->widget.rect);
+		ctx->renderer.cmdDrawTextInBox(
+			ctx->widgetLabel.c_str(),
+			Rect(
+				ctx->widget.rect.x + (ctx->menuItemTextSideSpacing + ctx->menuImageSpace) * ctx->scale,
+				ctx->widget.rect.y,
+				ctx->widget.rect.width,
+				ctx->widget.rect.height)
+			,
+			HAlignType::Left,
+			VAlignType::Center);
+		ctx->renderer.popClipRect();
+	}
 
 	// render the shortcut text
 	if (shortcut)
 	{
-		ctx->renderer.cmdSetColor(tintApply(shortcutElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(fontGetCurrent(shortcutElemState->font));
-		ctx->renderer.cmdDrawTextInBox(
-			shortcut,
-			Rect(
-				ctx->widget.rect.x,
-				ctx->widget.rect.y,
-				ctx->widget.rect.width - (ctx->menuItemTextSideSpacing) * ctx->scale,
-				ctx->widget.rect.height)
-			,
-			HAlignType::Right,
-			VAlignType::Center, true);
+		Font* shortcutFont = fontGetCurrent(shortcutElemState->font);
+
+		if (shortcutFont)
+		{
+			ctx->renderer.cmdSetColor(tintApply(shortcutElemState->textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(shortcutFont);
+			ctx->renderer.cmdDrawTextInBox(
+				shortcut,
+				Rect(
+					ctx->widget.rect.x,
+					ctx->widget.rect.y,
+					ctx->widget.rect.width - (ctx->menuItemTextSideSpacing) * ctx->scale,
+					ctx->widget.rect.height)
+				,
+				HAlignType::Right,
+				VAlignType::Center, true);
+		}
 	}
 
 	if (hasCheck)
@@ -536,14 +554,21 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 		ctx->renderer.cmdDrawImage(image, rcImage);
 	}
 
-	widgetSetFocusable();
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 	
 	Utf32String uniStr, uniShortcutStr;
 
 	ctx->settings.services.utf8To32(ctx->widgetLabel.c_str(), uniStr);
 	ctx->settings.services.utf8To32(shortcut ? shortcut : "", uniShortcutStr);
 
-	auto menuItemTextWidth = bodyElemState->font->computeTextSize(uniStr).width + menuItemShortcutElem.normalState().font->computeTextSize(uniShortcutStr).width;
+	Font* itemFont = fontGetCurrent(bodyElemState->font);
+	Font* shortcutFont = fontGetCurrent(menuItemShortcutElem.normalState().font);
+	f32 menuItemTextWidth = (itemFont ? itemFont->computeTextSize(uniStr).width : 0.0f)
+		+ (shortcutFont ? shortcutFont->computeTextSize(uniShortcutStr).width : 0.0f);
+
+	if (ctx->scale > 0.0f)
+		menuItemTextWidth /= ctx->scale;
 
 	ctx->menuStack[ctx->menuDepth - 1].size.x = std::max(
 		menuItemTextWidth,
@@ -582,15 +607,18 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 
 		auto& rc = ctx->widget.rect;
 
-		auto rcArrow = Rect(
-			rc.right() - submenuArrowState->image->rect.width * ctx->scale,
-			rc.y + (rc.height - submenuArrowState->image->rect.height * ctx->scale) / 2.0f,
-			submenuArrowState->image->rect.width * ctx->scale,
-			submenuArrowState->image->rect.height * ctx->scale
-		);
+		if (submenuArrowState->image)
+		{
+			auto rcArrow = Rect(
+				rc.right() - submenuArrowState->image->rect.width * ctx->scale,
+				rc.y + (rc.height - submenuArrowState->image->rect.height * ctx->scale) / 2.0f,
+				submenuArrowState->image->rect.width * ctx->scale,
+				submenuArrowState->image->rect.height * ctx->scale
+			);
 
-		ctx->renderer.cmdSetColor(submenuArrowState->color);
-		ctx->renderer.cmdDrawImage(submenuArrowState->image, rcArrow);
+			ctx->renderer.cmdSetColor(submenuArrowState->color);
+			ctx->renderer.cmdDrawImage(submenuArrowState->image, rcArrow);
+		}
 	}
 
 	return ctx->widget.clicked;

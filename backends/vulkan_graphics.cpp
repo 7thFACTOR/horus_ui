@@ -214,7 +214,14 @@ static void createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPr
 		return;
 	}
 
-	vkBindBufferMemory(device, buffer, bufferMemory, 0);
+	if (!checkErrorVK(vkBindBufferMemory(device, buffer, bufferMemory, 0), "createBuffer vkBindBufferMemory"))
+	{
+		vkDestroyBuffer(device, buffer, nullptr);
+		vkFreeMemory(device, bufferMemory, nullptr);
+		buffer = VK_NULL_HANDLE;
+		bufferMemory = VK_NULL_HANDLE;
+		return;
+	}
 }
 
 // image utilities
@@ -1462,14 +1469,22 @@ void destroySwapchainForWindowVk(void* sdlWindow)
 // contextUpdate/create vertex buffer for context
 static bool ensureVertexBuffer(SwapchainContext& ctx, u32 frameIndex, u32 vertexCount)
 {
-	if (ctx.vertexBufferCounts[frameIndex] >= vertexCount) return true;
+	if (ctx.vertexBufferCounts[frameIndex] >= vertexCount
+		&& ctx.vertexBuffers[frameIndex] != VK_NULL_HANDLE
+		&& ctx.vertexBufferMemories[frameIndex] != VK_NULL_HANDLE)
+		return true;
 
 	// destroy old
 	if (ctx.vertexBuffers[frameIndex] != VK_NULL_HANDLE) { vkDestroyBuffer(device, ctx.vertexBuffers[frameIndex], nullptr); ctx.vertexBuffers[frameIndex] = VK_NULL_HANDLE; }
 	if (ctx.vertexBufferMemories[frameIndex] != VK_NULL_HANDLE) { vkFreeMemory(device, ctx.vertexBufferMemories[frameIndex], nullptr); ctx.vertexBufferMemories[frameIndex] = VK_NULL_HANDLE; }
+	ctx.vertexBufferCounts[frameIndex] = 0;
 
 	VkDeviceSize size = sizeof(Vertex) * vertexCount;
 	createBuffer(size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, ctx.vertexBuffers[frameIndex], ctx.vertexBufferMemories[frameIndex]);
+
+	if (ctx.vertexBuffers[frameIndex] == VK_NULL_HANDLE || ctx.vertexBufferMemories[frameIndex] == VK_NULL_HANDLE)
+		return false;
+
 	ctx.vertexBufferCounts[frameIndex] = vertexCount;
 	return true;
 }
@@ -1594,14 +1609,23 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 
 	DrawSubmission* sub = &submission;
 
+	bool vertexDataReady = false;
+
 	if (sub && !sub->vertices.empty())
 	{
-		ensureVertexBuffer(ctx, ctx.currentFrame, (u32)sub->vertices.size());
-		// copy vertex data
-		void* data;
-		vkMapMemory(device, ctx.vertexBufferMemories[ctx.currentFrame], 0, sizeof(Vertex) * sub->vertices.size(), 0, &data);
-		memcpy(data, sub->vertices.data(), sizeof(Vertex) * sub->vertices.size());
-		vkUnmapMemory(device, ctx.vertexBufferMemories[ctx.currentFrame]);
+		if (ensureVertexBuffer(ctx, ctx.currentFrame, (u32)sub->vertices.size()))
+		{
+			// copy vertex data
+			void* data = nullptr;
+			VkDeviceSize bufferSize = sizeof(Vertex) * sub->vertices.size();
+
+			if (vkMapMemory(device, ctx.vertexBufferMemories[ctx.currentFrame], 0, bufferSize, 0, &data) == VK_SUCCESS && data)
+			{
+				memcpy(data, sub->vertices.data(), (size_t)bufferSize);
+				vkUnmapMemory(device, ctx.vertexBufferMemories[ctx.currentFrame]);
+				vertexDataReady = true;
+			}
+		}
 	}
 
 	// record command buffer
@@ -1627,7 +1651,7 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 
 	vkCmdBeginRenderPass(commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 
-	if (sub && !sub->vertices.empty() && ctx.pipeline != VK_NULL_HANDLE)
+	if (sub && !sub->vertices.empty() && vertexDataReady && ctx.pipeline != VK_NULL_HANDLE)
 	{
 		vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipeline);
 
@@ -1904,6 +1928,7 @@ bool initVulkan(Services& services)
 	if (deviceCount == 0)
 	{
 		printf("Failed to find GPUs with Vulkan support!\n");
+		shutdownVulkan(services);
 		return false;
 	}
 	std::vector<VkPhysicalDevice> devices(deviceCount);
@@ -1940,6 +1965,7 @@ bool initVulkan(Services& services)
 	}
 	else {
 		printf("Failed to find a suitable Vulkan physical device!\n");
+		shutdownVulkan(services);
 		return false;
 	}
 
@@ -1958,7 +1984,7 @@ bool initVulkan(Services& services)
 			break;
 		}
 	}
-	if (!validQueueFound) { printf("Failed to find a Vulkan graphics queue family!\n"); return false; }
+	if (!validQueueFound) { printf("Failed to find a Vulkan graphics queue family!\n"); shutdownVulkan(services); return false; }
 
 	// create logical device (enable swapchain extension)
 	float queuePriority = 1.0f;
@@ -1982,6 +2008,8 @@ bool initVulkan(Services& services)
 	if (vkCreateDevice(physicalDevice, &deviceCreateInfo, nullptr, &device) != VK_SUCCESS)
 	{
 		printf("Failed to create Vulkan logical device!\n");
+		device = VK_NULL_HANDLE;
+		shutdownVulkan(services);
 		return false;
 	}
 
@@ -1995,6 +2023,8 @@ bool initVulkan(Services& services)
 	if (vkCreateCommandPool(device, &poolInfo, nullptr, &commandPool) != VK_SUCCESS)
 	{
 		printf("Failed to create Vulkan command pool!\n");
+		commandPool = VK_NULL_HANDLE;
+		shutdownVulkan(services);
 		return false;
 	}
 

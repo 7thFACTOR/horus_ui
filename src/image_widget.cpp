@@ -95,7 +95,10 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 	}
 
 	ctx->widget.rect = { pos.x, pos.y, newWidth, newHeight };
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.visible)
 	{
@@ -190,7 +193,10 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 	}
 
 	ctx->widget.rect = { pos.x, pos.y, newWidth, newHeight };
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.visible)
 	{

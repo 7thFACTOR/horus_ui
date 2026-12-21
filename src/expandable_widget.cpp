@@ -22,9 +22,14 @@ bool expandable(const char* label, bool* expandedVar)
 
 	ctx->setLabelAndId(label);
 	Font* useFont = fontGetCurrent(bodyElem.normalState().font);
-	f32 widgetHeight = bodyElemState->height > 0 ? bodyElemState->height : bodyElemState->image->rect.height;
+	f32 widgetHeight = bodyElemState->height > 0
+		? bodyElemState->height
+		: (bodyElemState->image ? bodyElemState->image->rect.height : 0.0f);
 	addWidget(std::max(widgetHeight, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.clicked)
 	{
@@ -91,34 +96,42 @@ bool expandable(const char* label, bool* expandedVar)
 		arrowElemState = expandedArrowState;
 	}
 
-	ctx->renderer.cmdSetColor(tintApply(arrowElemState->color, TintColorType::Body));
-	ctx->renderer.cmdDrawImage(
-		arrowElemState->image,
-		{
-			ctx->widget.rect.x + (padding.x + bodyElemState->border) * ctx->scale,
-			ctx->widget.rect.y + (ctx->widget.rect.height - arrowElemState->image->height * ctx->scale) / 2.0f,
-			arrowElemState->image->width * ctx->scale,
-			arrowElemState->image->height * ctx->scale
-		});
+	f32 arrowWidth = arrowElemState->image ? arrowElemState->image->width : 0.0f;
 
-	ctx->renderer.cmdSetFont(useFont);
+	ctx->renderer.cmdSetColor(tintApply(arrowElemState->color, TintColorType::Body));
+
+	if (arrowElemState->image)
+	{
+		ctx->renderer.cmdDrawImage(
+			arrowElemState->image,
+			{
+				ctx->widget.rect.x + (padding.x + bodyElemState->border) * ctx->scale,
+				ctx->widget.rect.y + (ctx->widget.rect.height - arrowElemState->image->height * ctx->scale) / 2.0f,
+				arrowElemState->image->width * ctx->scale,
+				arrowElemState->image->height * ctx->scale
+			});
+	}
 
 	Rect textRect = {
-		ctx->widget.rect.x + (bodyElemState->border + arrowElemState->image->width + padding.x) * ctx->scale,
+		ctx->widget.rect.x + (bodyElemState->border + arrowWidth + padding.x) * ctx->scale,
 		ctx->widget.rect.y,
-		ctx->widget.rect.width - (padding.x * 2.0f + bodyElemState->border * 2.0f + arrowElemState->image->width) * ctx->scale,
+		ctx->widget.rect.width - (padding.x * 2.0f + bodyElemState->border * 2.0f + arrowWidth) * ctx->scale,
 		ctx->widget.rect.height
 	};
 
 	textRect.width = std::max(textRect.width, 0.0f);
 
-	ctx->renderer.pushClipRect(textRect);
-	ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
-	ctx->renderer.cmdDrawTextInBox(
-		ctx->widgetLabel.c_str(),
-		textRect,
-		HAlignType::Left, VAlignType::Center);
-	ctx->renderer.popClipRect();
+	if (useFont)
+	{
+		ctx->renderer.cmdSetFont(useFont);
+		ctx->renderer.pushClipRect(textRect);
+		ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
+		ctx->renderer.cmdDrawTextInBox(
+			ctx->widgetLabel.c_str(),
+			textRect,
+			HAlignType::Left, VAlignType::Center);
+		ctx->renderer.popClipRect();
+	}
 	ctx->widget.changeEnded = changed;
 
 	return expanded;

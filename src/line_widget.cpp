@@ -11,14 +11,19 @@ void line()
 	auto& padding = widgetGetPadding();
 
 	ctx->setLabelAndId(nullptr);
-	addWidget(bodyElemState.image->height + padding.y * 2.0f, false);
+	f32 lineHeight = bodyElemState.image ? bodyElemState.image->height : 0.0f;
+	addWidget(lineHeight + padding.y * 2.0f, false);
 	ctx->renderer.cmdSetColor(bodyElemState.color);
-	ctx->renderer.cmdDrawImageBordered(bodyElemState.image, bodyElemState.border,
-		{
-			ctx->widget.rect.x,
-			ctx->widget.rect.y,
-			ctx->widget.rect.width,
-			ctx->widget.rect.height }, ctx->scale);
+
+	if (bodyElemState.image)
+	{
+		ctx->renderer.cmdDrawImageBordered(bodyElemState.image, bodyElemState.border,
+			{
+				ctx->widget.rect.x,
+				ctx->widget.rect.y,
+				ctx->widget.rect.width,
+				ctx->widget.rect.height }, ctx->scale);
+	}
 }
 
 void space(f32 customSpacing)

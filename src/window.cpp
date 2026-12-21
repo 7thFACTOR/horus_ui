@@ -159,6 +159,10 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 		}
 
 		wnd = windowCreateInternal(id, parentNode, parentNode ? DockType::AsTab : DockType::None, title, initialRect, 0, img);
+
+		if (!wnd)
+			return false;
+
 		wnd->id = id;
 	}
 	else

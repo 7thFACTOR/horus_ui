@@ -19,6 +19,11 @@ void Font::load(const std::string& fontFilename, u32 facePointSize)
 	fontData = nullptr;
 	fontDataSize = 0;
 
+	// clear cached glyphs/kerning when switching to a different face, unless
+	// resetFaceSize is rebuilding the atlas in place for the current glyphs
+	if (!resizeFaceMode)
+		deleteGlyphs();
+
 	if (fontInfo.fontFace)
 	{
 		ctx->settings.services.freeFont(fontInfo.fontFace);
@@ -35,6 +40,9 @@ void Font::loadFromMemory(const void* data, size_t size, u32 facePointSize)
 	fontDataSize = size;
 	faceSize = facePointSize;
 
+	if (!resizeFaceMode)
+		deleteGlyphs();
+
 	if (fontInfo.fontFace)
 	{
 		ctx->settings.services.freeFont(fontInfo.fontFace);
@@ -48,11 +56,12 @@ void Font::loadFromMemory(const void* data, size_t size, u32 facePointSize)
 void Font::resetFaceSize(u32 fontFaceSize)
 {
 	faceSize = fontFaceSize;
+	resizeFaceMode = true;
+
 	if (fontData)
 		loadFromMemory(fontData, fontDataSize, faceSize);
 	else
 		load(filename, faceSize);
-	resizeFaceMode = true;
 
 	kerningPairs.clear();
 

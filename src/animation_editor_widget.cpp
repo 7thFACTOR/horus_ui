@@ -702,7 +702,7 @@ static Point animationEditorTextSize(Font* font, const char* text)
 
 static void animationEditorDrawText(Font* font, const char* text, const Rect& rect, const Color& color, HAlignType align, bool ellipsis = true)
 {
-	if (!text || !text[0])
+	if (!font || !text || !text[0])
 		return;
 
 	ctx->renderer.cmdSetFont(font);
@@ -1554,8 +1554,12 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		runtime.dragKey = -1;
 		runtime.dragComponent = -1;
 		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragLastRawDelta = 0.0f;
 		runtime.dragItems.clear();
+		runtime.dragStartItems.clear();
 		runtime.rippleItems.clear();
+		runtime.dragStartRippleItems.clear();
+		runtime.dragStartChannels.clear();
 		endCapture();
 
 		if (hadActiveState)
@@ -1612,8 +1616,12 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		runtime.dragKey = -1;
 		runtime.dragComponent = -1;
 		runtime.pushAppliedDelta = 0.0f;
+		runtime.dragLastRawDelta = 0.0f;
 		runtime.dragItems.clear();
+		runtime.dragStartItems.clear();
 		runtime.rippleItems.clear();
+		runtime.dragStartRippleItems.clear();
+		runtime.dragStartChannels.clear();
 		endCapture();
 		consumed = true;
 	}
@@ -1961,6 +1969,10 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 								}
 							}
 
+							runtime.dragStartChannels = state->channels;
+							runtime.dragStartItems = runtime.dragItems;
+							runtime.dragStartRippleItems = runtime.rippleItems;
+							runtime.dragLastRawDelta = 0.0f;
 							beginCapture();
 						}
 
@@ -2186,23 +2198,68 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 				if (state->push && !runtime.dragItems.empty())
 				{
-					// push mode: the dragged keys push the keys they reach, the
-					// pass works on the current key times so only the delta since
-					// the last frame is applied, otherwise the drag would speed up
+					// push mode: rebuild from the drag-start snapshot for every absolute
+					// requested delta so pushed keys and endTime can be restored
 					f32 requestedDelta = timeDelta;
 
 					if (state->snapToFrames && state->frameRate > 0.0f)
 						requestedDelta = roundf(requestedDelta * state->frameRate) / state->frameRate;
 
-					f32 pushDelta = requestedDelta - runtime.pushAppliedDelta;
-
-					// clamp the delta so the pushed keys stay in the time range;
-					// extending the end only relaxes the upper bound
-					if (pushDelta != 0.0f && (!state->extendEndTime || pushDelta < 0.0f))
+					if (requestedDelta != runtime.dragLastRawDelta)
 					{
-						for (i32 iteration = 0; iteration < 4; iteration++)
+						f32 previousApplied = runtime.pushAppliedDelta;
+						f32 previousRawDelta = runtime.dragLastRawDelta;
+
+						state->channels = runtime.dragStartChannels;
+						runtime.dragItems = runtime.dragStartItems;
+						runtime.rippleItems = runtime.dragStartRippleItems;
+						state->endTime = runtime.dragStartEndTime;
+						runtime.pushAppliedDelta = 0.0f;
+						runtime.dragLastRawDelta = requestedDelta;
+
+						if (previousApplied != 0.0f || previousRawDelta != 0.0f)
+							moved = true;
+
+						f32 pushDelta = requestedDelta;
+
+						// clamp the delta so the pushed keys stay in the time range;
+						// extending the end only relaxes the upper bound
+						if (pushDelta != 0.0f && (!state->extendEndTime || pushDelta < 0.0f))
 						{
-							f32 overflow = 0.0f;
+							for (i32 iteration = 0; iteration < 4; iteration++)
+							{
+								f32 overflow = 0.0f;
+
+								for (i32 channelIndex = 0; channelIndex < (i32)state->channels.size(); channelIndex++)
+								{
+									AnimationEditorChannel& channel = state->channels[channelIndex];
+
+									if (!channel.enabled)
+										continue;
+
+									f32 minTime, maxTime;
+
+									animationEditorPushChannel(channel, runtime.dragItems, channelIndex, pushDelta, false, minTime, maxTime);
+
+									if (maxTime <= -FLT_MAX / 2.0f)
+										continue;
+
+									if (pushDelta > 0.0f)
+										overflow = std::max(overflow, maxTime - state->endTime);
+									else
+										overflow = std::max(overflow, state->startTime - minTime);
+								}
+
+								if (overflow <= 0.0001f)
+									break;
+
+								pushDelta = pushDelta > 0.0f ? pushDelta - overflow : pushDelta + overflow;
+							}
+						}
+
+						if (pushDelta != 0.0f)
+						{
+							f32 pushedMaxTime = -FLT_MAX;
 
 							for (i32 channelIndex = 0; channelIndex < (i32)state->channels.size(); channelIndex++)
 							{
@@ -2213,46 +2270,16 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 								f32 minTime, maxTime;
 
-								animationEditorPushChannel(channel, runtime.dragItems, channelIndex, pushDelta, false, minTime, maxTime);
-
-								if (maxTime <= -FLT_MAX / 2.0f)
-									continue;
-
-								if (pushDelta > 0.0f)
-									overflow = std::max(overflow, maxTime - state->endTime);
-								else
-									overflow = std::max(overflow, state->startTime - minTime);
+								animationEditorPushChannel(channel, runtime.dragItems, channelIndex, pushDelta, true, minTime, maxTime);
+								pushedMaxTime = std::max(pushedMaxTime, maxTime);
 							}
 
-							if (overflow <= 0.0001f)
-								break;
+							moved = true;
+							runtime.pushAppliedDelta = pushDelta;
 
-							pushDelta = pushDelta > 0.0f ? pushDelta - overflow : pushDelta + overflow;
+							if (state->extendEndTime && pushedMaxTime > state->endTime)
+								state->endTime = pushedMaxTime;
 						}
-					}
-
-					if (pushDelta != 0.0f)
-					{
-						f32 pushedMaxTime = -FLT_MAX;
-
-						for (i32 channelIndex = 0; channelIndex < (i32)state->channels.size(); channelIndex++)
-						{
-							AnimationEditorChannel& channel = state->channels[channelIndex];
-
-							if (!channel.enabled)
-								continue;
-
-							f32 minTime, maxTime;
-
-							animationEditorPushChannel(channel, runtime.dragItems, channelIndex, pushDelta, true, minTime, maxTime);
-							pushedMaxTime = std::max(pushedMaxTime, maxTime);
-						}
-
-						moved = true;
-						runtime.pushAppliedDelta += pushDelta;
-
-						if (state->extendEndTime && pushedMaxTime > state->endTime)
-							state->endTime = pushedMaxTime;
 					}
 
 					// the value delta still applies to the dragged keys in curves view
@@ -2453,8 +2480,12 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 				animationEditorClearSelection(*state);
 				runtime.dragType = AnimationEditorWidgetState::DragType::None;
 				runtime.pushAppliedDelta = 0.0f;
+				runtime.dragLastRawDelta = 0.0f;
 				runtime.dragItems.clear();
+				runtime.dragStartItems.clear();
 				runtime.rippleItems.clear();
+				runtime.dragStartRippleItems.clear();
+				runtime.dragStartChannels.clear();
 				endCapture();
 				changed = true;
 				consumed = true;

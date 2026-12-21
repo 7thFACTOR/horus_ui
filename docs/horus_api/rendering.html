@@ -23,6 +23,15 @@
 		<a href="layout.html">Layout & tables</a>
 		<a href="widgets.html">Widgets</a>
 		<a href="rendering.html" class="active">Rendering & utility</a>
+		<div class="subnav">
+			<a href="#custom-widgets-layers">Custom widgets &amp; layers</a>
+			<a href="#immediate-mode-drawing-primitives">Immediate-mode drawing primitives</a>
+			<a href="#drag-and-drop">Drag and drop</a>
+			<a href="#customfiledialog">Complex / combined widgets</a>
+			<a href="#color-utilities">Color utilities</a>
+			<a href="#string-utilities">String utilities</a>
+			<a href="#demo">Demo</a>
+		</div>
 	</nav>
 </aside>
 
@@ -31,7 +40,7 @@
 	<h1>Rendering & Utility</h1>
 	<p class="lead">Custom widgets, layer indices, immediate-mode drawing primitives, drag & drop, complex combined widgets (color picker, date time picker, file dialog, vector editors, object ref editor), color/string utilities, and demo window.</p>
 
-	<h2>Custom widgets & layers</h2>
+	<h2 id="custom-widgets-layers">Custom widgets & layers</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">Rect</span> <span class="fn">customWidgetBegin</span>(<span class="prm">const char*</span> id, <span class="prm">f32</span> height = 0.0f)</code></div>
 		<p class="brief">Begin drawing a custom widget.</p>
@@ -63,7 +72,7 @@
 		<p class="brief">Returns true if the current layer is the topmost input layer, used by custom widgets to ignore mouse events under popups and menus.</p>
 	</div>
 
-	<h2>Immediate-mode drawing primitives</h2>
+	<h2 id="immediate-mode-drawing-primitives">Immediate-mode drawing primitives</h2>
 	<p>These functions draw directly into the current render command list. They use the current line style, fill style and render color (set via <code>renderSetLineStyle</code>, <code>renderSetFillStyle</code>, <code>renderSetColor</code>).</p>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">renderSetLineStyle</span>(<span class="prm">const LineStyle&</span> style)</code></div>
@@ -166,7 +175,7 @@
 		<p class="brief">Draw a solid (filled) triangle.</p>
 	</div>
 
-	<h2>Drag and drop</h2>
+	<h2 id="drag-and-drop">Drag and drop</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">dragDropWantsTo</span>()</code></div>
 		<p class="brief">Return true if there is a drag intent.</p>
@@ -284,7 +293,7 @@
 		<p class="brief">Draw an object reference editor.</p>
 	</div>
 
-	<h2>Color utilities</h2>
+	<h2 id="color-utilities">Color utilities</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">Color</span> <span class="fn">colorFromText</span>(<span class="prm">const char*</span> colorText)</code></div>
 		<p class="brief">Create a color from a text string, supports named colors (like "red", "darkBlue") and "r g b a" components (0-255).</p>
@@ -327,7 +336,7 @@
 		</ul>
 	</div>
 
-	<h2>String utilities</h2>
+	<h2 id="string-utilities">String utilities</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">stringFromI32</span>(<span class="prm">i32</span> value, <span class="prm">char*</span> outString, <span class="prm">u32</span> outStringMaxSize, <span class="prm">u32</span> fillerZeroesCount = 0)</code></div>
 		<p class="brief">Convert an int value to string.</p>
@@ -337,7 +346,7 @@
 		<p class="brief">Convert a float value to string.</p>
 	</div>
 
-	<h2>Demo</h2>
+	<h2 id="demo">Demo</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">showDemo</span>()</code></div>
 		<p class="brief">Draw a demo window showcasing all widgets in all argument modes, organized in expandable sections.</p>

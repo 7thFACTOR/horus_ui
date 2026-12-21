@@ -32,7 +32,10 @@ bool link(const char* label, HAlignType horizontalAlign)
 	}
 
 	addWidget(height);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.hoveredId == ctx->id)
 	{
@@ -61,13 +64,17 @@ bool link(const char* label, HAlignType horizontalAlign)
 		};
 
 		Color finalColor = tintApply(elemState->textColor, TintColorType::Text);
-		ctx->renderer.cmdSetColor(finalColor);
-		ctx->renderer.cmdSetFont(useFont);
-		ctx->renderer.cmdDrawTextInBox(
-			ctx->widgetLabel.c_str(),
-			textRc,
-			horizontalAlign,
-			VAlignType::Center, true);
+
+		if (useFont)
+		{
+			ctx->renderer.cmdSetColor(finalColor);
+			ctx->renderer.cmdSetFont(useFont);
+			ctx->renderer.cmdDrawTextInBox(
+				ctx->widgetLabel.c_str(),
+				textRc,
+				horizontalAlign,
+				VAlignType::Center, true);
+		}
 
 		// draw underline
 		LineStyle previousLineStyle = ctx->renderer.currentLineStyle;

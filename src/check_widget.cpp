@@ -14,7 +14,7 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 	ctx->setLabelAndId(label);
 
 	Font* useFont = fontGetCurrent(checkBodyElem.normalState().font);
-	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str());
+	auto textSize = useFont ? useFont->computeTextSize(ctx->widgetLabel.c_str()) : FontTextSize();
 	auto& padding = widgetGetPadding();
 	f32 bulletTextSpacingParam = checkBodyElem.currentStyle->getParameter("bulletTextSpacing", ctx->settings.defaultBulletTextSpacing);
 	f32 bulletTextSpacing = bulletTextSpacingParam * ctx->scale;
@@ -34,16 +34,19 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 
 	// height is the same as bullet width, since its square, so we use height
 	// customWidth and the height passed to addWidget() are scaled internally, so avoid double scaling here
-	ctx->widget.customWidth = (markWidthScaled + textSize.width + bulletTextSpacing) / ctx->scale;
-	ctx->widget.hasCustomWidth = true;
+	if (!ctx->widget.hasNextWidth)
+	{
+		ctx->widget.customWidth = (markWidthScaled + textSize.width + bulletTextSpacing) / ctx->scale;
+		ctx->widget.hasCustomWidth = true;
+	}
 
 	addWidget(std::max(textSize.height, markHeightScaled) / ctx->scale);
 
-	// set this width to just click on the bullet+text area
-	ctx->widget.rect.width = ctx->widget.customWidth * ctx->scale;
-
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 	ctx->widget.changeEnded = false;
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	bool isChecked = checkVar != nullptr && *checkVar;
 	bool isIndeterminate = indeterminate != nullptr && *indeterminate;
@@ -133,17 +136,20 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 		}
 	}
 
-	ctx->renderer.cmdSetColor(checkBodyElemState->textColor);
-	ctx->renderer.cmdSetFont(useFont);
-	ctx->renderer.cmdDrawTextInBox(
-		ctx->widgetLabel.c_str(),
-		Rect(
-			ctx->widget.rect.x + markWidthScaled + bulletTextSpacing,
-			ctx->widget.rect.y,
-			ctx->widget.rect.width,
-			ctx->widget.rect.height),
-		HAlignType::Left,
-		VAlignType::Center, true);
+	if (useFont)
+	{
+		ctx->renderer.cmdSetColor(checkBodyElemState->textColor);
+		ctx->renderer.cmdSetFont(useFont);
+		ctx->renderer.cmdDrawTextInBox(
+			ctx->widgetLabel.c_str(),
+			Rect(
+				ctx->widget.rect.x + markWidthScaled + bulletTextSpacing,
+				ctx->widget.rect.y,
+				ctx->widget.rect.width,
+				ctx->widget.rect.height),
+			HAlignType::Left,
+			VAlignType::Center, true);
+	}
 
 	return ctx->widget.changeEnded;
 }

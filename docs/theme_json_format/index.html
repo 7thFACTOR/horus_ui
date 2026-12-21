@@ -16,6 +16,13 @@
 	<nav>
 		<div class="nav-label">Docs</div>
 		<a href="index.html" class="active">Overview</a>
+		<div class="subnav">
+			<a href="#what-is-a-theme">What is a theme?</a>
+			<a href="#loading-a-theme">Loading a theme</a>
+			<a href="#the-document-at-a-glance">The document at a glance</a>
+			<a href="#key-concepts">Key concepts</a>
+			<a href="#colors">Colors</a>
+		</div>
 		<a href="format.html">Format reference</a>
 		<a href="elements.html">Element names</a>
 		<a href="parameters.html">Parameters &amp; settings</a>
@@ -29,7 +36,7 @@
 	<h1>Theme JSON format</h1>
 	<p class="lead">How to describe a full Horus UI theme in a single <code>.json</code> file &mdash; fonts, colors, 9-slice images and per-state visuals for every widget.</p>
 
-	<h2>What is a theme?</h2>
+	<h2 id="what-is-a-theme">What is a theme?</h2>
 	<p>
 		A theme is a set of <em>visual descriptions</em> for the widgets of the library. Every widget is built from one or more
 		<strong>elements</strong> (bodies, arrows, marks, knobs, carets&hellip;), and every element can look different in each
@@ -53,7 +60,7 @@
 		<code>src/builtin_theme.cpp</code>.
 	</div>
 
-	<h2>Loading a theme</h2>
+	<h2 id="loading-a-theme">Loading a theme</h2>
 <pre><code><span class="k">char</span> err[<span class="n">2048</span>] = {};                 <span class="c">// optional error buffer</span>
 HTheme <span class="k">theme</span> = <span class="k">hui</span>::<span class="k">loadThemeFromJson</span>(<span class="s">"themes/default.theme.json"</span>, err, <span class="n">2048</span>);
 
@@ -64,7 +71,7 @@ HTheme <span class="k">theme</span> = <span class="k">hui</span>::<span class="k
 <span class="k">hui</span>::themeSet(theme);
 <span class="k">hui</span>::themeBuild(theme);   <span class="c">// pack all images into the atlas texture</span></code></pre>
 
-	<h2>The document at a glance</h2>
+	<h2 id="the-document-at-a-glance">The document at a glance</h2>
 	<p>A theme file is an object with three optional sections. Only <code>widgets</code> is required.</p>
 
 <pre><code>{
@@ -101,7 +108,7 @@ HTheme <span class="k">theme</span> = <span class="k">hui</span>::<span class="k
 		</a>
 	</div>
 
-	<h2>Key concepts</h2>
+	<h2 id="key-concepts">Key concepts</h2>
 
 	<h3>9-slice images</h3>
 	<p>
@@ -124,7 +131,7 @@ HTheme <span class="k">theme</span> = <span class="k">hui</span>::<span class="k
 		has no <code>normal</code> state at all, all states use defaults (white image, white color, element-level width/height).
 	</p>
 
-	<h2>Colors</h2>
+	<h2 id="colors">Colors</h2>
 	<p>
 		Color values are either a named constant or a <code>"R G B A"</code> string of four integers in the <code>0..255</code> range
 		(space separated). Parsing is done by <code>colorFromText()</code> in <code>src/horus.cpp</code>.

@@ -952,6 +952,7 @@ bool initDx12(Services& services)
 	if (FAILED(dx12Device->CreateDescriptorHeap(&srvHeapDesc, IID_PPV_ARGS(&srvHeap))) || !srvHeap)
 	{
 		printf("Direct3D 12 SRV heap creation failed!\n");
+		shutdownDx12(services);
 		return false;
 	}
 
@@ -959,6 +960,7 @@ bool initDx12(Services& services)
 		|| FAILED(dx12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAllocator, nullptr, IID_PPV_ARGS(&uploadCmdList))) || !uploadCmdList)
 	{
 		printf("Direct3D 12 upload command objects creation failed!\n");
+		shutdownDx12(services);
 		return false;
 	}
 

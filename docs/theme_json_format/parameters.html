@@ -19,6 +19,10 @@
 		<a href="format.html">Format reference</a>
 		<a href="elements.html">Element names</a>
 		<a href="parameters.html" class="active">Parameters &amp; settings</a>
+		<div class="subnav">
+			<a href="#style-parameters">Style parameters</a>
+			<a href="#settings">Theme settings</a>
+		</div>
 		<div class="nav-label">Schema</div>
 		<a href="schema.json" target="_blank">schema.json</a>
 	</nav>
@@ -37,7 +41,7 @@
 		<code>"indent": "10"</code>, not <code>"indent": 10</code>.
 	</div>
 
-	<h2>Style parameters</h2>
+	<h2 id="style-parameters">Style parameters</h2>
 	<p>Style parameters are element-level members (siblings of <code>normal</code>/<code>hovered</code>/&hellip;) and are read by the
 	widget code with <code>themeGetWidgetElementParameterFloat()</code> and <code>themeGetWidgetElementParameterColor()</code>.
 	The table lists every parameter currently consumed by the library.</p>
@@ -64,7 +68,7 @@
 			</tr>
 			<tr>
 				<td><code>bulletTextSpacing</code></td>
-				<td><code>checkBody</code>, <code>radioBody</code></td>
+				<td><code>checkBody</code>, <code>radioBody</code>, <code>toggleBody</code></td>
 				<td>float</td>
 				<td><code>settings.defaultBulletTextSpacing</code></td>
 				<td>Gap between the bullet/box and the label text.</td>
@@ -75,6 +79,27 @@
 				<td>float</td>
 				<td><code>5</code> / <code>5</code></td>
 				<td>Inner padding between the 9-slice border and content.</td>
+			</tr>
+			<tr>
+				<td><code>paddingX</code>, <code>paddingY</code></td>
+				<td><code>popupBody</code>, <code>dropdownListBody</code></td>
+				<td>float</td>
+				<td><code>0</code> / <code>0</code></td>
+				<td>Inner padding of popup content and the horizontal padding of the dropdown list.</td>
+			</tr>
+			<tr>
+				<td><code>clearColor</code></td>
+				<td><code>imageButtonBody</code></td>
+				<td>color</td>
+				<td><code>darkRed</code></td>
+				<td>Tint color of the clear button drawn by the object reference editor.</td>
+			</tr>
+			<tr>
+				<td><code>tabAccentColor</code></td>
+				<td><code>tabGroupBody</code></td>
+				<td>color</td>
+				<td><code>transparent</code></td>
+				<td>Accent line drawn across the top of the active focused tab; no line is drawn when its alpha is zero (the built-in themes set <code>"44 93 195 255"</code>).</td>
 			</tr>
 			<tr>
 				<td><code>barTextSpacing</code></td>
@@ -315,6 +340,195 @@
 				<td>3D plot legend and mouse text background and border colors.</td>
 			</tr>
 			<tr>
+				<td><code>accentColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>LinkBody</code> text color</td>
+				<td>Accent color used for selected channel rows, selected keys and selection highlights.</td>
+			</tr>
+			<tr>
+				<td><code>backgroundColor</code>, <code>channelListColor</code>, <code>headerColor</code>, <code>rowAlternateColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>16 18 22 255</code> / <code>22 25 30 255</code> / <code>30 34 40 255</code> / <code>20 23 28 255</code></td>
+				<td>Main background, channels list panel, header/toolbar and alternate channel row colors.</td>
+			</tr>
+			<tr>
+				<td><code>rowSelectedColor</code>, <code>keySelectedColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>55 125 185 150</code> / <code>55 185 255 255</code></td>
+				<td>Selected channel row background and selected key marker colors.</td>
+			</tr>
+			<tr>
+				<td><code>gridColor</code>, <code>gridStrongColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>44 48 56 255</code> / <code>62 68 78 255</code></td>
+				<td>Minor and major time grid line colors.</td>
+			</tr>
+			<tr>
+				<td><code>textColor</code>, <code>dimTextColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>220 224 230 255</code> / <code>140 146 156 255</code></td>
+				<td>Primary and secondary text colors.</td>
+			</tr>
+			<tr>
+				<td><code>playheadColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>white</code></td>
+				<td>Time cursor line and handle color.</td>
+			</tr>
+			<tr>
+				<td><code>selectionFillColor</code>, <code>selectionBorderColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>55 185 255 35</code> / <code>55 185 255 180</code></td>
+				<td>Box selection fill and border colors.</td>
+			</tr>
+			<tr>
+				<td><code>endTimeLineColor</code>, <code>disabledOverlayColor</code></td>
+				<td><code>animationEditorBody</code></td>
+				<td>color</td>
+				<td><code>160 165 175 110</code> / <code>0 0 0 90</code></td>
+				<td>End-of-range line and disabled widget overlay colors.</td>
+			</tr>
+			<tr>
+				<td><code>accentColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>LinkBody</code> text color</td>
+				<td>Accent color used for selected track rows and selection highlights.</td>
+			</tr>
+			<tr>
+				<td><code>backgroundColor</code>, <code>trackListColor</code>, <code>headerColor</code>, <code>rowAlternateColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>16 18 22 255</code> / <code>22 25 30 255</code> / <code>30 34 40 255</code> / <code>20 23 28 255</code></td>
+				<td>Main background, tracks list panel, header/toolbar and alternate track row colors.</td>
+			</tr>
+			<tr>
+				<td><code>rowSelectedColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>55 125 185 150</code></td>
+				<td>Selected track row background color.</td>
+			</tr>
+			<tr>
+				<td><code>gridColor</code>, <code>gridStrongColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>44 48 56 255</code> / <code>62 68 78 255</code></td>
+				<td>Minor and major time grid line colors.</td>
+			</tr>
+			<tr>
+				<td><code>textColor</code>, <code>dimTextColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>220 224 230 255</code> / <code>140 146 156 255</code></td>
+				<td>Primary and secondary text colors.</td>
+			</tr>
+			<tr>
+				<td><code>playheadColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>white</code></td>
+				<td>Time cursor line and handle color.</td>
+			</tr>
+			<tr>
+				<td><code>segmentOutlineColor</code>, <code>segmentTextShadowColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>0 0 0 120</code> / <code>0 0 0 140</code></td>
+				<td>Segment outline and segment label shadow colors.</td>
+			</tr>
+			<tr>
+				<td><code>toolbarToggleColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>150 75 20 255</code></td>
+				<td>Background of a toggled-on toolbar button.</td>
+			</tr>
+			<tr>
+				<td><code>selectionFillColor</code>, <code>selectionBorderColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>55 185 255 35</code> / <code>55 185 255 180</code></td>
+				<td>Box selection fill and border colors.</td>
+			</tr>
+			<tr>
+				<td><code>endTimeLineColor</code>, <code>disabledOverlayColor</code></td>
+				<td><code>sequencerBody</code></td>
+				<td>color</td>
+				<td><code>160 165 175 110</code> / <code>0 0 0 90</code></td>
+				<td>End-of-range line and disabled widget overlay colors.</td>
+			</tr>
+			<tr>
+				<td><code>backgroundColor</code>, <code>threadListColor</code>, <code>headerColor</code></td>
+				<td><code>perfProfilerBody</code></td>
+				<td>color</td>
+				<td><code>18 19 22 255</code> / <code>22 25 30 255</code> / <code>30 34 40 255</code></td>
+				<td>Graph background, thread names panel and header/toolbar colors.</td>
+			</tr>
+			<tr>
+				<td><code>gridColor</code>, <code>gridStrongColor</code></td>
+				<td><code>perfProfilerBody</code></td>
+				<td>color</td>
+				<td><code>44 48 56 255</code> / <code>62 68 78 255</code></td>
+				<td>Minor and major time grid line colors.</td>
+			</tr>
+			<tr>
+				<td><code>dimTextColor</code></td>
+				<td><code>perfProfilerBody</code></td>
+				<td>color</td>
+				<td><code>140 146 156 255</code></td>
+				<td>Secondary text color of ruler labels and thread names.</td>
+			</tr>
+			<tr>
+				<td><code>textColor</code>, <code>headingColor</code>, <code>linkColor</code>, <code>linkHoverColor</code></td>
+				<td><code>markdownBody</code></td>
+				<td>color</td>
+				<td><code>220 224 230 255</code> / <code>240 242 246 255</code> / <code>110 170 255 255</code> / <code>160 205 255 255</code></td>
+				<td>Body text, heading, link and hovered link colors.</td>
+			</tr>
+			<tr>
+				<td><code>codeTextColor</code>, <code>codeBackgroundColor</code></td>
+				<td><code>markdownBody</code></td>
+				<td>color</td>
+				<td><code>240 200 150 255</code> / <code>255 255 255 12</code></td>
+				<td>Inline and block code text and background colors.</td>
+			</tr>
+			<tr>
+				<td><code>quoteBarColor</code>, <code>quoteTextColor</code>, <code>bulletColor</code></td>
+				<td><code>markdownBody</code></td>
+				<td>color</td>
+				<td><code>120 130 145 255</code> / <code>180 186 196 255</code> / <code>180 186 196 255</code></td>
+				<td>Block quote bar and text colors and the list bullet color.</td>
+			</tr>
+			<tr>
+				<td><code>ruleColor</code>, <code>tableBorderColor</code>, <code>tableHeaderBackgroundColor</code></td>
+				<td><code>markdownBody</code></td>
+				<td>color</td>
+				<td><code>255 255 255 45</code> / <code>255 255 255 36</code> / <code>255 255 255 16</code></td>
+				<td>Horizontal rule color and table grid and header background colors.</td>
+			</tr>
+			<tr>
+				<td><code>findMatchColor</code>, <code>taskBoxColor</code>, <code>taskCheckColor</code></td>
+				<td><code>markdownBody</code></td>
+				<td>color</td>
+				<td><code>255 205 80 80</code> / <code>170 178 190 255</code> / <code>120 200 140 255</code></td>
+				<td>Find match highlight and task list checkbox frame and check colors.</td>
+			</tr>
+			<tr>
+				<td><code>codeButtonColor</code>, <code>codeButtonTextColor</code></td>
+				<td><code>markdownBody</code></td>
+				<td>color</td>
+				<td><code>255 255 255 26</code> / <code>210 215 225 255</code></td>
+				<td>Code block copy button background and label colors.</td>
+			</tr>
+			<tr>
 				<td><code>heightScale</code></td>
 				<td><code>textInputSelection</code></td>
 				<td>float</td>
@@ -329,6 +543,43 @@
 		Parameters are <em>per style</em>: two button styles in the same theme can disagree on <code>labelSideSpacing</code> or any
 		other knob. They are free-form key/value pairs, so custom widgets can define and read their own parameter names.
 	</p>
+
+	<h3>User element parameters</h3>
+	<p>
+		User (custom) widget elements declared in the theme can carry parameters read by the built-in widgets through the user element
+		parameter API (<code>themeGetUserWidgetElementParameterColor()</code> and friends).
+	</p>
+
+	<div class="table-wrap">
+	<table>
+		<thead>
+			<tr><th>Parameter</th><th>Element</th><th>Kind</th><th>Default</th><th>Description</th></tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><code>hoverColor</code></td>
+				<td><code>sceneTreeRow</code></td>
+				<td>color</td>
+				<td><code>transparent</code></td>
+				<td>Row background while hovered by the <code>hierarchy</code> widget.</td>
+			</tr>
+			<tr>
+				<td><code>selectedColor</code></td>
+				<td><code>sceneTreeRow</code></td>
+				<td>color</td>
+				<td><code>38 118 185 255</code></td>
+				<td>Selected row background of the <code>hierarchy</code> widget.</td>
+			</tr>
+			<tr>
+				<td><code>dropIndicatorColor</code></td>
+				<td><code>sceneTreeRow</code></td>
+				<td>color</td>
+				<td><code>LinkBody</code> text color</td>
+				<td>Row drop indicator line color while reordering.</td>
+			</tr>
+		</tbody>
+	</table>
+	</div>
 
 	<h2 id="settings">Theme settings</h2>
 	<p>

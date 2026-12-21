@@ -18,6 +18,15 @@
 		<a href="index.html">Overview</a>
 		<a href="types.html">Types</a>
 		<a href="core.html" class="active">Core</a>
+		<div class="subnav">
+			<a href="#contexts">Contexts</a>
+			<a href="#frame-and-render-cycle">Frame and render cycle</a>
+			<a href="#frame-time">Frame time</a>
+			<a href="#clipboard">Clipboard</a>
+			<a href="#input-events">Input events</a>
+			<a href="#mouse-cursors">Mouse cursors</a>
+			<a href="#undo-redo-history">Undo / redo history</a>
+		</div>
 		<a href="windows.html">Windowing &amp; toolbars</a>
 		<a href="theme.html">Themes &amp; fonts</a>
 		<a href="layout.html">Layout &amp; tables</a>
@@ -31,7 +40,7 @@
 	<h1>Core</h1>
 	<p class="lead">Contexts, the per-frame update/draw loop, input event handling, mouse cursors, clipboard and global settings.</p>
 
-	<h2>Contexts</h2>
+	<h2 id="contexts">Contexts</h2>
 	<p>
 		A context owns all the state of the UI. You usually create one per application (or per thread) with
 		<code>contextCreate</code>, pass it user settings (including the <code>Services</code> callbacks) and make it current with
@@ -70,7 +79,7 @@
 		<p class="brief">Return the context settings reference so you can read/modify them in real-time.</p>
 	</div>
 
-	<h2>Frame and render cycle</h2>
+	<h2 id="frame-and-render-cycle">Frame and render cycle</h2>
 	<p>The typical per-frame flow is <code>contextUpdate</code> &rarr; <code>frameBegin</code> &rarr; <code>renderBegin</code> &rarr; widget calls &rarr; <code>renderEnd</code> &rarr; <code>frameEnd</code> &rarr; <code>present</code>.</p>
 
 	<div class="member">
@@ -125,7 +134,7 @@
 		<p class="brief">If called, rendering and input are ignored until <code>frameEnd</code> and the loop will redraw again (mostly internal when layout is computed).</p>
 	</div>
 
-	<h2>Frame time</h2>
+	<h2 id="frame-time">Frame time</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">f32</span> <span class="fn">frameTimeGetLastMs</span>()</code></div>
 		<p class="brief">Get the duration of the last UI frame in milliseconds.</p>
@@ -143,7 +152,7 @@
 		<p class="brief">Return the time elapsed since the last call in seconds, from the SDL3 input backend (<code>backends/sdl3_input.h</code>). Assign it to <code>contextGetSettings().deltaTime</code> so the built-in animations advance.</p>
 	</div>
 
-	<h2>Clipboard</h2>
+	<h2 id="clipboard">Clipboard</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="ret">bool</span> <span class="fn">clipboardSetText</span>(<span class="prm">const char*</span> text)</code></div>
 		<p class="brief">Copy UTF8 text to the clipboard.</p>
@@ -160,7 +169,7 @@
 		<p class="returns">Returns true if text was read.</p>
 	</div>
 
-	<h2>Input events</h2>
+	<h2 id="input-events">Input events</h2>
 	<p>
 		Input providers push <a href="types.html">InputEvent</a>s into the queue and set the current one. The UI consumes the current
 		event so every widget/window can react to it.
@@ -207,7 +216,7 @@
 		<p class="brief">Return true if a widget has already consumed the current click, preventing other handlers from processing it.</p>
 	</div>
 
-	<h2>Mouse cursors</h2>
+	<h2 id="mouse-cursors">Mouse cursors</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">void</span> <span class="fn">mouseCursorSetType</span>(<span class="prm">MouseCursorType</span> type)</code></div>
 		<p class="brief">Set the current mouse cursor type (a named OS cursor).</p>
@@ -236,7 +245,7 @@
 		<ul class="params"><li><span class="pname">cursor</span> the cursor to set</li></ul>
 	</div>
 
-	<h2>Undo / redo history</h2>
+	<h2 id="undo-redo-history">Undo / redo history</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">typedef void</span> (*<span class="fn">HistoryCallback</span>)(<span class="prm">void*</span> userData)</code></div>
 		<p class="brief">Callback used by the undo history to revert or reapply an entry. The <code>userData</code> is the pointer passed to <code>historyPush</code>.</p>

@@ -2817,22 +2817,27 @@ bool Renderer::clipRectNoRot(Rect& rect, Rect& uvRect, Rgba32* colors) const
 	if (colors && rect.width > 0.0f && rect.height > 0.0f)
 	{
 		// normalized X positions of new left/right within original rect
+		f32 topT = (newRect.y - rect.y) / rect.height;
+		f32 bottomT = (rect.bottom() - newRect.bottom()) / rect.height;
 		f32 leftT = (newRect.x - rect.x) / rect.width;
 		f32 rightT = (newRect.right() - rect.x) / rect.width;
 
-		// read input colors into Color for interpolation
 		Color tl = colors[0];
 		Color tr = colors[1];
 		Color br = colors[2];
 		Color bl = colors[3];
 
-		// interpolate top edge colors at new left/right
-		Color newTL = tl + (tr - tl) * leftT;
-		Color newTR = tl + (tr - tl) * rightT;
+		// interpolate vertical clipping on both edges first
+		Color topLeft = tl + (bl - tl) * topT;
+		Color topRight = tr + (br - tr) * topT;
+		Color bottomLeft = bl + (tl - bl) * bottomT;
+		Color bottomRight = br + (tr - br) * bottomT;
 
-		// interpolate bottom edge colors at new left/right
-		Color newBL = bl + (br - bl) * leftT;
-		Color newBR = bl + (br - bl) * rightT;
+		// then interpolate top and bottom edges at the new left/right bounds
+		Color newTL = topLeft + (topRight - topLeft) * leftT;
+		Color newTR = topLeft + (topRight - topLeft) * rightT;
+		Color newBL = bottomLeft + (bottomRight - bottomLeft) * leftT;
+		Color newBR = bottomLeft + (bottomRight - bottomLeft) * rightT;
 
 		// write back (Rgba32 supports assignment from Color)
 		colors[0] = newTL;
@@ -2881,11 +2886,17 @@ bool Renderer::clipRectRot(Rect& rect, Rect& uvRect, Rgba32* colors) const
 		Color br = colors[2];
 		Color bl = colors[3];
 
-		// interpolate across X for top and bottom edges
-		Color newTL = tl + (tr - tl) * leftT;
-		Color newTR = tl + (tr - tl) * rightT;
-		Color newBL = bl + (br - bl) * leftT;
-		Color newBR = bl + (br - bl) * rightT;
+		// interpolate vertical clipping on both edges first
+		Color topLeft = tl + (bl - tl) * topClip;
+		Color topRight = tr + (br - tr) * topClip;
+		Color bottomLeft = bl + (tl - bl) * bottomClip;
+		Color bottomRight = br + (tr - br) * bottomClip;
+
+		// then interpolate top and bottom edges at the new left/right bounds
+		Color newTL = topLeft + (topRight - topLeft) * leftT;
+		Color newTR = topLeft + (topRight - topLeft) * rightT;
+		Color newBL = bottomLeft + (bottomRight - bottomLeft) * leftT;
+		Color newBR = bottomLeft + (bottomRight - bottomLeft) * rightT;
 
 		colors[0] = newTL;
 		colors[1] = newTR;

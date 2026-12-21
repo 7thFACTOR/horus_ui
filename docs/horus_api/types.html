@@ -17,6 +17,27 @@
 		<div class="nav-label">API Reference</div>
 		<a href="index.html">Overview</a>
 		<a href="types.html" class="active">Types</a>
+		<div class="subnav">
+			<a href="#opaque-handles">Opaque handles</a>
+			<a href="#scalar-aliases">Scalar aliases</a>
+			<a href="#callbacks">Callbacks</a>
+			<a href="#2d-3d-math-structs">2D &amp; 3D math structs</a>
+			<a href="#input-types">Input types</a>
+			<a href="#render-types">Render types</a>
+			<a href="#font-types">Font types</a>
+			<a href="#translation-types">Translation types</a>
+			<a href="#history-types">History types</a>
+			<a href="#display-docking-structs">Display &amp; docking structs</a>
+			<a href="#theme-helpers">Theme helpers</a>
+			<a href="#animation-editor-types">Animation editor types</a>
+			<a href="#lottie-types">Lottie types</a>
+			<a href="#sequencer-types">Sequencer types</a>
+			<a href="#performance-profiler-types">Performance profiler types</a>
+			<a href="#hierarchy-inspector-types">Hierarchy &amp; inspector types</a>
+			<a href="#settings">Settings</a>
+			<a href="#services">Services</a>
+			<a href="#enums">Enums</a>
+		</div>
 		<a href="core.html">Core</a>
 		<a href="windows.html">Windowing &amp; toolbars</a>
 		<a href="theme.html">Themes &amp; fonts</a>
@@ -31,7 +52,7 @@
 	<h1>Types</h1>
 	<p class="lead">Handles, scalar aliases, math structs, flag enums, input data, render and display info.</p>
 
-	<h2>Opaque handles</h2>
+	<h2 id="opaque-handles">Opaque handles</h2>
 	<div class="table-wrap">
 		<table>
 			<thead>
@@ -51,11 +72,12 @@
 				<tr><td><code>HFontFace</code></td><td>A loaded font face (rasterizable, kerning).</td></tr>
 				<tr><td><code>HOverlayToolbar</code></td><td>An overlay toolbar.</td></tr>
 				<tr><td><code>HOverlayToolbarWidget</code></td><td>A widget element in an overlay toolbar.</td></tr>
+				<tr><td><code>HLottieAnimation</code></td><td>A loaded Lottie animation, created by <code>lottieAnimationLoadFromFile</code> or <code>lottieAnimationLoadFromMemory</code>.</td></tr>
 			</tbody>
 		</table>
 	</div>
 
-	<h2>Scalar aliases</h2>
+	<h2 id="scalar-aliases">Scalar aliases</h2>
 	<div class="table-wrap">
 		<table>
 			<thead>
@@ -75,7 +97,7 @@
 		</table>
 	</div>
 
-	<h2>Callbacks</h2>
+	<h2 id="callbacks">Callbacks</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">CustomFileDialogEntry</span> { <span class="kw">std::string</span> name; <span class="kw">bool</span> isDirectory; };</code></div>
 		<p class="brief">A file or folder entry filled by <code>CustomFileDialogListCallback</code> for the <a href="rendering.html#customfiledialog">custom file dialog</a>.</p>
@@ -117,7 +139,7 @@
 		</ul>
 	</div>
 
-	<h2>2D &amp; 3D math structs</h2>
+	<h2 id="2d-3d-math-structs">2D &amp; 3D math structs</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Point</span> { <span class="kw">f32</span> x, y; };</code></div>
 		<p class="brief">A 2D point with a full set of arithmetic operators, <code>dot</code>, <code>normalize</code>, <code>getLength</code>, <code>isOnLine</code>, etc.</p>
@@ -144,15 +166,15 @@
 		<p class="brief">A broken down date and time value used by the date time picker. The month is 1 to 12 and the day is 1 to 31, the time fields are optional for date only pickers.</p>
 	</div>
 	<div class="member">
-		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">LineStyle</span> { <span class="kw">Color</span> color; <span class="kw">f32</span> width; <span class="kw">bool</span> useStipple; <span class="kw">bool</span> useAntiAliasing; <span class="kw">f32</span> stipplePattern[8]; <span class="kw">u32</span> stipplePatternCount; <span class="kw">f32</span> stipplePhase; };</code></div>
-		<p class="brief">Line drawing style. The stipple pattern alternates dash and empty sizes (e.g. <code>{5, 5}</code>). Use the static helpers <code>LineStyle::dashed</code>, <code>LineStyle::dotted</code>, <code>LineStyle::dashDot</code> and <code>LineStyle::dashDotDot</code> to build common patterns. Set <code>useAntiAliasing</code> to force the alpha-skirt anti-aliasing for this line even when <code>Settings::lineAntiAliasing</code> is off.</p>
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">LineStyle</span> { <span class="kw">Color</span> color; <span class="kw">f32</span> width; <span class="kw">f32</span> miterLimit; <span class="kw">bool</span> useStipple; <span class="kw">bool</span> useAntiAliasing; <span class="kw">f32</span> stipplePattern[8]; <span class="kw">u32</span> stipplePatternCount; <span class="kw">f32</span> stipplePhase; };</code></div>
+		<p class="brief">Line drawing style. The stipple pattern alternates dash and empty sizes (e.g. <code>{5, 5}</code>). Use the static helpers <code>LineStyle::dashed</code>, <code>LineStyle::dotted</code>, <code>LineStyle::dashDot</code> and <code>LineStyle::dashDotDot</code> to build common patterns. Set <code>useAntiAliasing</code> to force the alpha-skirt anti-aliasing for this line even when <code>Settings::lineAntiAliasing</code> is off. <code>miterLimit</code> is the maximum miter join length relative to half the line width (default <code>4.0</code>); sharper corners fall back to a bevel to avoid spikes.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FillStyle</span> { <span class="kw">Color</span> color; <span class="kw">HImage</span> image; <span class="kw">Point</span> scale; };</code></div>
 		<p class="brief">Filled primitive style with an optional image and scale.</p>
 	</div>
 
-	<h2>Input types</h2>
+	<h2 id="input-types">Input types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">InputEvent</span></code></div>
 		<p class="brief">An input event pushed to the input queue by an input provider and read with <code>inputEventGet</code>.</p>
@@ -162,7 +184,7 @@
 		<p class="note"><code>TextData</code>: <code>text</code> plus <code>start</code> and <code>length</code> byte offsets used for IME composition (<code>TextEditing</code>) events. <code>OsDragDropData</code>: <code>type</code> (<code>None, DropFile, DropText, DropBegin, DropComplete</code>), <code>timestamp</code>, <code>filename</code>, <code>window</code>.</p>
 	</div>
 
-	<h2>Render types</h2>
+	<h2 id="render-types">Render types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Vertex</span> { <span class="kw">Point</span> position; <span class="kw">Point</span> uv; <span class="kw">u32</span> color; };</code></div>
 		<p class="brief">A vertex used by the <code>Services::draw</code> graphics callback.</p>
@@ -181,7 +203,7 @@
 		<p class="brief">A rectangle packed in the atlas by the <code>Services::packRects</code> callback.</p>
 	</div>
 
-	<h2>Font types</h2>
+	<h2 id="font-types">Font types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">FontGlyph</span></code></div>
 		<p class="brief">A rasterized glyph filled by the <code>Services::rasterizeFontGlyph</code> callback: image, code, bearings, advance, bitmap metrics and RGBA buffer.</p>
@@ -199,13 +221,13 @@
 		<p class="brief">A loaded font face and its metrics, filled by <code>Services::loadFont</code>.</p>
 	</div>
 
-	<h2>Translation types</h2>
+	<h2 id="translation-types">Translation types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">TranslationVar</span> { <span class="kw">std::string</span> name; <span class="kw">std::string</span> value; };</code></div>
 		<p class="brief">A named value substituted in a translated text at runtime, where the text contains <code>{{name}}</code> tokens. Built from a name and a string or common numeric value, then passed in the initializer list of <code>tr</code>.</p>
 	</div>
 
-	<h2>History types</h2>
+	<h2 id="history-types">History types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">typedef void</span> (*<span class="fn">HistoryCallback</span>)(<span class="prm">void*</span> userData)</code></div>
 		<p class="brief">Callback used by the undo history to revert or reapply an entry, receiving the user data passed to <code>historyPush</code>.</p>
@@ -215,7 +237,7 @@
 		<p class="brief">Callback used to release the user data of a history entry that is discarded.</p>
 	</div>
 
-	<h2>Display &amp; docking structs</h2>
+	<h2 id="display-docking-structs">Display &amp; docking structs</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">DisplayInfo</span></code></div>
 		<p class="brief">Info about a monitor: <code>name</code>, <code>index</code>, <code>bounds</code>, <code>usableBounds</code>, <code>scale</code>.</p>
@@ -233,7 +255,7 @@
 		<p class="brief">Virtual list state for <code>virtualListContentBegin</code>: <code>totalItemCount</code>, <code>itemHeight</code>, <code>startIndex</code>, <code>endIndex</code>, <code>scrollOffsetY</code>, plus a <code>nextStep()</code> helper.</p>
 	</div>
 
-	<h2>Theme helpers</h2>
+	<h2 id="theme-helpers">Theme helpers</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">WidgetElementInfo</span></code></div>
 		<p class="brief">The visual description of a widget element: <code>image</code>, <code>border</code> (9-cell), <code>color</code>, <code>textColor</code>, <code>font</code>, <code>width</code>, <code>height</code>, <code>textShadow</code>.</p>
@@ -251,7 +273,7 @@
 		<p class="brief">Colors the text between <code>beginKeyword</code> and <code>endKeyword</code> (with optional <code>escapeKeyword</code>) in the multiline text input.</p>
 	</div>
 
-	<h2>Animation editor types</h2>
+	<h2 id="animation-editor-types">Animation editor types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">AnimationEditorKey</span> { <span class="kw">f32</span> time; <span class="kw">f32</span> value[4]; <span class="kw">f32</span> inTangent[4]; <span class="kw">f32</span> outTangent[4]; <span class="kw">bool</span> tangentAuto; <span class="kw">bool</span> selected; <span class="kw">u32</span> components; <span class="kw">u32</span> selectedComponents; <span class="kw">char</span> tag[64]; };</code></div>
 		<p class="brief">A key of an animation editor channel: its time in seconds, up to four component values, per-component in/out tangents (value units per second), the selection flag, the <code>components</code> mask of the channel components the key belongs to (zero means all of them), the <code>selectedComponents</code> mask when individual sub-channels are selected, and an optional text <code>tag</code> drawn next to the key. While <code>tangentAuto</code> is true the tangents are computed automatically from the neighbouring keys; editing a tangent handle in curves mode stores manual values.</p>
@@ -269,7 +291,21 @@
 		<p class="brief">Animation editor geometry, color and interaction settings, available as <code>Settings::animationEditor</code>. When <code>useThemeColors</code> is true (the default), the animation editor palette is derived from the active theme. Set <code>showToolbar</code> to false to hide the built in toolbar and build a custom one from <code>animationEditorAction</code>.</p>
 	</div>
 
-	<h2>Sequencer types</h2>
+	<h2 id="lottie-types">Lottie types</h2>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">enum class</span> <span class="fn">LottiePlayerFlags</span> : <span class="kw">u32</span> { <span class="kw">None</span> = 0, <span class="kw">Stretch</span>, <span class="kw">NoClip</span> };</code></div>
+		<p class="brief">Flags for the Lottie player widget (<code>HUI_ENUM_AS_FLAGS</code>). <code>Stretch</code> stretches the animation to fill the widget rectangle instead of keeping its aspect ratio, <code>NoClip</code> disables clipping the animation to the widget rectangle.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">LottiePlayerState</span> { <span class="kw">f32</span> time; <span class="kw">f32</span> speed; <span class="kw">bool</span> playing; <span class="kw">bool</span> loop; };</code></div>
+		<p class="brief">The playback state of a Lottie player widget, owned by the caller and passed to <code>lottiePlayer</code>: the current playback <code>time</code> in seconds, the playback <code>speed</code> multiplier (negative values play backwards), <code>playing</code> to advance playback using <code>Settings::deltaTime</code> and <code>loop</code> to wrap at the animation end.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">LottieSettings</span></code></div>
+		<p class="brief">Settings for the Lottie player widget, available as <code>Settings::lottie</code>: the <code>defaultHeight</code> used when no height is provided and the <code>curveTolerance</code> maximum distance in pixels between curve samples.</p>
+	</div>
+
+	<h2 id="sequencer-types">Sequencer types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">SequencerSegment</span> { <span class="kw">f32</span> start; <span class="kw">f32</span> end; <span class="kw">Color</span> color; <span class="kw">bool</span> selected; <span class="kw">char</span> tag[64]; };</code></div>
 		<p class="brief">A segment (clip) of a sequencer track: its <code>start</code> and <code>end</code> time in seconds (<code>end</code> is always greater than <code>start</code>), the fill <code>color</code> (when its alpha is zero the track color is used), the selection flag and an optional text <code>tag</code> drawn on the segment.</p>
@@ -287,7 +323,7 @@
 		<p class="brief">Sequencer geometry, color and interaction settings, available as <code>Settings::sequencer</code>. When <code>useThemeColors</code> is true (the default), the sequencer palette is derived from the active theme. Set <code>showToolbar</code> to false to hide the built in toolbar and build a custom one from <code>sequencerAction</code>. Also holds <code>minSegmentDuration</code>, the segment edge hit width and the snap distance.</p>
 	</div>
 
-	<h2>Performance profiler types</h2>
+	<h2 id="performance-profiler-types">Performance profiler types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">PerfProfilerBlock</span></code></div>
 		<p class="brief">A timed block (marker) recorded by the performance profiler: <code>name</code>, the optional source <code>file</code> and <code>line</code> captured by the marker macros, the recording <code>threadName</code> and <code>threadId</code>, the <code>start</code> time and <code>duration</code> in seconds relative to the frame start, the nesting <code>depth</code> on its thread and an optional <code>color</code> generated from the name when transparent.</p>
@@ -313,7 +349,7 @@
 		<p class="brief">An automatic profiler frame scope, begins a frame on construction and ends it on destruction. <code>HUI_PERF_FRAME(name)</code> creates one at the current scope.</p>
 	</div>
 
-	<h2>Hierarchy &amp; inspector types</h2>
+	<h2 id="hierarchy-inspector-types">Hierarchy &amp; inspector types</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyDataSource</span></code></div>
 		<p class="brief">The application data source of the <code>hierarchy</code> widget, all rows are addressed by their visible index: <code>userData</code>, the <code>getItemCount</code> callback returning the number of visible (flattened expanded) rows, the <code>getItem</code> callback filling a <code>HierarchyItemInfo</code> for a row index (return false to skip the row) and <code>leftIconCount</code>, the number of left gutter icon slots reserved on every row.</p>
@@ -345,6 +381,10 @@
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchyResult</span></code></div>
 		<p class="brief">The interaction result of a hierarchy widget frame: the <code>clicked</code>, <code>doubleClicked</code>, <code>rightClicked</code>, <code>pressed</code> and <code>hovered</code> rows, the <code>doubleClickedOnLabel</code> and <code>pressedOnLabel</code> flags, the clicked <code>arrowClicked</code> row, the clicked left gutter icon row and index (<code>leftIconClicked</code>, <code>leftIconIndex</code>), the clicked trailing button row and index (<code>buttonClicked</code>, <code>buttonIndex</code>), the clicked far right <code>endIconClicked</code> row, the <code>move</code> reorder, the keyboard <code>focused</code> flag and the <code>keyFocusRow</code>/<code>keyCollapseRow</code>/<code>keyExpandRow</code>/<code>keyRenameRow</code> actions, plus the layout values <code>rowHeight</code>, <code>iconSize</code>, <code>leftGutterWidth</code>, <code>indentWidth</code>, <code>firstVisible</code>, <code>lastVisible</code> and the row area <code>contentRect</code>.</p>
+	</div>
+	<div class="member">
+		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">HierarchySettings</span> { <span class="kw">f32</span> autoScrollEdge; <span class="kw">f32</span> autoScrollSpeed; };</code></div>
+		<p class="brief">Settings for the hierarchy widget, available as <code>Settings::hierarchy</code>: the <code>autoScrollEdge</code> height of the top and bottom edge zones that trigger auto scroll while dragging a row and the <code>autoScrollSpeed</code> maximum auto scroll speed in pixels per second, both at 100% ui scale.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">InspectorPropertyInfo</span></code></div>
@@ -405,17 +445,17 @@
 		<p class="brief">Markdown widget styling, available as <code>Settings::markdown</code>. Holds the theme font names used for the body, bold, italic, bold italic, code and the six heading levels, the text, heading, link, code, quote, rule, bullet, table, find match, task checkbox and code copy button colors, and the line, block, heading, list, quote, code, rule, table cell, task box, code copy button and table column spacings at 100% UI scale.</p>
 	</div>
 
-	<h2>Settings</h2>
+	<h2 id="settings">Settings</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Settings</span></code></div>
-		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling, the undo history limit and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>sequencer</code>, <code>perfProfiler</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code>, <code>markdown</code> and <code>table</code>.</p>
+		<p class="brief">The per-context global settings, passed to <code>contextCreate</code> and available through <code>contextGetSettings</code>: the <code>services</code> platform callbacks, <code>deltaTime</code> for the built in animations, default layout, widget and scroll view padding and sizes, <code>lineHeight</code>, text caret and buffer limits, <code>sliderDragDirection</code> and drag start distances, line anti-aliasing, docking (<code>dockingStyle</code>, node spacing, sizes and indicators), custom file dialog, color picker and date time picker popup widths, FPS throttling, the undo history limit and the per-widget groups <code>overlayToolbars</code>, <code>animationEditor</code>, <code>lottie</code>, <code>sequencer</code>, <code>perfProfiler</code>, <code>flowgraph</code>, <code>plot</code>, <code>plot3d</code>, <code>markdown</code>, <code>hierarchy</code> and <code>table</code>.</p>
 	</div>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">TableSettings</span></code></div>
 		<p class="brief">Table widget geometry, available as <code>Settings::table</code>: the initial <code>defaultColumnWidth</code>, the <code>minColumnWidth</code> the columns can be resized to and the <code>resizeHandleWidth</code> of the column resize hit area, all at 100% ui scale.</p>
 	</div>
 
-	<h2>Services</h2>
+	<h2 id="services">Services</h2>
 	<div class="member">
 		<div class="prototype"><code><span class="kw">struct</span> <span class="fn">Services</span></code></div>
 		<p class="brief">The function pointer callbacks used to connect the library to the OS, graphics and font backends; passed to <code>contextCreate</code> through <code>Settings::services</code>. The built-in backends in <code>backends/</code> fill these in for you.</p>
@@ -423,7 +463,7 @@
 		<p class="note">Validation helpers: <code>allInputFunctionsSet</code>, <code>allGfxFunctionsSet</code>, <code>allFontFunctionsSet</code>, <code>allTextEncodingFunctionsSet</code>, <code>allFileIoFunctionsSet</code> and <code>allFunctionsSet</code>.</p>
 	</div>
 
-	<h2>Enums</h2>
+	<h2 id="enums">Enums</h2>
 	<div class="table-wrap">
 		<table>
 			<thead>
@@ -443,8 +483,8 @@
 				<tr><td><code>HAlignType</code></td><td><code>Left, Right, Center</code></td><td>Horizontal alignment for text/images.</td></tr>
 				<tr><td><code>VAlignType</code></td><td><code>Top, Bottom, Center</code></td><td>Vertical alignment for text/images.</td></tr>
 				<tr><td><code>PaddingType</code></td><td><code>Layout, ScrollView, Widget</code></td><td>Which padding stack is used by <code>paddingPush</code>/<code>paddingPop</code>.</td></tr>
-				<tr><td><code>WidgetType</code></td><td><code>None, Custom, Window, Layout, Tooltip, Button, ButtonGroup, ImageButton, TextInput, MultilineTextInput, Slider, Progress, Image, Check, Radio, Label, Expandable, TreeNode, Popup, Dropdown, List, Selectable, Line, Space, ScrollView, MenuBar, Menu, TabGroup, Tab, Viewport, MsgBox, Box, ComboSlider, CircularSlider, ColorPicker, Table, Link, FlowGraph, Plot, Plot3D, Spinner, PerfProfiler, Toggle</code></td><td>Built-in widget types, used to address theme styles.</td></tr>
-				<tr><td><code>WidgetElementId</code></td><td><code>None, Custom, WindowBody, ButtonBody, ButtonGroupLeftBody, ButtonGroupMiddleBody, ButtonGroupRightBody, ImageButtonBody, ImageButtonDropDownArrow, CheckBody, CheckMark, CheckMarkIndeterminate, RadioBody, RadioMark, LineBody, LabelBody, ExpandableBody, ExpandableCollapsedArrow, ExpandableExpandedArrow, TreeNodeBody, TreeNodeCollapsedArrow, TreeNodeExpandedArrow, TextInputBody, TextInputCaret, TextInputSelection, TextInputSelectedText, TextInputDefaultText, TextInputFilterClearImage, MultilineTextInputBody, MultilineTextInputLineNumbers, MultilineTextInputCurrentLineHighlight, MultilineTextInputWordWrap, SliderBody, SliderBodyFilled, SliderKnob, ProgressBack, ProgressFill, TooltipBody, PopupBody, PopupBehind, DropdownBody, DropdownArrowBox, DropdownArrow, DropdownListBody, ScrollViewBody, ScrollViewScrollBarV, ScrollViewScrollThumbV, ScrollViewScrollBarH, ScrollViewScrollThumbH, TabGroupBody, TabBodyActive, TabBodyInactive, WindowHorizontalSplitter, WindowVerticalSplitter, WindowDockGuideAsTab, WindowDockGuideVerticalSplit, WindowDockGuideHorizontalSplit, MenuBarBody, MenuBarItem, MenuBody, MenuItemSeparator, MenuItemBody, MenuItemShortcut, MenuItemCheckMark, MenuItemNoCheckMark, SubMenuItemArrow, MessageBoxImageError, MessageBoxImageInfo, MessageBoxImageQuestion, MessageBoxImageWarning, SelectableBody, BoxBody, ComboSliderLeftButton, ComboSliderMiddleButton, ComboSliderRightButton, ComboSliderLeftArrow, ComboSliderRightArrow, ComboSliderRangeBar, CircularSliderBody, CircularSliderMark, CircularSliderValueDot, ColorPickerCheckers, ColorPickerBody, ColorPickerButtonBody, TableBody, TableHeaderBody, TableHeaderBodyLeft, TableHeaderBodyRight, LinkBody, FlowGraphBody, FlowGraphNodeBody, FlowGraphNodeHeader, FlowGraphInputSlot, FlowGraphOutputSlot, PlotBody, Plot3DBody, SpinnerBody, SpinnerTrack, PerfProfilerBody, ToggleBody, ToggleKnob</code></td><td>Built-in widget elements, used to theme every piece of every widget.</td></tr>
+				<tr><td><code>WidgetType</code></td><td><code>None, Custom, Window, Layout, Tooltip, Button, ButtonGroup, ImageButton, TextInput, MultilineTextInput, Slider, Progress, Image, Check, Radio, Label, Expandable, TreeNode, Popup, Dropdown, List, Selectable, Line, Space, ScrollView, MenuBar, Menu, TabGroup, Tab, Viewport, MsgBox, Box, ComboSlider, CircularSlider, ColorPicker, Table, Link, FlowGraph, Plot, Plot3D, Spinner, PerfProfiler, Toggle, AnimationEditor, Sequencer, Markdown</code></td><td>Built-in widget types, used to address theme styles.</td></tr>
+				<tr><td><code>WidgetElementId</code></td><td><code>None, Custom, WindowBody, ButtonBody, ButtonGroupLeftBody, ButtonGroupMiddleBody, ButtonGroupRightBody, ImageButtonBody, ImageButtonDropDownArrow, CheckBody, CheckMark, CheckMarkIndeterminate, RadioBody, RadioMark, LineBody, LabelBody, ExpandableBody, ExpandableCollapsedArrow, ExpandableExpandedArrow, TreeNodeBody, TreeNodeCollapsedArrow, TreeNodeExpandedArrow, TextInputBody, TextInputCaret, TextInputSelection, TextInputSelectedText, TextInputDefaultText, TextInputFilterClearImage, MultilineTextInputBody, MultilineTextInputLineNumbers, MultilineTextInputCurrentLineHighlight, MultilineTextInputWordWrap, SliderBody, SliderBodyFilled, SliderKnob, ProgressBack, ProgressFill, TooltipBody, PopupBody, PopupBehind, DropdownBody, DropdownArrowBox, DropdownArrow, DropdownListBody, ScrollViewBody, ScrollViewScrollBarV, ScrollViewScrollThumbV, ScrollViewScrollBarH, ScrollViewScrollThumbH, TabGroupBody, TabBodyActive, TabBodyInactive, WindowHorizontalSplitter, WindowVerticalSplitter, WindowDockGuideAsTab, WindowDockGuideVerticalSplit, WindowDockGuideHorizontalSplit, MenuBarBody, MenuBarItem, MenuBody, MenuItemSeparator, MenuItemBody, MenuItemShortcut, MenuItemCheckMark, MenuItemNoCheckMark, SubMenuItemArrow, MessageBoxImageError, MessageBoxImageInfo, MessageBoxImageQuestion, MessageBoxImageWarning, SelectableBody, BoxBody, ComboSliderLeftButton, ComboSliderMiddleButton, ComboSliderRightButton, ComboSliderLeftArrow, ComboSliderRightArrow, ComboSliderRangeBar, CircularSliderBody, CircularSliderMark, CircularSliderValueDot, ColorPickerCheckers, ColorPickerBody, ColorPickerButtonBody, TableBody, TableHeaderBody, TableHeaderBodyLeft, TableHeaderBodyRight, LinkBody, FlowGraphBody, FlowGraphNodeBody, FlowGraphNodeHeader, FlowGraphInputSlot, FlowGraphOutputSlot, PlotBody, Plot3DBody, SpinnerBody, SpinnerTrack, PerfProfilerBody, ToggleBody, ToggleKnob, AnimationEditorBody, SequencerBody, MarkdownBody</code></td><td>Built-in widget elements, used to theme every piece of every widget.</td></tr>
 				<tr><td><code>WidgetStateType</code></td><td><code>Normal, Focused, Pressed, Hovered, Disabled, Unknown</code></td><td>The visual state of a widget element.</td></tr>
 				<tr><td><code>IconButtonFlags</code></td><td><code>None, DropDownArrow, LinkedArrow</code></td><td>Icon button options (<code>HUI_ENUM_AS_FLAGS</code>). <code>DropDownArrow</code> draws an arrow on the right; <code>LinkedArrow</code> makes the arrow share hover and click with the button.</td></tr>
 				<tr><td><code>IconButtonResult</code></td><td><code>None, Button, Arrow</code></td><td>Which part of an icon button was pressed.</td></tr>
@@ -456,7 +496,7 @@
 				<tr><td><code>DrawCmdLayerType</code></td><td><code>Normal, Foreground, Overlay</code></td><td>Draw command layer.</td></tr>
 				<tr><td><code>ImageFitType</code></td><td><code>None, KeepAspect, Stretch</code></td><td>How an image is fitted in the image widget.</td></tr>
 				<tr><td><code>SpinnerStyle</code></td><td><code>Arc, Dots, Bars, Pulse</code></td><td>Loading spinner animation styles used in the spinner widget.</td></tr>
-				<tr><td><code>TextInputFlags</code></td><td><code>None, NumericOnly, HexOnly, Custom, AutoSelectAll</code></td><td>Text input modes.</td></tr>
+				<tr><td><code>TextInputFlags</code></td><td><code>None, NumericOnly, HexOnly, Custom, AutoSelectAll, ShowClearButton</code></td><td>Text input modes. <code>ShowClearButton</code> shows the clear button while the text is not empty.</td></tr>
 				<tr><td><code>MultilineTextInputFlags</code></td><td><code>None, SpacesOnTab, LineNumbers, AutoSelectAll, HighlightCurrentLine, WordWrap</code></td><td>Multiline text input modes.</td></tr>
 				<tr><td><code>ListSelectionMode</code></td><td><code>Single, Multiple</code></td><td>List selection mode.</td></tr>
 				<tr><td><code>SelectableFlags</code></td><td><code>Normal, Checkable, Checked, Selected</code></td><td>Selectable/menu-item state flags.</td></tr>
@@ -475,7 +515,7 @@
 				<tr><td><code>DockingGuidesStyle</code></td><td><code>NativeWindows, InsideNativeWindows, MouseCursorOnly, Auto</code></td><td>How docking guides are drawn. <code>NativeWindows</code> is Windows-only and smoothest.</td></tr>
 				<tr><td><code>MessageBoxImage</code></td><td><code>Error, Info, Question, Warning, Custom</code></td><td>Message box image.</td></tr>
 				<tr><td><code>MessageBoxButtons</code></td><td><code>None, Ok, Cancel, Yes, No, Retry, Abort, ClosedByEscape, OkCancel, YesNo, YesNoCancel</code></td><td>Message box buttons and result.</td></tr>
-				<tr><td><code>PopupFlags</code></td><td><code>None, FadeBackground, Centered, BelowLastWidget, RightSideLastWidget, CustomPosition, SameLayer, TopMost, IsMenu, LayerOnMouseInside, NoScale</code></td><td>Popup widget placement and scaling flags.</td></tr>
+				<tr><td><code>PopupFlags</code></td><td><code>None, FadeBackground, Centered, BelowLastWidget, RightSideLastWidget, CustomPosition, SameLayer, TopMost, IsMenu, LayerOnMouseInside, NoScale, Modal</code></td><td>Popup widget placement and scaling flags. <code>Modal</code> blocks closing the popup by clicking outside (Escape still closes it).</td></tr>
 				<tr><td><code>ContextMenuFlags</code></td><td><code>None</code></td><td>Context menu flags (reserved for future use).</td></tr>
 				<tr><td><code>ColorPickerFlags</code></td><td><code>NoAlpha, Hdr, Float, PopupApplyButtons, ShowPalette</code></td><td>Color picker flags.</td></tr>
 				<tr><td><code>DateTimePickerFlags</code></td><td><code>None, ShowDate, ShowTime, ShowSeconds, PopupApplyButtons</code></td><td>Date time picker flags. With no ShowDate/ShowTime flag both parts are shown.</td></tr>
@@ -492,6 +532,7 @@
 				<tr><td><code>AnimationEditorKeyType</code></td><td><code>Float, Int, Vec2, Vec3, Vec4, Bool</code></td><td>The data type of an animation editor channel.</td></tr>
 				<tr><td><code>AnimationEditorViewMode</code></td><td><code>Keyframes, Curves</code></td><td>Animation editor view modes.</td></tr>
 				<tr><td><code>AnimationEditorAction</code></td><td><code>Play, KeyframesMode, CurvesMode, AddKey, DeleteSelected, ToggleSnap, ZoomOut, ZoomIn, FitView</code></td><td>Animation editor toolbar actions, applied with <code>animationEditorAction</code>.</td></tr>
+				<tr><td><code>LottiePlayerFlags</code></td><td><code>None, Stretch, NoClip</code></td><td>Lottie player widget flags (<code>HUI_ENUM_AS_FLAGS</code>).</td></tr>
 				<tr><td><code>SequencerAction</code></td><td><code>Play, AddSegment, DeleteSelected, ToggleSnap, ZoomOut, ZoomIn, FitView</code></td><td>Sequencer toolbar actions, applied with <code>sequencerAction</code>.</td></tr>
 				<tr><td><code>PerfProfilerAction</code></td><td><code>PreviousFrame, NextFrame, LatestFrame, FitView, TogglePause, Clear</code></td><td>Performance profiler toolbar actions, applied with <code>perfProfilerAction</code>.</td></tr>
 			</tbody>

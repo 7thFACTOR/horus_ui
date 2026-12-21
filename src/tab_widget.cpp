@@ -136,7 +136,8 @@ f32 tabMeasureWidth(const char* label, HImage img)
 		display.resize(idStart);
 
 	ctx->settings.services.utf8To32(display.c_str(), uniStr);
-	FontTextSize fsize = tabElemState.font->computeTextSize(uniStr);
+	Font* tabFont = fontGetCurrent(tabElemState.font);
+	FontTextSize fsize = tabFont ? tabFont->computeTextSize(uniStr) : FontTextSize();
 	Image* image = (Image*)img;
 	f32 imageWidth = image ? image->rect.width : 0.0f;
 	f32 textAndImageWidth = fsize.width + (imageWidth * 2.0f + ctx->settings.dockTabImageTextSpacing) * ctx->scale;
@@ -178,7 +179,8 @@ void tab(const char* label, HImage img)
 	Utf32String uniStr;
 
 	ctx->settings.services.utf8To32(ctx->widgetLabel.c_str(), uniStr);
-	FontTextSize fsize = tabElemState->font->computeTextSize(uniStr);
+	Font* tabFont = fontGetCurrent(tabElemState->font);
+	FontTextSize fsize = tabFont ? tabFont->computeTextSize(uniStr) : FontTextSize();
 	Image* image = (Image*)img;
 
 	f32 width = 0;
@@ -274,7 +276,9 @@ void tab(const char* label, HImage img)
 			rcTextAndImage, HAlignType::Left, VAlignType::Center, ctx->scale);
 	}
 
-	ctx->renderer.cmdSetFont(tabElemState->font);
+	if (tabFont)
+		ctx->renderer.cmdSetFont(tabFont);
+
 	ctx->renderer.cmdSetColor(tabElemState->textColor);
 
 	Rect textRc = {

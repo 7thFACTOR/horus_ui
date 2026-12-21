@@ -36,18 +36,28 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	// clamp
 	value = fmaxf(minVal, fminf(maxVal, value));
 
+	Image* knobNormalImage = knobElem.normalState().image;
+	f32 knobWidth = knobNormalImage ? knobNormalImage->width : 0.0f;
+
 	if (ctx->sameLine.enabled && !ctx->widget.hasNextWidth)
 	{
-		ctx->widget.customWidth = (bodyElem.normalState().border + padding.x) * 2.0f + knobElem.normalState().image->width;
+		ctx->widget.customWidth = (bodyElem.normalState().border + padding.x) * 2.0f + knobWidth;
 		ctx->widget.hasCustomWidth = true;
 	}
 
 	ctx->id = genId(id);
-	addWidget(bodyElem.normalState().height + padding.y * 2.0f);
-	buttonBehavior();
 
-	ctx->widget.rect.x += knobElem.normalState().image->width / 2.0f * ctx->scale;
-	ctx->widget.rect.width -= knobElem.normalState().image->width * ctx->scale;
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
+	addWidget(bodyElem.normalState().height + padding.y * 2.0f);
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (knobWidth > 0.0f)
+	{
+		ctx->widget.rect.x += knobWidth / 2.0f * ctx->scale;
+		ctx->widget.rect.width = fmaxf(ctx->widget.rect.width - knobWidth * ctx->scale, 0.0f);
+	}
 
 	if (widgetIsHovered())
 	{
@@ -55,7 +65,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	}
 
 	f32 percentFilled = sliderPercentFilled(value, minVal, maxVal);
-	Rect knobRect;
+	Rect knobRect = {};
 	f32 valueWidth = ctx->widget.rect.width;
 
 	auto bodyElemState = &bodyElem.normalState();
@@ -168,7 +178,7 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		ctx->widget.changeEnded = true;
 	}
 
-	if (recomputeKnobRect)
+	if (recomputeKnobRect && knobElemState->image)
 	{
 		knobRect = {
 			ctx->widget.rect.x + valueWidth * percentFilled - knobElemState->image->rect.width / 2.0f * ctx->scale,
@@ -225,7 +235,9 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		knobElemState->border,
 		knobRect,
 		ctx->scale);
-	widgetSetFocusable();
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	return wasModified;
 }

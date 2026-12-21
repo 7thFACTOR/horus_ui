@@ -895,13 +895,32 @@ static HNativeWindow createWindow(
 		if (!gladLoadGL((GLADloadfunc)SDL_GL_GetProcAddress))
 		{
 			printf("GLAD cannot init GL func ptrs\n");
+
+			if (sdl3InputContext->ownsGlContext && sdl3InputContext->initParams.sdlGlContext)
+			{
+				SDL_GL_DestroyContext(sdl3InputContext->initParams.sdlGlContext);
+				sdl3InputContext->initParams.sdlGlContext = nullptr;
+				sdl3InputContext->ownsGlContext = false;
+			}
+
+			auto iter = std::find(sdl3InputContext->windows.begin(), sdl3InputContext->windows.end(), newWnd);
+
+			if (iter != sdl3InputContext->windows.end())
+				sdl3InputContext->windows.erase(iter);
+
+			if (sdl3InputContext->focusedWindow == newWnd) sdl3InputContext->focusedWindow = nullptr;
+			if (sdl3InputContext->currentWindow == newWnd) sdl3InputContext->currentWindow = nullptr;
+
+			delete newWnd;
+			SDL_DestroyWindow(wnd);
+			return nullptr;
 		}
 #endif
 
 		const GLubyte* renderer = glGetString(GL_RENDERER);  // get renderer string
 		const GLubyte* version = glGetString(GL_VERSION);    // get version string
-		printf("GL Renderer: %s\n", renderer);
-		printf("GL Version: %s\n", version);
+		printf("GL Renderer: %s\n", renderer ? (const char*)renderer : "unknown");
+		printf("GL Version: %s\n", version ? (const char*)version : "unknown");
 	}
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
 	{
@@ -1280,6 +1299,8 @@ void initSdl3(Services& services, const Sdl3InitParams& params)
 		if (!ok)
 		{
 			printf("SDL initialize error: %s\n", SDL_GetError());
+			delete sdl3InputContext;
+			sdl3InputContext = nullptr;
 			return;
 		}
 

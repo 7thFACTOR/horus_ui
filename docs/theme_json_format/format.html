@@ -17,6 +17,15 @@
 		<div class="nav-label">Docs</div>
 		<a href="index.html">Overview</a>
 		<a href="format.html" class="active">Format reference</a>
+		<div class="subnav">
+			<a href="#top-level">Top level</a>
+			<a href="#fonts">fonts</a>
+			<a href="#settings">settings</a>
+			<a href="#widgets">widgets</a>
+			<a href="#states">States</a>
+			<a href="#inheritance-and-defaults">Inheritance and defaults</a>
+			<a href="#resolution-of-relative-paths">Resolution of relative paths</a>
+		</div>
 		<a href="elements.html">Element names</a>
 		<a href="parameters.html">Parameters &amp; settings</a>
 		<div class="nav-label">Schema</div>
@@ -29,7 +38,7 @@
 	<h1>Format reference</h1>
 	<p class="lead">The complete JSON grammar used by <code>hui::loadThemeFromJson()</code>, in the order the loader processes it.</p>
 
-	<h2>Top level</h2>
+	<h2 id="top-level">Top level</h2>
 
 	<div class="table-wrap">
 	<table>
@@ -314,7 +323,7 @@
 	</table>
 	</div>
 
-	<h2>Inheritance and defaults</h2>
+	<h2 id="inheritance-and-defaults">Inheritance and defaults</h2>
 	<p>The loader fills every element/state combination before reading JSON (all states default to the white image, white colors, no
 	border, size 0). A JSON entry then overrides it with these rules:</p>
 
@@ -337,7 +346,7 @@
 	           <span class="s">"color"</span>: <span class="s">"white"</span>, <span class="s">"font"</span>: <span class="s">"normal"</span> }
 }</code></pre>
 
-	<h2>Resolution of relative paths</h2>
+	<h2 id="resolution-of-relative-paths">Resolution of relative paths</h2>
 	<p>All file references are relative to the directory containing the theme JSON file:
 	<code>"fonts/Inter-Regular.ttf"</code> &rarr; <code>&lt;themeDir&gt;/fonts/Inter-Regular.ttf</code>,
 	<code>"default/button_normal"</code> &rarr; <code>&lt;themeDir&gt;/default/button_normal.png</code>. A path containing a colon

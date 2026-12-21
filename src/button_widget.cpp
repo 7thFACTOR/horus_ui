@@ -14,7 +14,7 @@ bool button(const char* label)
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ButtonBody);
 	auto& btnBodyNormalState = btnBodyElem.normalState();
 	Font* useFont = fontGetCurrent(btnBodyNormalState.font);
-	auto textWidth = useFont->computeTextSize(ctx->widgetLabel.c_str());
+	auto textWidth = useFont ? useFont->computeTextSize(ctx->widgetLabel.c_str()) : FontTextSize();
 
 	// customWidth and the height passed to addWidget() are scaled internally, so avoid double scaling here
 	ctx->widget.customWidth = btnBodyNormalState.border * 2.0f + textWidth.width / ctx->scale;
@@ -57,7 +57,7 @@ bool button(const char* label)
 			: ctx->widget.rect;
 
 		// draw text shadow first
-		if (btnBodyElemState->textShadow.enabled)
+		if (stateFont && btnBodyElemState->textShadow.enabled)
 		{
 			Rect shadowRect = {
 				textRect.x + btnBodyElemState->textShadow.offsetX * ctx->scale,
@@ -75,13 +75,16 @@ bool button(const char* label)
 		}
 
 		// draw main text
-		ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(stateFont);
-		ctx->renderer.cmdDrawTextInBox(
-			ctx->widgetLabel.c_str(),
-			textRect,
-			HAlignType::Center,
-			VAlignType::Center, true);
+		if (stateFont)
+		{
+			ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
+			ctx->renderer.cmdSetFont(stateFont);
+			ctx->renderer.cmdDrawTextInBox(
+				ctx->widgetLabel.c_str(),
+				textRect,
+				HAlignType::Center,
+				VAlignType::Center, true);
+		}
 	}
 
 	if (ctx->widget.focusable)
@@ -147,7 +150,11 @@ bool imageButtonInternal(HImage img, HImage disabledImg, f32 width, f32 height, 
 
 		ctx->renderer.cmdDrawImageBordered(bodyImage, btnBodyElemState->border, ctx->widget.rect, ctx->scale);
 		ctx->renderer.cmdSetColor(tintApply(btnBodyElemState->textColor, TintColorType::Text));
-		ctx->renderer.cmdSetFont(btnBodyElemState->font);
+		Font* stateFont = fontGetCurrent(btnBodyElemState->font);
+
+		if (stateFont)
+			ctx->renderer.cmdSetFont(stateFont);
+
 		ctx->renderer.cmdDrawImage(
 			image,
 			{
@@ -269,6 +276,24 @@ IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButtonFlags f
 		fullRect.height
 	};
 
+	WidgetBoolState* arrowPressState = nullptr;
+
+	if (hasArrow && !linked)
+	{
+		arrowPressState = &ctx->widgetBools[ctx->id];
+		arrowPressState->lastUsedFrame = ctx->frameCount;
+
+		if (ctx->event.type == InputEvent::Type::MouseDown
+			&& ctx->event.mouse.button == MouseButton::Left
+			&& ctx->widget.captureId == ctx->id)
+		{
+			arrowPressState->value = arrowRect.contains(ctx->mousePosition) ? 1.0f : 0.0f;
+		}
+	}
+
+	bool arrowFromPress = arrowPressState && arrowPressState->value > 0.5f;
+	bool keyboardEvent = ctx->event.type == InputEvent::Type::Key;
+	bool pressedByKeyboard = ctx->keyboardPressedId == ctx->id || keyboardEvent;
 	bool disabled = ctx->widget.disabled;
 	bool focused = ctx->widget.focused;
 	bool pressed = ctx->widget.pressed || down || ctx->widget.clicked;
@@ -281,8 +306,8 @@ IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButtonFlags f
 		arrowHovered = ctx->widget.hovered && arrowRect.contains(ctx->mousePosition);
 	}
 
-	bool mainPressed = pressed && (!hasArrow || linked || mainRect.contains(ctx->mousePosition));
-	bool arrowPressed = pressed && (!hasArrow || linked || arrowRect.contains(ctx->mousePosition));
+	bool mainPressed = pressed && (!hasArrow || linked || pressedByKeyboard || !arrowFromPress);
+	bool arrowPressed = pressed && hasArrow && !linked && !pressedByKeyboard && arrowFromPress;
 	f32 pressedIncrement = mainPressed ? 1.0f : 0.0f;
 	Image* drawImage = disabled && disabledImage ? disabledImage : image;
 
@@ -326,12 +351,22 @@ IconButtonResult iconButton(HImage img, f32 width, f32 height, IconButtonFlags f
 
 	if (ctx->widget.clicked)
 	{
-		if (hasArrow && !linked && arrowRect.contains(ctx->mousePosition))
+		if (hasArrow && !linked && !keyboardEvent && arrowFromPress)
 			result = IconButtonResult::Arrow;
 		else
 			result = IconButtonResult::Button;
 
 		forceRepaint();
+	}
+
+	if (arrowPressState
+		&& (ctx->widget.clicked
+			|| ctx->widget.disabled
+			|| ctx->event.type == InputEvent::Type::MouseUp
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus
+			|| (!ctx->widget.pressed && !down)))
+	{
+		arrowPressState->value = false;
 	}
 
 	if (ctx->widget.focusable)
@@ -546,9 +581,9 @@ void mouseDownOnlyButtonBehavior()
 				ctx->tooltip.lastId = ctx->tooltip.id;
 			}
 
-			if (ctx->layerIndex)
+			if (ctx->popupIndex)
 			{
-				auto& popup = ctx->popupStack[ctx->layerIndex - 1];
+				auto& popup = ctx->popupStack[ctx->popupIndex - 1];
 				popup.alreadyClickedOnSomething = true;
 			}
 		}

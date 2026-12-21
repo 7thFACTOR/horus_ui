@@ -8,6 +8,9 @@ namespace hui
 {
 bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCount, u32 maxVisibleDropDownItems, const char* indeterminateStr)
 {
+	if (itemCount > 0 && !items)
+		return false;
+
 	auto& bodyElem = ctx->theme->getElement(WidgetElementId::DropdownBody);
 	auto& arrowBoxElem = ctx->theme->getElement(WidgetElementId::DropdownArrowBox);
 	auto& arrowElem = ctx->theme->getElement(WidgetElementId::DropdownArrow);
@@ -49,9 +52,12 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		ctx->widget.hasCustomWidth = true;
 	}
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	addWidget(std::max(bodyElem.normalState().height,
 		useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	if (ctx->dropdown.active && ctx->widget.captureId == ctx->id)
 	{
@@ -115,17 +121,20 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 	ctx->renderer.cmdDrawImageBordered(arrowBoxElemState->image, arrowBoxElemState->border, arrowBoxRect, ctx->scale);
 
 	// draw arrow image centered in arrow box
-	ctx->renderer.cmdSetColor(tintApply(arrowElemState->color, TintColorType::Body));
-	auto arrowY = arrowBoxRect.y + arrowBoxRect.height / 2.0f - (arrowElemState->image->height / 2.0f) * ctx->scale;
-	auto arrowX = arrowBoxRect.x + arrowBoxRect.width / 2.0f - (arrowElemState->image->width / 2.0f) * ctx->scale;
+	if (arrowElemState->image)
+	{
+		ctx->renderer.cmdSetColor(tintApply(arrowElemState->color, TintColorType::Body));
+		auto arrowY = arrowBoxRect.y + arrowBoxRect.height / 2.0f - (arrowElemState->image->height / 2.0f) * ctx->scale;
+		auto arrowX = arrowBoxRect.x + arrowBoxRect.width / 2.0f - (arrowElemState->image->width / 2.0f) * ctx->scale;
 
-	ctx->renderer.cmdDrawImage(arrowElemState->image,
-		{
-			arrowX,
-			arrowY,
-			arrowElemState->image->width * ctx->scale,
-			arrowElemState->image->height * ctx->scale
-		});
+		ctx->renderer.cmdDrawImage(arrowElemState->image,
+			{
+				arrowX,
+				arrowY,
+				arrowElemState->image->width * ctx->scale,
+				arrowElemState->image->height * ctx->scale
+			});
+	}
 
 	const char* selectedItemText = nullptr;
 
@@ -144,7 +153,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 	const auto& popupPos = ctx->widget.rect.bottomLeft();
 
-	if (selectedItemText)
+	if (selectedItemText && useFont)
 	{
 		ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
 		ctx->renderer.cmdSetFont(useFont);
@@ -154,7 +163,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 			HAlignType::Left,
 			VAlignType::Center, true);
 	}
-	else if (indeterminateStr)
+	else if (indeterminateStr && useFont)
 	{
 		// use the text input's default/hint text style so the indeterminate
 		// text reads as a hint rather than a real selection
@@ -172,7 +181,8 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 			VAlignType::Center, true);
 	}
 
-	widgetSetFocusable();
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.clicked)
 	{

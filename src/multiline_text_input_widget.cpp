@@ -29,6 +29,7 @@ bool textInputMultiline(
 	auto& currentLineHighlightElemState = ctx->theme->getElement(WidgetElementId::MultilineTextInputCurrentLineHighlight).normalState();
 	auto& padding = widgetGetPadding();
 	ctx->id = genId(id);
+	WidgetId multilineId = ctx->id;
 	auto& state = ctx->textMultilineInput[ctx->id];
 
 	state.visibleLineCount = visibleLines;
@@ -39,6 +40,9 @@ bool textInputMultiline(
 		ctx->widget.hasCustomWidth = true;
 	}
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	// calculate height based on visible line count
 	Font* font = fontGetCurrent(bodyElem->normalState().font);
 	f32 lineHeight = font ? font->getMetrics().height : 20.0f;
@@ -48,7 +52,7 @@ bool textInputMultiline(
 	// totalHeight is already scaled, so keep the row single scaled
 	addWidget(totalHeight / ctx->scale, false);
 	state.disabled = ctx->widget.disabled;
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	// report edit end for the widget whose editor was dismissed by clicking outside
 	bool changeEnded = state.changeEndedId == ctx->id && state.changeEndedFrame == ctx->frameCount;
@@ -297,7 +301,8 @@ bool textInputMultiline(
 		};
 
 		u32 digits = digitCount(state.lines.size());
-		f32 charWidth = lineNumbersElem.normalState().font->computeTextSize("0", 1).width;
+		Font* lineNumFont = fontGetCurrent(lineNumbersElem.normalState().font);
+		f32 charWidth = lineNumFont ? lineNumFont->computeTextSize("0", 1).width : 0.0f;
 		
 		sidebarWidth = digits * charWidth + 10.0f; //TODO: make padding configurable in theme
 
@@ -322,7 +327,7 @@ bool textInputMultiline(
 	if (markerWidth <= 0) markerWidth = 4.0f * ctx->scale;
 	f32 markerGap = 4.0f * ctx->scale; // gap between text and marker, and right edge //TODO: make these configurable in theme
 	f32 markerHeight = breakLineElem.normalState().height * ctx->scale;
-	if (markerHeight <= 0) markerHeight = bodyElemState->font->getMetrics().height * 0.2f;
+	if (markerHeight <= 0) { Font* markerFont = fontGetCurrent(bodyElemState->font); markerHeight = (markerFont ? markerFont->getMetrics().height : 20.0f) * 0.2f; }
 	f32 overhangBuffer = 4.0f * ctx->scale; // extra buffer to prevent layout oscillation when scrollbar appears/disappears. this accounts for small discrepancies in scrollbar width calculations and ensures we don't keep toggling scrollbar visibility due to minor width changes //TODO: make this configurable in theme
 	f32 indicatorMargin = markerGap + markerWidth + overhangBuffer;
 	f32 vBarWidth = 0.0f;
@@ -456,7 +461,9 @@ bool textInputMultiline(
 	}
 
 	ctx->renderer.cmdSetColor(bodyElemState->textColor);
-	ctx->renderer.cmdSetFont(font);
+
+	if (font)
+		ctx->renderer.cmdSetFont(font);
 
 	// gets current scroll state to use for sidebar culling
 	auto& scrollStateEarly = ctx->scrollViewState[state.scrollId];
@@ -604,6 +611,13 @@ bool textInputMultiline(
 	// begin ScrollView (it handles layout, scrollbars, and inputs)
 	// we must reset position to inside the wrapper because addWidget() moved it to the bottom
 	Point wrapperEndPos = ctx->position;
+	Rect editorRect = ctx->widget.rect;
+	f32 editorWidth = ctx->widget.width;
+	f32 editorCustomWidth = ctx->widget.customWidth;
+	bool editorDisabled = ctx->widget.disabled;
+	bool editorFocusable = ctx->widget.focusable;
+	bool editorHasCustomWidth = ctx->widget.hasCustomWidth;
+	SameLineState editorSameLine = ctx->sameLine;
 	
 	ctx->position = { clipRect.x, clipRect.y };
 
@@ -832,8 +846,8 @@ bool textInputMultiline(
 
 			Utf32String textToStart(logicalLine.begin() + vl->startColumn, logicalLine.begin() + vl->startColumn + selStartOnLine);
 			Utf32String selectedText(logicalLine.begin() + vl->startColumn + selStartOnLine, logicalLine.begin() + vl->startColumn + selEndOnLine);
-			FontTextSize toStartSize = font->computeTextSize(textToStart.data(), (u32)textToStart.size());
-			FontTextSize selectedSize = font->computeTextSize(selectedText.data(), (u32)selectedText.size());
+			FontTextSize toStartSize = font ? font->computeTextSize(textToStart.data(), (u32)textToStart.size()) : FontTextSize();
+			FontTextSize selectedSize = font ? font->computeTextSize(selectedText.data(), (u32)selectedText.size()) : FontTextSize();
 			Rect selRect;
 
 			selRect.x = clipRect.x + toStartSize.width - currentScrollX;
@@ -845,7 +859,7 @@ bool textInputMultiline(
 			{
 				static f32 spaceWidth = 0.0f;
 				
-				if (spaceWidth == 0.0f)
+				if (spaceWidth == 0.0f && font)
 					spaceWidth = font->computeTextSize(" ", 1).width;
 				
 				selRect.width += spaceWidth;
@@ -855,7 +869,7 @@ bool textInputMultiline(
 			{
 				static f32 spaceWidth = 0.0f;
 				
-				if (spaceWidth == 0.0f)
+				if (spaceWidth == 0.0f && font)
 					spaceWidth = font->computeTextSize(" ", 1).width;
 				
 				selRect.width = spaceWidth;
@@ -906,7 +920,9 @@ bool textInputMultiline(
 		auto& lnState = lineNumbersElem.normalState();
 		
 		ctx->renderer.cmdSetColor(lnState.textColor);
-		ctx->renderer.cmdSetFont(lnState.font);
+
+		if (lnState.font)
+			ctx->renderer.cmdSetFont(lnState.font);
 
 		char numStr[32];
 		Rect lnRect;
@@ -944,7 +960,10 @@ bool textInputMultiline(
 		}
 
 		ctx->renderer.popClipRect(); // pop sidebar clip
-		ctx->renderer.cmdSetFont(font); // restore font
+
+		if (font)
+			ctx->renderer.cmdSetFont(font); // restore font
+
 		ctx->renderer.pushClipRect(clipRect); // restore inner clip
 	}
 
@@ -1024,7 +1043,9 @@ bool textInputMultiline(
 					HAlignType::Left,
 					VAlignType::Bottom, false, true);
 
-				currentX += font->computeTextSize(vsegTextBuf).width;
+				if (font)
+					currentX += font->computeTextSize(vsegTextBuf).width;
+
 				vsegOffset += vseg.length;
 			}
 		}
@@ -1070,8 +1091,9 @@ bool textInputMultiline(
 		ctx->settings.services.utf32To8NoAlloc(state.compositionText.data(), state.compositionText.size(), compUtf8, sizeof(compUtf8));
 		ctx->settings.services.utf32To8NoAlloc(compBeforeCursor.data(), compBeforeCursor.size(), compBeforeCursorUtf8, sizeof(compBeforeCursorUtf8));
 
-		FontTextSize compSize = bodyElemState->font->computeTextSize(compUtf8);
-		FontTextSize compBeforeCursorSize = bodyElemState->font->computeTextSize(compBeforeCursorUtf8);
+		Font* compFont = fontGetCurrent(bodyElemState->font);
+		FontTextSize compSize = compFont ? compFont->computeTextSize(compUtf8) : FontTextSize();
+		FontTextSize compBeforeCursorSize = compFont ? compFont->computeTextSize(compBeforeCursorUtf8) : FontTextSize();
 
 		const f32 cursorWidth = bodyTextCaretElemState.width;
 		const f32 cursorBorder = bodyTextCaretElemState.border;
@@ -1116,7 +1138,9 @@ bool textInputMultiline(
 		}
 
 		ctx->renderer.cmdSetColor(bodyTextSelectedTextElemState.textColor);
-		ctx->renderer.cmdSetFont(font);
+
+		if (font)
+			ctx->renderer.cmdSetFont(font);
 
 		for (i32 i = firstLine; i < lastLine && i < (i32)state.visualLines.size(); i++)
 		{
@@ -1175,8 +1199,8 @@ bool textInputMultiline(
 
 			Utf32String textToStart(logicalLine.begin() + vl->startColumn, logicalLine.begin() + vl->startColumn + selStartOnLine);
 			Utf32String selectedText(logicalLine.begin() + vl->startColumn + selStartOnLine, logicalLine.begin() + vl->startColumn + selEndOnLine);
-			FontTextSize toStartSize = font->computeTextSize(textToStart.data(), (u32)textToStart.size());
-			FontTextSize selectedSize = font->computeTextSize(selectedText.data(), (u32)selectedText.size());
+			FontTextSize toStartSize = font ? font->computeTextSize(textToStart.data(), (u32)textToStart.size()) : FontTextSize();
+			FontTextSize selectedSize = font ? font->computeTextSize(selectedText.data(), (u32)selectedText.size()) : FontTextSize();
 
 			f32 selX = clipRect.x + toStartSize.width - currentScrollX;
 
@@ -1208,7 +1232,19 @@ bool textInputMultiline(
 	ctx->position.y += totalContentHeight;
 	scrollViewEnd();
 	ctx->position = wrapperEndPos; // restore layout position
-	widgetSetFocusable();
+	ctx->sameLine = editorSameLine;
+	ctx->widget.rect = editorRect;
+	ctx->widget.width = editorWidth;
+	ctx->widget.customWidth = editorCustomWidth;
+	ctx->widget.disabled = editorDisabled;
+	ctx->widget.focusable = editorFocusable;
+	ctx->widget.hasCustomWidth = editorHasCustomWidth;
+	// scrollViewEnd() leaves ctx->id pointing at the inner scroll view, register
+	// the editor widget itself so keyboard focus reaches the multiline input
+	ctx->id = multilineId;
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->settings.textCaretBlinkSpeed > 0 && ctx->widget.focused)
 	{

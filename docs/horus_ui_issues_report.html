@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes remediation of 316 findings and 23 new open findings from the latest audit pass. No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes the full remediation of all 370 findings across the audit passes, including the 12 latest re-audit findings. No build or executable was run in this static audit.</p>
     <div class="meta-row">
-      <span><strong>Date:</strong> December 19, 2026</span>
+      <span><strong>Date:</strong> December 21, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
-      <span><strong>Method:</strong> static review + source verification + post-fix re-audit + follow-up audits + remediation pass</span>
+      <span><strong>Method:</strong> static review + source verification + post-fix re-audit + follow-up audits + latest regression audit and remediation</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>316 issues fixed</strong>, <strong>23 open issues</strong> (HOR-318..HOR-340); <strong>339 total</strong>.</span>
+      <span><strong>370 issues fixed</strong> total. All findings are fixed; <strong>0 open issues</strong> remain.</span>
     </div>
   </header>
 
@@ -3596,6 +3596,254 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "The non-push segment move path allows gapEnd = FLT_MAX and unbounded snapping when state.extendEndTime is true, so a dragged segment can be moved beyond state.endTime. The non-push apply path never updates state.endTime afterward, leaving the segment beyond the timeline end line.",
     code: "f32 gapEnd = state.extendEndTime ? FLT_MAX : state.endTime; ... newStart = clamp(..., gapStart, gapEnd - duration); // endTime never updated",
     fix: "Track the maximum moved segment end in the non-push apply path and grow state.endTime to it when extendEndTime is enabled."
+  },
+  {
+    id: "HOR-341", sev: "medium", cat: "Multiline editor",
+    title: "Multiline editor registers inner scroll-view id as focusable after scrollViewEnd",
+    file: "src/multiline_text_input_widget.cpp", lines: "31-33, 1207-1217",
+    desc: "scrollViewEnd sets ctx->id to the inner scroll view's layout id before returning. widgetSetFocusable is called after it, so Tab navigation pushes the scroll id into the focusable list instead of the editor widget id. Keyboard focus then lands on the scroller, the focusChanged editing check compares against the input id and never starts editing, and focused widget rects use the wrong id.",
+    code: "scrollViewEnd(); ctx->position = wrapperEndPos; widgetSetFocusable();",
+    fix: "Save the editor WidgetId at function entry and restore ctx->id to it before widgetSetFocusable so the input widget, not its inner scroller, is registered and the focusChanged editing logic matches."
+  },
+  {
+    id: "HOR-342", sev: "medium", cat: "Widgets",
+    title: "Direct state-font dereferences remain in tab, messageBox, color picker, multiline and image button code",
+    file: "src/tab_widget.cpp, src/messagebox_widget.cpp, src/color_picker_popup.cpp, src/multiline_text_input_widget.cpp, src/button_widget.cpp", lines: "139-142, 181-184; 116-128; 120-122, 135-140, 258-261; 300-302, 326-327, 1073-1077; 148-153",
+    desc: "These paths still call state.font->computeTextSize/metrics directly or pass a state font directly to cmdSetFont instead of resolving through fontGetCurrent. With a custom theme whose element state omits a font, they either dereference a null font or reach the renderer's assert on a null font.",
+    code: "FontTextSize fsize = tabElemState.font->computeTextSize(uniStr); ... f32 textWidth = btnBodyState.font->computeTextSize(label).width; ... colorPickerState.font->computeTextSize(text); ... bodyElemState->font->getMetrics(); ... cmdSetFont(btnBodyElemState->font);",
+    fix: "Resolve the referenced fonts through fontGetCurrent, guard text measurements when the resolved font is null, and only call cmdSetFont when a font is available."
+  },
+  {
+    id: "HOR-343", sev: "medium", cat: "Widgets",
+    title: "Color and date-time picker popups register a popup child id as focusable",
+    file: "src/color_picker_popup.cpp, src/datetime_picker_widget.cpp", lines: "953-981, 1141-1157; 409-427, 530-541",
+    desc: "Both picker popups call widgetSetFocusable at the end of their frame, after their popup content has changed ctx->id and ctx->widget to the last child widget. That registers the child popup id and its rect as the focusable entry for the picker button instead of the picker widget itself.",
+    code: "buttonBehavior(); ... popupBegin(...); ... popupEnd(); widgetSetFocusable();",
+    fix: "Register focusability right after the picker button's buttonBehavior while ctx->id and ctx->widget still belong to the picker button, and remove the trailing call after popup rendering."
+  },
+  {
+    id: "HOR-344", sev: "medium", cat: "Widgets",
+    title: "objectRefEditor dereferences a null outObject pointer",
+    file: "src/object_ref_editor_widget.cpp", lines: "6-12, 66-73",
+    desc: "objectRefEditor takes a void** outObject and dereferences it throughout, including the initial width calculation *outObject ? 2 : 1 and all display, edit, clear and dropdown paths, without checking that outObject itself is non-null. Passing nullptr crashes instead of returning false like the other pointer-validated widget APIs.",
+    code: "f32 boxWidthPx = ctx->layout.width - btnSizePx * (*outObject ? 2 : 1);",
+    fix: "Return false at entry when outObject is null before pushing ids or touching widget state."
+  },
+  {
+    id: "HOR-345", sev: "medium", cat: "Inspector & color picker",
+    title: "colorPicker and colorPickerPopup dereference a null inOutColor pointer",
+    file: "src/color_picker_popup.cpp", lines: "175-183, 964-1000",
+    desc: "The color picker entry points and colorPickerInternal read and write *inOutColor unconditionally, starting with Color initialColor = *inOutColor, while sibling picker APIs such as dateTimePicker reject null state pointers. A null color pointer crashes in the swatch, popup draw and commit paths.",
+    code: "Color initialColor = *inOutColor; ... ctx->renderer.cmdSetColor(Color{ inOutColor->r, inOutColor->g, inOutColor->b, 1 });",
+    fix: "Validate inOutColor at the public colorPicker/colorPickerPopup entry points and at colorPickerInternal, returning false before dereferencing it."
+  },
+  {
+    id: "HOR-346", sev: "medium", cat: "Widgets",
+    title: "Radio widget dereferences a null selected mark image",
+    file: "src/radio_widget.cpp", lines: "80-111",
+    desc: "When the selected/disabled radio mark state and normal fallback both have no image, markImage remains null. The selected option branch then reads markImage->width, markImage->height and markImage->rect without checking it, crashing with themes that omit the radio mark bitmap.",
+    code: "if (currentRadioValue && *currentRadioValue == thisValue) { markImage->width ... markImage->height ... markImage->rect.width ... }",
+    fix: "Guard the selected mark draw with markImage and only compute mark dimensions when the image exists."
+  },
+  {
+    id: "HOR-347", sev: "medium", cat: "Widgets",
+    title: "Slider widget dereferences a null knob image during layout and redraw",
+    file: "src/slider_widget.cpp", lines: "39-56, 90-98, 177-184",
+    desc: "sliderInternal reads knobElem.normalState().image->width for the same-line width and rect inset, and later recomputes knobElemState->image->rect after drags without checking the image. Themes that omit the slider knob bitmap crash before the existing guarded knob drawing is reached.",
+    code: "ctx->widget.customWidth = ... + knobElem.normalState().image->width; ... ctx->widget.rect.x += knobElem.normalState().image->width ...; if (recomputeKnobRect) { knobElemState->image->rect... }",
+    fix: "Use a null-safe knob width, skip knob rect inset when no knob image exists, and only recompute the knob rect when knobElemState->image is non-null."
+  },
+  {
+    id: "HOR-348", sev: "medium", cat: "Widgets",
+    title: "Combo slider dereferences null arrow images for layout and drawing",
+    file: "src/comboslider_widget.cpp", lines: "313-320, 788-818",
+    desc: "The arrow zone fallback reads leftArrowElem.normalState().image->width without a null check, and the left/right arrow draw blocks dereference leftArrowImage/rightArrowImage dimensions even when a custom theme has no arrow images. The existing disabled fallback can also leave the images null.",
+    code: "arrowZoneWidth = leftArrowElem.normalState().image->width + padding.x * 2.0f; ... leftArrowImage->width * ctx->scale ...",
+    fix: "Use zero arrow image width when the image is missing and wrap both arrow drawing blocks in image null checks."
+  },
+  {
+    id: "HOR-349", sev: "medium", cat: "Widgets",
+    title: "Image and texture widgets ignore widgetSetNextFocusable and never register focusable ids",
+    file: "src/image_widget.cpp", lines: "98-101, 196-199",
+    desc: "image() and texture() call buttonBehavior() with the default allowFocus=true even when the caller disabled focus with widgetSetNextFocusable(false), and they never call widgetSetFocusable. Clicking makes them focused even though keyboard Tab navigation cannot reach them, unlike the other interactive widgets fixed for focusable handling.",
+    code: "ctx->widget.rect = { ... }; buttonBehavior(); ... // no widgetSetFocusable call",
+    fix: "Pass ctx->widget.focusable to buttonBehavior and call widgetSetFocusable only when ctx->widget.focusable is true."
+  },
+  {
+    id: "HOR-350", sev: "medium", cat: "Widgets",
+    title: "mouseDownOnlyButtonBehavior marks the wrong popup using layerIndex instead of popupIndex",
+    file: "src/button_widget.cpp", lines: "568-576",
+    desc: "mouseDownOnlyButtonBehavior, used by tabs, menu bar items and button groups, indexes ctx->popupStack[ctx->layerIndex - 1] to flag the popup that consumed the click. Popup stack entries are indexed by ctx->popupIndex and SameLayer popups do not increment layerIndex, so the wrong popup or no popup is marked and the top popup can close on an accepted click.",
+    code: "if (ctx->layerIndex) { auto& popup = ctx->popupStack[ctx->layerIndex - 1]; popup.alreadyClickedOnSomething = true; }",
+    fix: "Use ctx->popupIndex and index ctx->popupStack[ctx->popupIndex - 1], matching buttonBehavior's popup handling."
+  },
+  {
+    id: "HOR-351", sev: "medium", cat: "Renderer & fonts",
+    title: "Clipped gradient quads ignore vertical clipping when interpolating corner colors",
+    file: "src/renderer.cpp", lines: "2815-2851, 2873-2914",
+    desc: "clipRectNoRot and clipRectRot only interpolate the four corner colors horizontally between the original left and right edges. When the clip rect removes top or bottom rows, the new top/bottom corner colors stay on the unclipped top/bottom edges instead of being interpolated to the clipped edges, producing visible color shifts at clip boundaries for gradient rectangles.",
+    code: "Color newTL = tl + (tr - tl) * leftT; Color newBL = bl + (br - bl) * leftT; // no top/bottom vertical interpolation",
+    fix: "First interpolate the original corner colors along the vertical clipping fractions to get the new top and bottom edge colors, then interpolate those edges horizontally at leftT/rightT."
+  },
+  {
+    id: "HOR-352", sev: "medium", cat: "Renderer & fonts",
+    title: "Font::load and loadFromMemory keep stale glyph and kerning caches across face changes",
+    file: "src/font.cpp", lines: "15-74",
+    desc: "Font::load and loadFromMemory replace the face/data and free the old FT face but never clear the cached GlyphCode map or kerning pairs. getGlyph then returns glyph images from the previous font face, and a failed load still exposes all old glyphs. Making resetFaceSize set resizeFaceMode before reloading keeps its in-place glyph refresh working while external loads clear the cache.",
+    code: "fontData = nullptr; fontDataSize = 0; if (fontInfo.fontFace) freeFont(...); loadFont(...); // glyphs and kerningPairs untouched",
+    fix: "Call deleteGlyphs when loading outside resizeFaceMode, and set resizeFaceMode before resetFaceSize reloads the face so its resize loop retains the current glyph entries."
+  },
+  {
+    id: "HOR-353", sev: "high", cat: "Backends",
+    title: "Vulkan draw uploads vertices through an uninitialized pointer and ignores buffer/map failures",
+    file: "backends/vulkan_graphics.cpp", lines: "185-218, 1465-1485, 1605-1655",
+    desc: "createBuffer ignores a failed vkBindBufferMemory, ensureVertexBuffer still records vertexBufferCounts and returns true when buffer/memory creation fails, and presentSwapchainForWindowVk then calls vkMapMemory on the possibly null memory and memcpy's through an uninitialized void* data without checking the map result. The later draw also binds and draws with the invalid vertex buffer.",
+    code: "void* data; vkMapMemory(device, ctx.vertexBufferMemories[ctx.currentFrame], ..., &data); memcpy(data, sub->vertices.data(), ...);",
+    fix: "Destroy/free/clear buffer and memory when vkBindBufferMemory fails, only record vertex counts after successful creation, initialize data to null, check vkMapMemory success before copying, and only bind/draw when vertex upload succeeded."
+  },
+  {
+    id: "HOR-354", sev: "medium", cat: "Backends",
+    title: "Vulkan init failure paths leak instance, debug messenger and logical device",
+    file: "backends/vulkan_graphics.cpp", lines: "1901-2002",
+    desc: "After vkCreateInstance succeeds, initVulkan returns false on no physical device, no suitable device, no graphics queue family, vkCreateDevice failure or vkCreateCommandPool failure without calling shutdownVulkan. The created instance, debug messenger, logical device or command pool globals remain alive and leak on the next init attempt.",
+    code: "if (!validQueueFound) { printf(...); return false; } if (vkCreateDevice(...) != VK_SUCCESS) { printf(...); return false; } if (vkCreateCommandPool(...) != VK_SUCCESS) { printf(...); return false; }",
+    fix: "Route every failure after instance creation through shutdownVulkan(services) and clear failed device/command-pool globals before returning false."
+  },
+  {
+    id: "HOR-355", sev: "medium", cat: "Backends",
+    title: "SDL init failure leaks Sdl3InputContext and leaves its global pointer set",
+    file: "backends/sdl3_input.cpp", lines: "1259-1287",
+    desc: "initSdl3 allocates sdl3InputContext before calling SDL_Init. If SDL_Init fails, the function prints and returns without deleting the context or nulling the global pointer, leaving an allocated context with partial state and leaking it on every retry.",
+    code: "sdl3InputContext = new Sdl3InputContext(); ... if (!ok) { printf(...); return; }",
+    fix: "Delete sdl3InputContext and set it to nullptr before returning on SDL_Init failure."
+  },
+  {
+    id: "HOR-356", sev: "high", cat: "Backends",
+    title: "SDL OpenGL window creation ignores GLAD failure and calls glGetString through null pointers",
+    file: "backends/sdl3_input.cpp", lines: "892-906",
+    desc: "When gladLoadGL fails after creating the GL context, createWindow only prints a message and continues to glGetString(GL_RENDERER/GL_VERSION). On desktop GL those function pointers are uninitialized, so the window creation path can crash instead of reporting failure.",
+    code: "if (!gladLoadGL(...)) { printf('GLAD cannot init GL func ptrs'); } const GLubyte* renderer = glGetString(GL_RENDERER);",
+    fix: "On GLAD failure destroy the newly created GL context, remove and delete the window proxy, destroy the SDL window and return nullptr; also guard null glGetString results before printing."
+  },
+  {
+    id: "HOR-357", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Flowgraph stale drag-node reset clears drag state without releasing mouse capture",
+    file: "src/flowgraph_widget.cpp", lines: "999-1035",
+    desc: "At frame start when runtime.dragNode or runtime.resizeNode is out of range (for example the caller removed nodes during an active drag), flowgraph clears dragType and the node index but leaves widget captureId, the OS capture and runtime.dragNodes intact. The flowgraph then keeps mouse capture until an unrelated release.",
+    code: "if (runtime.dragType == Node && runtime.dragNode >= nodes.size()) { runtime.dragType = None; runtime.dragNode = -1; } if (runtime.resizeNode >= nodes.size()) { runtime.dragType = None; runtime.resizeNode = -1; }",
+    fix: "Release the widget and OS capture when the flowgraph owns it, clear dragNodes, and reset stale drag state before continuing."
+  },
+  {
+    id: "HOR-358", sev: "medium", cat: "Backends",
+    title: "DX11 init ignores device, shader and state creation failures and can return success with null pipeline objects",
+    file: "backends/dx11_graphics.cpp", lines: "508-663",
+    desc: "initDx11 ignores the D3D11CreateDevice result and device context nullness, ignores D3DCompile results, CreateVertexShader/CreatePixelShader/CreateInputLayout results, and every constant buffer, sampler, blend, rasterizer and depth-stencil state creation result. Shader errors also release the shared error blob without resetting it. The function can return true with null pipeline/state globals that draw later dereferences or binds.",
+    code: "D3D11CreateDevice(..., &dx11Device, nullptr, &dx11DeviceContext); D3DCompile(..., &vsBlob, &errBlob); if (vsBlob) CreateVertexShader(...); CreateBuffer(...); CreateSamplerState(...); ... return true;",
+    fix: "Check every HRESULT and pointer, release compiled blobs on all paths, and call shutdownDx11(services) before returning false when any required device, shader, input layout, buffer or state creation fails."
+  },
+  {
+    id: "HOR-359", sev: "medium", cat: "Backends",
+    title: "DX11 shared vertex buffer keeps stale count after shutdown and draw ignores failed buffer/map",
+    file: "backends/dx11_graphics.cpp", lines: "27-60, 232-309, 672-700",
+    desc: "Dx11SharedVertexBuffer::resize records count before CreateBuffer succeeds, so a failed creation leaves count nonzero with a null handle. shutdownDx11 releases the handle but never resets count; after reinit, draw skips resize because the stale count is large enough, then maps and binds a null vertex buffer. draw also ignores Map failures and missing pipeline/state handles.",
+    code: "count = newCount; dx11Device->CreateBuffer(...); ... if (sharedVb.count < vertexCount) sharedVb.resize(vertexCount); dx11DeviceContext->Map(sharedVb.handle, ...)",
+    fix: "Reset count before creation and only store it after CreateBuffer succeeds, add a destroy that resets count and use it in shutdownDx11, validate pipeline/state pointers in draw, and return when the shared buffer or either Map call fails."
+  },
+  {
+    id: "HOR-360", sev: "high", cat: "Docking & windows",
+    title: "Docking state load keeps null native-window targets and builds root nodes that crash during layout",
+    file: "src/docking.cpp", lines: "1241-1265, 1343-1371, 1561-1562",
+    desc: "When nativeWindowCreate fails for a floating or saved native window, the new guard skips the target with <code>continue</code> but leaves <code>targets[i].nativeWindow</code> null. The node reconstruction loop still assigns <code>node-&gt;nativeWindow = targets[info.nativeWindowIndex].nativeWindow</code> and inserts the root into <code>rootNativeWindowDockNodes[nullptr]</code>. The final <code>dockNodeRecalculateLayout</code> calls <code>DockNode::computeRect</code>, which calls <code>getWindowSize(nullptr)</code> and crashes in the backend window proxy; saved windows are also attached to nodes with a null native window.",
+    code: "if (!target.nativeWindow)\n    continue;\n...\nnode->nativeWindow = targets[info.nativeWindowIndex].nativeWindow;\nctx->docking.rootNativeWindowDockNodes[node->nativeWindow] = node;\n...\nfor (auto& pair : ctx->docking.rootNativeWindowDockNodes)\n    dockNodeRecalculateLayout(pair.second);",
+    fix: "Reject the load before mutating the layout (or abort and restore the previous layout) when any required native-window target could not be created, or skip all nodes belonging to that target and avoid assigning null nativeWindow keys; never pass a null handle to computeRect or getWindowSize."
+  },
+  {
+    id: "HOR-361", sev: "medium", cat: "Docking & windows",
+    title: "Docking state load drops preserved windows when the fallback native window cannot be created",
+    file: "src/docking.cpp", lines: "1320-1326, 1454-1504",
+    desc: "Preserved windows in rebuilt roots are detached by dockingStateDetachWindows (their dockNode becomes null) before reattachment. If the fallback nativeWindowCreate in the reattachment loop fails, the new <code>if (!nativeWindow) continue;</code> leaves the window detached with no node and no assignment; its windowBegin then returns false forever and the window silently disappears from the layout. The second root creation failure path has the same orphan/lost-window outcome and can leak a newly created native window.",
+    code: "auto nativeWindow = nativeWindowCreate(preserved.window->title, ...);\nif (!nativeWindow)\n    continue;\nDockNode* root = dockNodeRootCreateInternal(nativeWindow);\nif (!root)\n    continue;\n// preserved.window->dockNode remains nullptr and is never reattached",
+    fix: "Reattach the preserved window to an existing tabs node or create a fallback dock node/root on failure, and if creation fails roll back or keep the window's prior dock tree instead of leaving it detached; destroy a newly created native window when root creation fails."
+  },
+  {
+    id: "HOR-362", sev: "medium", cat: "Widgets",
+    title: "List Esc/Ctrl+A disabled check reads stale ctx->widget.disabled instead of the list disabled state",
+    file: "src/list_widget.cpp", lines: "59-65, 81-122",
+    desc: "list() checks <code>!ctx-&gt;widget.disabled</code> for its keyboard shortcuts, but list does not call addWidget before that point: scrollViewBegin only pushes disabled nesting and stores the state in <code>scrollViewState.disabled</code>, so ctx->widget.disabled still belongs to the previously drawn widget. A list disabled via widgetPushDisabled/widgetSetNextDisabled is not skipped when the preceding widget was enabled (disabled lists still handle Esc and Ctrl+A), while an enabled list following a disabled widget loses those shortcuts. The list body style lookup at line 65 has the same stale-state read.",
+    code: "if (ctx->isActiveLayer() && !ctx->widget.disabled\n    && ctx->event.type == InputEvent::Type::Key && ctx->event.key.down\n    && (ctx->event.key.code == KeyCode::Esc || ...))\n...\nctx->widget.disabled // set only by the first selectable addWidget at line 272",
+    fix: "Use widgetGetDisabled() or the scrollViewState.disabled flag captured by scrollViewBegin (and preserve/restore the list disabled state around the scroll view) for both the shortcut guard and list body state."
+  },
+  {
+    id: "HOR-363", sev: "medium", cat: "Popups",
+    title: "Popup drag cancellation and drag start read the last child widget's disabled state",
+    file: "src/popup_widget.cpp", lines: "199-225",
+    desc: "popupEnd uses ctx->widget.disabled as if it were the popup's disabled state, but by the time popupEnd runs ctx->widget belongs to the last widget drawn inside the popup. If that child was drawn disabled (for example a trailing disabled menu item or button), popupDragCancelled becomes true every frame and cancels/releases drag capture, and the existing outer drag-start guard is also skipped, so the popup cannot be dragged at all. Conversely a popup disabled through its own nesting can read an enabled last child.",
+    code: "bool popupDragCancelled = ... || !ctx->isActiveLayer()\n    || ctx->widget.disabled\n    || (hadPopupDrag && ctx->settings.services.isMouseButtonDownNow ...);",
+    fix: "Snapshot the popup disabled state (widgetGetDisabled() at popupBegin) or track disabled nesting per popup and use that snapshot for drag start/cancellation instead of the last child widget's disabled flag."
+  },
+  {
+    id: "HOR-364", sev: "medium", cat: "Multiline editor",
+    title: "Multiline editor restores its id after scrollViewEnd but not the widget rect/state",
+    file: "src/multiline_text_input_widget.cpp, src/scrollview_widget.cpp", lines: "31-32, 608-610, 1211-1217; 785-790",
+    desc: "scrollViewEnd ends with addWidget(height/ctx->scale, false), which overwrites ctx->widget.rect and consumes through widget state with the inner scroll view's rect at the content clip origin. textInputMultiline only restores ctx->id and ctx->position afterwards. The new widgetSetFocusable call then records the inner scroll-view rect as focusedWidgetRect for the editor id, so scroll-to-focused and focus diagnostics use an offset/incorrect rect; sameLine.wasEnabled and lastLineWidth are also consumed by that addWidget, and disabled/custom-width widget state can be lost.",
+    code: "scrollViewEnd();\nctx->position = wrapperEndPos;\nctx->id = multilineId;\nwidgetSetFocusable(); // uses ctx->widget.rect overwritten by scrollViewEnd's addWidget",
+    fix: "Save the editor's WidgetState/rect before scrollViewBegin and restore it after scrollViewEnd (along with the saved position and id), then call widgetSetFocusable with the restored editor rect."
+  },
+  {
+    id: "HOR-365", sev: "medium", cat: "Widgets",
+    title: "Remaining widget paths still dereference or pass null fonts after fontGetCurrent",
+    file: "src/button_widget.cpp, src/check_widget.cpp, src/radio_widget.cpp, src/toggle_widget.cpp, src/label_widget.cpp, src/dropdown_widget.cpp, src/textinput_widget.cpp, src/datetime_picker_widget.cpp, src/menu_widget.cpp, src/tooltip_widget.cpp, src/multiline_text_input_widget.cpp", lines: "button:16-17,38-39,79; check:16-17,140; radio:15-17,115; toggle:17-18,126; label:93,111,125,135; dropdown:18,31,35,153,170; textinput:53,305-309,354,370,398-443,534-536,609-610; datetime:203,245,416,422,461,466; menu:61-73,466; tooltip:24-26,66; multiline:44,461,837-838,851,861,1029,1181-1182",
+    desc: "fontGetCurrent now falls back to the theme normal/first font only when the theme has fonts. A custom JSON theme with an empty fonts object (or a theme built through the API with no fonts) still yields a null Font pointer, and the HOR-333/HOR-342 fixes covered only a subset of widgets. Button, check, radio, toggle, multiline label, dropdown, text input, date-time picker popup, menu bar item, tooltip and remaining multiline editor text paths still call useFont->computeTextSize/getMetrics or cmdSetFont with that pointer without a null check, crashing during measurement or hitting the renderer's null-font assert during drawing.",
+    code: "Font* useFont = fontGetCurrent(state.font);\nauto textSize = useFont->computeTextSize(label);\nctx->renderer.cmdSetFont(useFont);",
+    fix: "Resolve all font uses through fontGetCurrent with null checks; return zero measurements/layout when no font is available, skip cmdSetFont/draw text or fall back to a safe default, and guard Font/TextInputState methods that receive nullable fonts."
+  },
+  {
+    id: "HOR-366", sev: "medium", cat: "Widgets",
+    title: "Remaining interactive widgets ignore widgetSetNextFocusable and force focus/registration",
+    file: "src/slider_widget.cpp, src/circularslider_widget.cpp, src/comboslider_widget.cpp, src/dropdown_widget.cpp, src/color_picker_popup.cpp, src/datetime_picker_widget.cpp, src/object_ref_editor_widget.cpp, src/list_widget.cpp, src/menu_widget.cpp, src/textinput_widget.cpp, src/multiline_text_input_widget.cpp", lines: "slider:50,234; circularslider:56,308; comboslider:306,876; dropdown:57,178; colorpicker:980-981; datetime:426-427; objectref:78,168,234-235,261,327-328,354; list:275,306; menu:408,540; textinput:78,664; multiline:52,1217",
+    desc: "HOR-319/HOR-349 fixed widgetSetNextFocusable handling for check, radio, toggle, expandable, label, link, image and texture, but these widgets still call buttonBehavior() with the default allowFocus=true and call widgetSetFocusable() unconditionally. Calling widgetSetNextFocusable(false) on a slider, combo/circular slider, dropdown, color/date-time picker, object-ref editor, selectable/list row, menu item, text input or multiline editor therefore neither prevents mouse focus nor removes it from Tab navigation, unlike button/imageButton.",
+    code: "buttonBehavior();           // allowFocus defaults to true\n...\nwidgetSetFocusable();       // registered even when ctx->widget.focusable is false",
+    fix: "Pass ctx->widget.focusable to buttonBehavior and only call widgetSetFocusable when ctx->widget.focusable is true for every interactive widget that exposes focusability, matching button/imageButton."
+  },
+  {
+    id: "HOR-367", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Sequencer non-push drag with extendEndTime never restores endTime after dragging back",
+    file: "src/sequencer_widget.cpp", lines: "934-952, 1685, 1838-1859",
+    desc: "HOR-340 made non-push segment moves grow state->endTime to the maximum segment end, but that growth only takes effect forward. The segments themselves are recomputed from drag-start items with an absolute delta, so dragging a segment past the end and back returns the segment to its starting position while state->endTime remains permanently extended. runtime.dragStartEndTime is saved on MouseDown (line 1685) but only the push branch restores it; the non-push path never does.",
+    code: "if (state.extendEndTime) { for (auto& track : state.tracks) for (auto& segment : track.segments) if (segment.end > state.endTime) state.endTime = segment.end; }\n// no restore of runtime.dragStartEndTime on subsequent non-push moves",
+    fix: "Reset state->endTime to runtime.dragStartEndTime at the start of each non-push move update (or track the maximum moved segment end and restore when dragging back), then grow endTime only to the new maximum when extendEndTime is enabled."
+  },
+  {
+    id: "HOR-368", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Sequencer non-push right-edge resize ignores extendEndTime and clamps to old endTime",
+    file: "src/sequencer_widget.cpp", lines: "1972-1979, 2035-2050",
+    desc: "For SegmentResizeRight in the non-push branch, newEnd is computed with sequencerSnapTimeNoMax when extendEndTime is true, but the later non-push clamp sets maxBound = state->endTime and clamps clampedEnd to maxBound, without ever updating endTime. A segment's right edge can never be dragged beyond the current endTime when extendEndTime is enabled (and a segment whose minEnd exceeds endTime is forced down to endTime), unlike the push branch which grows endTime to lastEnd.",
+    code: "f32 newEnd = snapped ? edgeTime : (state->extendEndTime ? sequencerSnapTimeNoMax(*state, edgeTime) : sequencerSnapTime(*state, edgeTime));\n...\nf32 maxBound = state->endTime; // even when extendEndTime is true\nf32 clampedEnd = sequencerClamp(newEnd, std::min(minEnd, maxBound), maxBound);",
+    fix: "When extendEndTime is enabled, do not cap the right-edge resize at state->endTime; clamp only by minEnd/next segment as appropriate and grow state->endTime to the resulting end."
+  },
+  {
+    id: "HOR-369", sev: "low", cat: "Timeline & flowgraph",
+    title: "Sequencer push resize marks changed on every MouseMove after the first",
+    file: "src/sequencer_widget.cpp", lines: "1869-1877, 2053-2054",
+    desc: "restoredResizePush is computed as previousRawEdge != runtime.dragStartTime. After drag start dragLastRawDelta is initialized to dragStartTime, so the first MouseMove reports false, but every subsequent MouseMove has previousRawEdge equal to the previous mouse time and almost always differs from dragStartTime, making restoredResizePush true even when the restored snapshot and recomputed edge are identical to the previous frame. The changed flag is then set unconditionally on each such move, causing spurious dirty/repaint/change notifications during push resizes.",
+    code: "f32 previousRawEdge = runtime.dragLastRawDelta;\nbool restoredResizePush = false;\nif (state->push && !runtime.dragStartTracks.empty()) {\n    restoredResizePush = previousRawEdge != runtime.dragStartTime;\n    state->tracks = runtime.dragStartTracks;\n    state->endTime = runtime.dragStartEndTime;\n}\n...\nif (restoredResizePush) changed = true;",
+    fix: "Track the snapshot/restored state separately and set changed only when the restored/recomputed resize result actually differs from the current state (compare segment start/end or the new edge against the previous frame), not on every MouseMove."
+  },
+  {
+    id: "HOR-370", sev: "low", cat: "Widgets",
+    title: "iconButton arrow press state persists across clicks and mis-paints keyboard activation",
+    file: "src/button_widget.cpp", lines: "276-292, 305-306, 350-355",
+    desc: "The new split-icon-button fix stores the pressed sub-rect in ctx->widgetBools[ctx->id] and never resets it when the press ends. If the last mouse press hit the arrow, arrowPressState->value stays true. On a later keyboard Enter/Space activation, buttonBehavior clears keyboardPressedId on the key-up path before iconButton computes pressedByKeyboard, so keyboardPressedId == ctx->id is false on the click frame; mainPressed becomes false and arrowPressed becomes true from the stale mouse state, painting the arrow as pressed for the keyboard click. Any programmatic down=true path similarly uses stale arrow state.",
+    code: "if (ctx->event.type == MouseDown && ... && ctx->widget.captureId == ctx->id)\n    arrowPressState->value = arrowRect.contains(ctx->mousePosition) ? 1.0f : 0.0f;\n...\nbool pressedByKeyboard = ctx->keyboardPressedId == ctx->id; // cleared by buttonBehavior key-up",
+    fix: "Clear the stored press sub-rect when the click/release completes (or when the widget closes/cancels), and base the keyboard/main-pressed decision on whether the initiating press was keyboard-driven rather than the cleared keyboardPressedId or stale mouse value."
+  },
+  {
+    id: "HOR-371", sev: "medium", cat: "Widgets",
+    title: "Remaining widgets dereference unspecified theme images without null checks",
+    file: "src/expandable_widget.cpp, src/circularslider_widget.cpp, src/dropdown_widget.cpp, src/menu_widget.cpp, src/line_widget.cpp, src/docking.cpp", lines: "expandable:25,102-112; circularslider:36,183-186,235-266; dropdown:122-130; menu:583-596; line:14; docking:3800-3802",
+    desc: "HOR-346/HOR-347/HOR-348 guards covered radio marks, slider knobs and combo slider arrows, but several widgets still dereference state image pointers directly. Expandable reads bodyElemState->image->rect.height and arrowElemState->image dimensions, circularSlider reads body/mark/valueDot image dimensions, dropdown reads arrowElemState->image, menuItem reads submenuArrowState->image, line reads bodyElemState.image->height, and docking guide layout reads guide images. Themes or direct themeSetWidgetElement calls that omit these images (null image state) crash before reaching renderer null-image guards.",
+    code: "f32 widgetHeight = bodyElemState->height > 0 ? bodyElemState->height : bodyElemState->image->rect.height;\narrowElemState->image->height ... arrowElemState->image->width\nbodyElem.normalState().image->width\narrowElemState->image->height\nsubmenuArrowState->image->rect.width\nbodyElemState.image->height",
+    fix: "Null-check image pointers and use zero/fallback dimensions when an image is absent, and guard drawing blocks so missing theme bitmaps render safely instead of dereferencing null."
   }
 ];
 
@@ -3915,7 +4163,61 @@ const FIXED_NOTES = {
   "HOR-314": "ButtonGroup null-checks per-state fonts during text measurement and drawing and falls back to empty text instead of dereferencing a null font.",
   "HOR-315": "buttonGroup consumes widgetSetNextFocusable once and only registers segment ids as focusable when requested.",
   "HOR-316": "MemoryStream::writeData validates vector size/growth arithmetic with max_size before reserve and insertion.",
-  "HOR-317": "VulkanTexture::resize cleans up and resets dimensions on create/bind/view failures, and updateData/updateRectData reject null image or view handles."
+  "HOR-317": "VulkanTexture::resize cleans up and resets dimensions on create/bind/view failures, and updateData/updateRectData reject null image or view handles.",
+  "HOR-318": "comboSlider subtracts consumed same-line width including the first widget's lastLineWidth and nextSpacing before choosing its auto width.",
+  "HOR-319": "Check, radio, toggle, expandable, label and link widgets pass ctx->widget.focusable to buttonBehavior and register focusable IDs only when requested; progress never takes focus.",
+  "HOR-320": "Checkbox and toggle only set customWidth when no nextWidth is pending and no longer overwrite the rect width after addWidget.",
+  "HOR-321": "Radio only writes the value and reports changeEnded when the clicked option differs from the currently selected value.",
+  "HOR-322": "Double-click word selection initializes selection bounds at the caret, treats clicks past the text as no selection, and clamps scan indices.",
+  "HOR-323": "List Esc/Ctrl+A shortcuts require a focused list row, skip disabled/inactive lists, and ignore mouse hover state.",
+  "HOR-324": "Custom file dialog Create/Cancel/Go widths scale only element borders and add already-scaled computeTextSize widths without scaling text twice.",
+  "HOR-325": "New-folder input is focused through textInputStartEdit before drawing and uses AutoSelectAll, so editNow is honored, OS text input starts, and text is selected.",
+  "HOR-326": "Menu item text widths are stored unscaled by dividing scaled computeTextSize widths by ctx->scale before popupBegin scales the popup width.",
+  "HOR-327": "Popup dragging captures the mouse on left press, cancels drag state and releases capture on focus loss/lost button/inactive or disabled state, and clears capture on close/stale drop.",
+  "HOR-328": "Combo and circular slider VerticalOnly drags use the same sliderInvertVerticalDragAmount sign rule as Any-mode vertical input.",
+  "HOR-329": "contextMenuBegin rejects disabled widgets before setting contextMenuClicked or opening the menu.",
+  "HOR-330": "Multiline Enter computes indentation only from the line prefix before the caret, preventing doubled leading spaces when splitting inside whitespace.",
+  "HOR-331": "Split iconButton records which sub-rect received the initiating mouse press, uses it for pressed visuals and Arrow/Button result, and always returns Button for keyboard clicks.",
+  "HOR-332": "dropdown rejects itemCount > 0 with a null items array before measuring or indexing items.",
+  "HOR-333": "fontGetCurrent falls back to the theme normal/first font when state font is absent, and menu/custom dialog text paths resolve fonts with null checks.",
+  "HOR-334": "Markdown find-bar rendering requires an enabled active markdown widget and closes/clears pending find focus when the widget becomes disabled.",
+  "HOR-335": "Docking nativeWindowCreate rejects failed windows, windowCreateInternal/windowBegin propagate null, and docking root creation skips failed native window handles instead of dereferencing them.",
+  "HOR-336": "DX12 init calls shutdownDx12 on SRV heap and upload command object creation failures so partially created device/heap/upload resources are released.",
+  "HOR-337": "Animation editor push drags snapshot channels, drag/ripple items and endTime at drag start and rebuild from that snapshot on each requested delta, restoring pushed keys and endTime.",
+  "HOR-338": "Sequencer left/right edge resize drags snapshot tracks and endTime and restore/recompute push layout from the snapshot so resizing back restores neighbors and timeline end.",
+  "HOR-339": "Sequencer left-edge push resize always enforces the start-side overflow guard even when extendEndTime is enabled.",
+  "HOR-340": "Sequencer non-push segment moves grow state.endTime to the maximum moved segment end when extendEndTime is enabled.",
+  "HOR-341": "The multiline editor saves its input WidgetId and restores ctx->id before widgetSetFocusable, so Tab focus registers the editor rather than its inner scroll view and focusChanged starts editing.",
+  "HOR-342": "Tab, messageBox, color picker, multiline editor and image button paths resolve fonts through fontGetCurrent with guarded measurements and cmdSetFont calls.",
+  "HOR-343": "Color and date-time picker popups register focusability right after the picker button's buttonBehavior, before popup content overwrites ctx->id and widget state.",
+  "HOR-344": "objectRefEditor returns false before pushing ids when outObject is null.",
+  "HOR-345": "colorPicker, colorPickerPopup and colorPickerInternal reject null inOutColor and return false before reading or writing it.",
+  "HOR-346": "The radio selected-mark draw is guarded by a non-null markImage.",
+  "HOR-347": "The slider uses a null-safe knob width, skips the knob inset when no knob image exists, and only recomputes the knob rect when the state has an image.",
+  "HOR-348": "Combo slider arrow zone measurement and drawing handle null arrow images safely.",
+  "HOR-349": "Image and texture widgets pass ctx->widget.focusable to buttonBehavior and register focusability only when requested.",
+  "HOR-350": "mouseDownOnlyButtonBehavior uses popupIndex and flags popupStack[popupIndex - 1], matching buttonBehavior.",
+  "HOR-351": "clipRectNoRot and clipRectRot interpolate corner colors vertically for top/bottom clipping before interpolating horizontally across the clipped edges.",
+  "HOR-352": "Font::load and loadFromMemory clear cached glyphs and kerning when not resizing the current face; resetFaceSize sets resizeFaceMode before reloading so in-place glyph refresh is preserved.",
+  "HOR-353": "Vulkan createBuffer cleans up on bind failure, ensureVertexBuffer only records counts after successful creation, and draw initializes the map pointer, checks vkMapMemory, and only binds/draws uploaded vertex data.",
+  "HOR-354": "Vulkan init failure paths after instance creation call shutdownVulkan(services) and clear failed device/command-pool globals.",
+  "HOR-355": "SDL init deletes and nulls sdl3InputContext when SDL_Init fails.",
+  "HOR-356": "SDL OpenGL window creation destroys the new context, proxy and window and returns nullptr when gladLoadGL fails instead of calling glGetString through null pointers; null glGetString results are also guarded.",
+  "HOR-357": "Flowgraph releases widget/OS capture and clears dragNodes when stale drag node or resize state is discarded.",
+  "HOR-358": "DX11 init checks device, shader, input layout, buffer and state creation results, releases blobs on every path, and calls shutdownDx11 on failure.",
+  "HOR-359": "DX11 shared vertex buffer resets count before recreation and only records it after success, shutdown destroys and zeros it, and draw validates pipeline state, handles and Map results before drawing.",
+  "HOR-360": "Docking state load aborts and destroys newly created native windows when any target window cannot be created, so no node is built with a null nativeWindow.",
+  "HOR-361": "Preserved windows fall back to an existing restored tabs node when the extra floating native window cannot be created, and root creation failures clean up the native window before falling back.",
+  "HOR-362": "List captures the disabled state from scrollViewState.disabled at scrollViewBegin and uses it for keyboard shortcut guards, body styling and drag/drop checks.",
+  "HOR-363": "PopupState snapshots the disabled state in popupBegin and popupEnd uses that snapshot for drag start and cancellation instead of the last child widget's disabled flag.",
+  "HOR-364": "The multiline editor saves its widget rect/width/custom-width/disabled/focusable state and sameLine state before scrollViewBegin and restores them after scrollViewEnd before registering focus.",
+  "HOR-365": "Remaining widget, picker, tooltip, menu and multiline text paths null-check resolved fonts before computeTextSize/getMetrics/cmdSetFont and skip text drawing when no font is available.",
+  "HOR-366": "Widgets that are focusable by default now preserve that default unless widgetSetNextFocusable is explicitly called; they honor ctx->widget.focusable for buttonBehavior and only register focusable ids when enabled.",
+  "HOR-367": "Sequencer non-push drags with extendEndTime recompute endTime from the dragStartEndTime baseline and the current maximum segment end so dragging back restores it.",
+  "HOR-368": "Sequencer non-push right-edge resize allows extending past the old endTime when extendEndTime is enabled and updates endTime from the resulting maximum segment end.",
+  "HOR-369": "Sequencer push resize compares the final resized track segments and endTime against the previous frame and only reports changed when they actually differ.",
+  "HOR-370": "iconButton treats Enter/Space key events as keyboard activation and clears the stored arrow press state after click, disable, focus loss or canceled press.",
+  "HOR-371": "Expandable, circular slider, dropdown, menu submenu arrow, line and docking guide paths null-check theme images and skip drawing or use zero dimensions when images are absent."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

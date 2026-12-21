@@ -33,7 +33,8 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 	if (!ctx->widget.hasNextWidth)
 	{
-		ctx->widget.customWidth = bodyElem.normalState().image->width;
+		Image* bodyImage = bodyElem.normalState().image;
+		ctx->widget.customWidth = bodyImage ? bodyImage->width : 0.0f;
 		ctx->widget.hasCustomWidth = true;
 	}
 
@@ -51,9 +52,12 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 			labelSpace += useFont->getMetrics().height / ctx->scale;
 	}
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	// getMetrics().height is already scaled with the theme, so normalize it here
 	addWidget(bodyElem.normalState().height + padding.y * 2.0f + labelSpace, false);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	if (!ctx->widget.disabled
 		&& ctx->isActiveLayer()
@@ -120,7 +124,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 			break;
 		case SliderDragDirection::VerticalOnly:
-			deltaValue = delta.y;
+			deltaValue = ctx->settings.sliderInvertVerticalDragAmount ? delta.y : -delta.y;
 			break;
 		case SliderDragDirection::HorizontalOnly:
 			deltaValue = delta.x;
@@ -179,13 +183,24 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 	if (ctx->widget.visible)
 	{
 		ctx->renderer.cmdSetColor(tintApply(bodyElemState->color, TintColorType::Body));
+		Image* bodyImage = bodyElemState->image;
+		Image* dotImage = valueDotElemState->image;
+		Image* markImage = markElemState->image;
+		f32 bodyWidth = bodyImage ? bodyImage->width : (f32)bodyElemState->width;
+		f32 bodyHeight = bodyImage ? bodyImage->height : (f32)bodyElemState->height;
 		Rect rc = {
-			ctx->widget.rect.x + (ctx->widget.rect.width - bodyElemState->image->width * ctx->scale) / 2.0f,
+			ctx->widget.rect.x + (ctx->widget.rect.width - bodyWidth * ctx->scale) / 2.0f,
 				ctx->widget.rect.y,
-				(f32)bodyElemState->image->width * ctx->scale,
-				(f32)bodyElemState->image->height * ctx->scale };
+				bodyWidth * ctx->scale,
+				bodyHeight * ctx->scale };
 		
-		ctx->renderer.cmdDrawImage(bodyElemState->image, rc);
+		if (bodyImage)
+			ctx->renderer.cmdDrawImage(bodyImage, rc);
+
+		f32 dotWidth = dotImage ? dotImage->width * ctx->scale : 0.0f;
+		f32 dotHeight = dotImage ? dotImage->height * ctx->scale : 0.0f;
+		f32 markWidth = markImage ? markImage->width * ctx->scale : 0.0f;
+		f32 markHeight = markImage ? markImage->height * ctx->scale : 0.0f;
 
 		Point center = rc.center();
 		f32 percent = maxVal != minVal ? 1.0f - (maxVal - *value) / (maxVal - minVal) : 0.0f;
@@ -232,15 +247,20 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 			for (i32 i = 0; i <= activeDots; i++)
 			{
-				pos.x = cosf(angle) * dotPlacementRadius * ctx->scale + center.x - valueDotElemState->image->width * ctx->scale / 2;
-				pos.y = sinf(angle) * dotPlacementRadius * ctx->scale + center.y - valueDotElemState->image->height * ctx->scale / 2;
-				ctx->renderer.cmdDrawImage(valueDotElemState->image, pos, ctx->scale);
+				pos.x = cosf(angle) * dotPlacementRadius * ctx->scale + center.x - dotWidth / 2;
+				pos.y = sinf(angle) * dotPlacementRadius * ctx->scale + center.y - dotHeight / 2;
+
+				if (dotImage)
+					ctx->renderer.cmdDrawImage(dotImage, pos, ctx->scale);
+
 				angle += step * (*value != 0.0f ? sgn(*value) : 1.0f);
 			}
 
-			pos.x = cosf(radians) * dotPlacementRadius * ctx->scale + center.x - valueDotElemState->image->width * ctx->scale / 2;
-			pos.y = sinf(radians) * dotPlacementRadius * ctx->scale + center.y - valueDotElemState->image->height * ctx->scale / 2;
-			ctx->renderer.cmdDrawImage(valueDotElemState->image, pos, ctx->scale);
+			pos.x = cosf(radians) * dotPlacementRadius * ctx->scale + center.x - dotWidth / 2;
+			pos.y = sinf(radians) * dotPlacementRadius * ctx->scale + center.y - dotHeight / 2;
+
+			if (dotImage)
+				ctx->renderer.cmdDrawImage(dotImage, pos, ctx->scale);
 		}
 		else
 		{
@@ -248,25 +268,31 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 			for (i32 i = 0; i <= activeDots; i++)
 			{
-				pos.x = cosf(angle) * dotPlacementRadius * ctx->scale + center.x - valueDotElemState->image->width * ctx->scale / 2;
-				pos.y = sinf(angle) * dotPlacementRadius * ctx->scale + center.y - valueDotElemState->image->height * ctx->scale / 2;
+				pos.x = cosf(angle) * dotPlacementRadius * ctx->scale + center.x - dotWidth / 2;
+				pos.y = sinf(angle) * dotPlacementRadius * ctx->scale + center.y - dotHeight / 2;
 				ctx->renderer.cmdSetColor(dotColor);
-				ctx->renderer.cmdDrawImage(valueDotElemState->image, pos, ctx->scale);
+
+				if (dotImage)
+					ctx->renderer.cmdDrawImage(dotImage, pos, ctx->scale);
+
 				angle += step;
 			}
 
-			pos.x = cosf(radians) * dotPlacementRadius * ctx->scale + center.x - valueDotElemState->image->width * ctx->scale / 2;
-			pos.y = sinf(radians) * dotPlacementRadius * ctx->scale + center.y - valueDotElemState->image->height * ctx->scale / 2;
+			pos.x = cosf(radians) * dotPlacementRadius * ctx->scale + center.x - dotWidth / 2;
+			pos.y = sinf(radians) * dotPlacementRadius * ctx->scale + center.y - dotHeight / 2;
 			ctx->renderer.cmdSetColor(dotColor);
-			ctx->renderer.cmdDrawImage(valueDotElemState->image, pos, ctx->scale);
+
+			if (dotImage)
+				ctx->renderer.cmdDrawImage(dotImage, pos, ctx->scale);
 		}
 
 		// draw the knob cursor
-		pos.x = center.x + markPlacementRadius * cosf(radians) * ctx->scale - markElemState->image->width * ctx->scale / 2;
-		pos.y = center.y + markPlacementRadius * sinf(radians) * ctx->scale - markElemState->image->height * ctx->scale / 2;
-
+		pos.x = center.x + markPlacementRadius * cosf(radians) * ctx->scale - markWidth / 2;
+		pos.y = center.y + markPlacementRadius * sinf(radians) * ctx->scale - markHeight / 2;
 		ctx->renderer.cmdSetColor(markElemState->color);
-		ctx->renderer.cmdDrawImage(markElemState->image, pos, ctx->scale);
+
+		if (markImage)
+			ctx->renderer.cmdDrawImage(markImage, pos, ctx->scale);
 
 		// draw value in center if flagged
 		if (has(flags, CircularSliderFlags::ShowValueInCenter))
@@ -281,11 +307,14 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 				rc.height
 			};
 
-			ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(useFont);
-			ctx->renderer.pushClipRect(rc);
-			ctx->renderer.cmdDrawTextInBox(valStr, centerRect, HAlignType::Center, VAlignType::Center);
-			ctx->renderer.popClipRect();
+			if (useFont)
+			{
+				ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
+				ctx->renderer.cmdSetFont(useFont);
+				ctx->renderer.pushClipRect(rc);
+				ctx->renderer.cmdDrawTextInBox(valStr, centerRect, HAlignType::Center, VAlignType::Center);
+				ctx->renderer.popClipRect();
+			}
 		}
 
 		// draw the text under the knob
@@ -297,15 +326,19 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 				ctx->widget.rect.width,
 				ctx->widget.rect.bottom() - (rc.bottom() + labelSpacing * ctx->scale));
 
-			ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
-			ctx->renderer.cmdSetFont(useFont);
-			ctx->renderer.pushClipRect(ctx->widget.rect);
-			ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), labelRect, HAlignType::Center, VAlignType::Bottom);
-			ctx->renderer.popClipRect();
+			if (useFont)
+			{
+				ctx->renderer.cmdSetColor(tintApply(bodyElemState->textColor, TintColorType::Text));
+				ctx->renderer.cmdSetFont(useFont);
+				ctx->renderer.pushClipRect(ctx->widget.rect);
+				ctx->renderer.cmdDrawTextInBox(ctx->widgetLabel.c_str(), labelRect, HAlignType::Center, VAlignType::Bottom);
+				ctx->renderer.popClipRect();
+			}
 		}
 	}
 
-	widgetSetFocusable();
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	return wasModified;
 }

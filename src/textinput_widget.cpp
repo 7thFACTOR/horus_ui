@@ -60,6 +60,10 @@ bool textInput(
 
 	// use ptr as id
 	ctx->id = genId(id);
+
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	addWidget(std::max(bodyElem->normalState().height, useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 
 	if (ctx->id == ctx->textInput.id)
@@ -75,7 +79,7 @@ bool textInput(
 	}
 
 	// always run button behavior so hover state is updated even when focusChanged is set
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	if (ctx->widget.disabled && ctx->textInput.id == ctx->id)
 	{
@@ -302,11 +306,11 @@ bool textInput(
 
 		if (!password)
 		{
-			textToCaretSize = useFont->computeTextSize(textToCaret);
+			textToCaretSize = useFont ? useFont->computeTextSize(textToCaret) : FontTextSize();
 		}
 		else
 		{
-			textToCaretSize = useFont->computeTextSize(pwdStr);
+			textToCaretSize = useFont ? useFont->computeTextSize(pwdStr) : FontTextSize();
 			textToCaretSize.width *= textToCaret.size();
 		}
 
@@ -351,7 +355,8 @@ bool textInput(
 		else
 			ctx->settings.services.utf8To32(text ? text : "", displayText);
 
-		textCenterOffset = std::max((clipRect.width - useFont->computeTextSize(displayText).width) * 0.5f, 0.0f);
+		f32 displayTextWidth = useFont ? useFont->computeTextSize(displayText).width : 0.0f;
+		textCenterOffset = std::max((clipRect.width - displayTextWidth) * 0.5f, 0.0f);
 	}
 
 	ctx->textInput.textCenterOffset = textCenterOffset;
@@ -367,7 +372,10 @@ bool textInput(
 
 	ctx->renderer.cmdDrawImageBordered(bodyImage, bodyElemState->border, ctx->widget.rect, ctx->scale);
 	ctx->renderer.cmdSetColor(drawTextColor);
-	ctx->renderer.cmdSetFont(useFont);
+
+	if (useFont)
+		ctx->renderer.cmdSetFont(useFont);
+
 	ctx->renderer.pushClipRect(clipRect);
 
 	// the caret and selection span the whole input body, so draw them with the outer clip
@@ -395,11 +403,11 @@ bool textInput(
 
 		if (!password)
 		{
-			textToCursorSize = useFont->computeTextSize(textToCursor);
+			textToCursorSize = useFont ? useFont->computeTextSize(textToCursor) : FontTextSize();
 		}
 		else
 		{
-			textToCursorSize = useFont->computeTextSize(pwdStr);
+			textToCursorSize = useFont ? useFont->computeTextSize(pwdStr) : FontTextSize();
 			textToCursorSize.width *= textToCursor.size();
 		}
 
@@ -435,12 +443,12 @@ bool textInput(
 
 			if (!password)
 			{
-				selectedTextSize = useFont->computeTextSize(selectedText);
-				textToSelectionStartSize = useFont->computeTextSize(textToSelectionStart);
+				selectedTextSize = useFont ? useFont->computeTextSize(selectedText) : FontTextSize();
+				textToSelectionStartSize = useFont ? useFont->computeTextSize(textToSelectionStart) : FontTextSize();
 			}
 			else
 			{
-				selectedTextSize = useFont->computeTextSize(pwdStr);
+				selectedTextSize = useFont ? useFont->computeTextSize(pwdStr) : FontTextSize();
 				textToSelectionStartSize = selectedTextSize;
 				selectedTextSize.width *= selectedText.size();
 				textToSelectionStartSize.width *= textToSelectionStart.size();
@@ -531,9 +539,9 @@ bool textInput(
 			buildMaskedString(compBeforeCursorUtf8, sizeof(compBeforeCursorUtf8), passwordChar, compBeforeCursor.size());
 		}
 
-		FontTextSize beforeSize = useFont->computeTextSize(beforeUtf8);
-		FontTextSize compSize = useFont->computeTextSize(compUtf8);
-		FontTextSize compBeforeCursorSize = useFont->computeTextSize(compBeforeCursorUtf8);
+		FontTextSize beforeSize = useFont ? useFont->computeTextSize(beforeUtf8) : FontTextSize();
+		FontTextSize compSize = useFont ? useFont->computeTextSize(compUtf8) : FontTextSize();
+		FontTextSize compBeforeCursorSize = useFont ? useFont->computeTextSize(compBeforeCursorUtf8) : FontTextSize();
 
 		const f32 compCursorWidth = bodyTextCaretElemState.width;
 
@@ -606,8 +614,8 @@ bool textInput(
 				buildMaskedString(afterSelUtf8, sizeof(afterSelUtf8), passwordChar, textAfterSel.size());
 			}
 
-			FontTextSize beforeSize = useFont->computeTextSize(beforeSelUtf8);
-			FontTextSize selSize = useFont->computeTextSize(selectedUtf8);
+			FontTextSize beforeSize = useFont ? useFont->computeTextSize(beforeSelUtf8) : FontTextSize();
+			FontTextSize selSize = useFont ? useFont->computeTextSize(selectedUtf8) : FontTextSize();
 
 			f32 startX = textRect.x;
 
@@ -661,7 +669,8 @@ bool textInput(
 
 	ctx->renderer.popClipRect();
 
-	widgetSetFocusable();
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->settings.textCaretBlinkSpeed > 0 && ctx->widget.focused)
 	{

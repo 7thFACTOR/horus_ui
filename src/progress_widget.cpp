@@ -22,7 +22,7 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	ctx->setLabelAndId(nullptr);
 	addWidget(std::max(backElem.normalState().height,
 		showText && useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
-	buttonBehavior();
+	buttonBehavior(false, false);
 
 	const bool isSubUnit = maxValue <= 0.0f;
 	const bool isIndeterminate = value < 0;
@@ -129,30 +129,36 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 			textRc.width = rightSide - textRc.x;
 		}
 
-		ctx->renderer.cmdSetFont(useFont);
-		ctx->renderer.cmdSetColor(tintApply(textShadowColor, TintColorType::Text));
-		ctx->renderer.cmdDrawTextInBox(text.c_str(),
-			textRc, HAlignType::Right, VAlignType::Center);
+		if (useFont)
+		{
+			ctx->renderer.cmdSetFont(useFont);
+			ctx->renderer.cmdSetColor(tintApply(textShadowColor, TintColorType::Text));
+			ctx->renderer.cmdDrawTextInBox(text.c_str(),
+				textRc, HAlignType::Right, VAlignType::Center);
 
-		ctx->renderer.cmdSetColor(tintApply(fillElemState->textColor, TintColorType::Text));
-		textRc -= Point(1, 1);
-		ctx->renderer.cmdDrawTextInBox(text.c_str(),
-			textRc, HAlignType::Right, VAlignType::Center);
+			ctx->renderer.cmdSetColor(tintApply(fillElemState->textColor, TintColorType::Text));
+			textRc -= Point(1, 1);
+			ctx->renderer.cmdDrawTextInBox(text.c_str(),
+				textRc, HAlignType::Right, VAlignType::Center);
+		}
 	}
 	else
 	if (isIndeterminate && showText)
 	{
 		Rect textRc = ctx->widget.rect;
 
-		ctx->renderer.cmdSetFont(useFont);
-		ctx->renderer.cmdSetColor(tintApply(textShadowColor, TintColorType::Text));
-		ctx->renderer.cmdDrawTextInBox(text.c_str(),
-			ctx->widget.rect, HAlignType::Center, VAlignType::Center);
+		if (useFont)
+		{
+			ctx->renderer.cmdSetFont(useFont);
+			ctx->renderer.cmdSetColor(tintApply(textShadowColor, TintColorType::Text));
+			ctx->renderer.cmdDrawTextInBox(text.c_str(),
+				ctx->widget.rect, HAlignType::Center, VAlignType::Center);
 
-		ctx->renderer.cmdSetColor(tintApply(fillElemState->textColor, TintColorType::Text));
-		textRc -= Point(1, 1);
-		ctx->renderer.cmdDrawTextInBox(text.c_str(),
-			textRc, HAlignType::Center, VAlignType::Center);
+			ctx->renderer.cmdSetColor(tintApply(fillElemState->textColor, TintColorType::Text));
+			textRc -= Point(1, 1);
+			ctx->renderer.cmdDrawTextInBox(text.c_str(),
+				textRc, HAlignType::Center, VAlignType::Center);
+		}
 	}
 }
 

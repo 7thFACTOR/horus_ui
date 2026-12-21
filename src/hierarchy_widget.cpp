@@ -552,9 +552,12 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 			if (item.textColor.a > 0.0f)
 				labelColor = item.textColor;
 
-			ctx->renderer.cmdSetFont(fnt);
-			ctx->renderer.cmdSetColor(labelColor);
-			ctx->renderer.cmdDrawTextInBox(item.label, labelRect, HAlignType::Left, VAlignType::Center, true, true);
+			if (fnt)
+			{
+				ctx->renderer.cmdSetFont(fnt);
+				ctx->renderer.cmdSetColor(labelColor);
+				ctx->renderer.cmdDrawTextInBox(item.label, labelRect, HAlignType::Left, VAlignType::Center, true, true);
+			}
 		}
 
 		// trailing buttons drawn after the label text

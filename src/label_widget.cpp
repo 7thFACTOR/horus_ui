@@ -33,7 +33,10 @@ static bool labelInternal(const char* label, HAlignType horizontalAlign, const C
 	}
 
 	addWidget(height);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.hoveredId == ctx->id)
 	{
@@ -49,7 +52,7 @@ static bool labelInternal(const char* label, HAlignType horizontalAlign, const C
 			ctx->widget.rect.height
 		};
 
-		if (bodyElemState->textShadow.enabled)
+		if (useFont && bodyElemState->textShadow.enabled)
 		{
 			Rect shadowRect = {
 				textRc.x + bodyElemState->textShadow.offsetX * ctx->scale,
@@ -66,14 +69,17 @@ static bool labelInternal(const char* label, HAlignType horizontalAlign, const C
 				VAlignType::Center, true);
 		}
 
-		Color finalColor = textColor ? tintApply(*textColor, TintColorType::Text) : tintApply(bodyElemState->textColor, TintColorType::Text);
-		ctx->renderer.cmdSetColor(finalColor);
-		ctx->renderer.cmdSetFont(useFont);
-		ctx->renderer.cmdDrawTextInBox(
-			ctx->widgetLabel.c_str(),
-			textRc,
-			horizontalAlign,
-			VAlignType::Center, true);
+		if (useFont)
+		{
+			Color finalColor = textColor ? tintApply(*textColor, TintColorType::Text) : tintApply(bodyElemState->textColor, TintColorType::Text);
+			ctx->renderer.cmdSetColor(finalColor);
+			ctx->renderer.cmdSetFont(useFont);
+			ctx->renderer.cmdDrawTextInBox(
+				ctx->widgetLabel.c_str(),
+				textRc,
+				horizontalAlign,
+				VAlignType::Center, true);
+		}
 	}
 
 	return ctx->widget.clicked;
@@ -105,12 +111,12 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 
 	ctx->setLabelAndId(label);
 
-	auto textSize = useFont->computeTextSize(ctx->widgetLabel.c_str(), (u32)round(width));
+	auto textSize = useFont ? useFont->computeTextSize(ctx->widgetLabel.c_str(), (u32)round(width)) : FontTextSize();
 
 	// textSize.height is already scaled with the theme; addWidget applies widget padding once
 	addWidget(textSize.height / ctx->scale, false);
 
-	if (bodyElemState->textShadow.enabled)
+	if (useFont && bodyElemState->textShadow.enabled)
 	{
 		Rect shadowRect = {
 			ctx->widget.rect.x + (padding.x + bodyElemState->textShadow.offsetX) * ctx->scale,
@@ -127,21 +133,27 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 			VAlignType::Top);
 	}
 
-	Color finalColor = textColor ? tintApply(*textColor, TintColorType::Text) : tintApply(bodyElemState->textColor, TintColorType::Text);
-	ctx->renderer.cmdSetColor(finalColor);
-	ctx->renderer.cmdSetFont(useFont);
-	ctx->renderer.cmdDrawTextInBox(
-		ctx->widgetLabel.c_str(),
-		{
-			ctx->widget.rect.x + padding.x * ctx->scale,
-			ctx->widget.rect.y + padding.y * ctx->scale,
-			width,
-			0,
-		},
-		horizontalAlign,
-		VAlignType::Top);
+	if (useFont)
+	{
+		Color finalColor = textColor ? tintApply(*textColor, TintColorType::Text) : tintApply(bodyElemState->textColor, TintColorType::Text);
+		ctx->renderer.cmdSetColor(finalColor);
+		ctx->renderer.cmdSetFont(useFont);
+		ctx->renderer.cmdDrawTextInBox(
+			ctx->widgetLabel.c_str(),
+			{
+				ctx->widget.rect.x + padding.x * ctx->scale,
+				ctx->widget.rect.y + padding.y * ctx->scale,
+				width,
+				0,
+			},
+			horizontalAlign,
+			VAlignType::Top);
+	}
 
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.hoveredId == ctx->id)
 	{

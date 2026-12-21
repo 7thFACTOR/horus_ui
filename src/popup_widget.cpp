@@ -13,7 +13,8 @@ void popupBegin(
 	const Point& position,
 	WidgetElementId widgetElementId)
 {
-	widgetPushDisabled(widgetGetDisabled());
+	bool popupDisabled = widgetGetDisabled();
+	widgetPushDisabled(popupDisabled);
 	ctx->id = genId(id);
 
 	if (ctx->popupIndex >= ctx->popupStack.size())
@@ -21,6 +22,7 @@ void popupBegin(
 
 	auto& popup = ctx->popupStack[ctx->popupIndex];
 
+	popup.disabled = popupDisabled;
 	popup.savedWidgetRect = ctx->widget.rect;
 	popup.lastUsedFrame = ctx->frameCount;
 	popup.flags = flags;
@@ -196,9 +198,29 @@ void popupEnd()
 		ctx->sameLine.maxHeight = 0;
 	}
 
+	bool hadPopupDrag = popup.startedToDrag || popup.draggingPopup;
+	bool leftReleaseEvent = ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left;
+	bool popupDragCancelled = ctx->event.type == InputEvent::Type::WindowLostFocus
+		|| !ctx->isActiveLayer()
+		|| popup.disabled
+		|| (hadPopupDrag
+			&& ctx->settings.services.isMouseButtonDownNow
+			&& !leftReleaseEvent
+			&& !ctx->settings.services.isMouseButtonDownNow(MouseButton::Left));
+
+	if (popupDragCancelled)
+	{
+		if (hadPopupDrag)
+			windowReleaseCapture();
+
+		popup.startedToDrag = false;
+		popup.draggingPopup = false;
+	}
+
 	//TODO: make a better popup move
 	if (ctx->isActiveLayer()
-		&& !ctx->widget.disabled
+		&& !popup.disabled
 		&&
 		(ctx->widget.hoveredId == popup.id
 			|| popup.startedToDrag
@@ -207,12 +229,14 @@ void popupEnd()
 		auto rect = Rect(popup.position.x, popup.position.y, popup.width, popup.height);
 
 		if (ctx->event.type == InputEvent::Type::MouseDown
+			&& ctx->event.mouse.button == MouseButton::Left
 			&& rect.contains(ctx->mousePosition)
 			&& !popup.startedToDrag)
 		{
 			popup.startedToDrag = true;
 			popup.lastMouseDownPoint = ctx->mousePosition;
 			popup.lastMousePoint = ctx->mousePosition;
+			windowSetCapture();
 		}
 
 		// popup drag by mouse
@@ -249,6 +273,9 @@ void popupEnd()
 			// clear the event so other widgets will not use it
 			ctx->event = InputEvent();
 		}
+
+		if (popup.startedToDrag || popup.draggingPopup)
+			windowReleaseCapture();
 
 		popup.startedToDrag = false;
 		popup.draggingPopup = false;
@@ -308,6 +335,13 @@ void popupClose()
 		return;
 
 	auto& popup = ctx->popupStack[(size_t)ctx->popupIndex - 1];
+
+	if (popup.startedToDrag || popup.draggingPopup)
+	{
+		windowReleaseCapture();
+		popup.startedToDrag = false;
+		popup.draggingPopup = false;
+	}
 
 	popup.active = false;
 
