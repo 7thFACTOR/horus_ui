@@ -2503,6 +2503,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 				break;
 
 			case KeyCode::Esc:
+				if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys
+					|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentIn
+					|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentOut)
+				{
+					ctx->widget.changeEnded = true;
+				}
+
 				animationEditorClearSelection(*state);
 				runtime.dragType = AnimationEditorWidgetState::DragType::None;
 				runtime.pushAppliedDelta = 0.0f;

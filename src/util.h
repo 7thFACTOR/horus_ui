@@ -21,6 +21,12 @@ bool clampValue(f32& value, f32 minVal, f32 maxVal);
 /// splitting a codepoint. The offset is clamped to the end of the string.
 i32 utf8ByteOffsetToCharIndex(const char* text, i32 byteOffset);
 
+/// Returns the number of utf-8 bytes needed to encode one glyph code
+u32 utf8GlyphByteLength(u32 glyphCode);
+
+/// Returns the number of utf-8 bytes needed to encode a range of glyph codes
+size_t utf8StringByteLength(const Utf32String& str, size_t begin = 0, size_t end = (size_t)-1);
+
 /// Draw the time cursor (playhead) as a flag in the ruler with a highlighted
 /// vertical line below it. \param x the cursor x position in window pixels
 /// \param rulerRect the time ruler the flag is drawn in

@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes the full remediation of all 528 findings across the audit passes, including the latest follow-up audit findings. No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 560 remediated findings and 0 open findings (560 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
-      <span><strong>Date:</strong> December 22, 2026</span>
+      <span><strong>Date:</strong> December 24, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
-      <span><strong>Method:</strong> static review + source verification + post-fix re-audit + follow-up audits + latest regression audit and remediation</span>
+      <span><strong>Method:</strong> static review + source verification + follow-up audits + remediation pass (no build or executable run)</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>528 issues fixed</strong> total. All findings are fixed; <strong>0 open issues</strong> remain.</span>
+      <span><strong>560 issues fixed</strong> and <strong>0 open issues</strong> reported so far (560 total).</span>
     </div>
   </header>
 
@@ -5108,6 +5108,262 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "Closed window fields use <code>operator[]</code> on a missing member, and JsonCpp returns null whose asInt/asFloat is 0. This overwrites defaults <code>parentIndex=-1</code>, <code>slotParentIndex=-1</code>, <code>slotFraction=0.5</code> for partial/older JSON.",
     code: "info.parentIndex = closedValue[\"parent\"].asInt(); info.slotFraction = closedValue[\"slotFraction\"].asFloat();",
     fix: "Read optional fields with <code>get(key, existingDefault)</code> so missing members preserve the struct defaults."
+  },
+  {
+    id: "HOR-530", sev: "high", cat: "Docking & windows",
+    title: "Dock preview tint color can be used uninitialized when no theme setting exists",
+    file: "src/docking.cpp", lines: "4298-4304, 4343-4350",
+    desc: "<code>drawDockingOverlay</code> declares <code>Color tintColor;</code> with no initialization and only assigns it if the theme provides a non-empty tint setting. The built-in theme does not define either dock preview tint setting, so rendering multiplies the window color by uninitialized floats.",
+    code: "Color tintColor;\nif (tintColorStr && strcmp(tintColorStr, \"\")) tintColor = colorFromText(...);\n... windowElem.color * tintColor",
+    fix: "Initialize <code>tintColor</code> to <code>Color::white</code> before reading the optional theme setting."
+  },
+  {
+    id: "HOR-531", sev: "medium", cat: "Core & utilities",
+    title: "layoutBegin applies unscaled layout padding",
+    file: "src/horus.cpp", lines: "2053-2065",
+    desc: "<code>layoutBegin</code> contracts the incoming rect by raw <code>paddingGet(PaddingType::Layout)</code> without multiplying by <code>ctx->scale</code>. All other padding consumers scale padding as UI units, so layout padding and clip rects are wrong at any scale other than 1.",
+    code: "auto paddedRect = rect.contract(paddingGet(PaddingType::Layout));",
+    fix: "Scale the layout padding by <code>ctx-&gt;scale</code> before contracting the rect."
+  },
+  {
+    id: "HOR-532", sev: "medium", cat: "Tables & overlay",
+    title: "Table merged-cell resize hit testing compares window mouse Y with scrolled content coordinates",
+    file: "src/table_widget.cpp", lines: "102-128, 871-884, 1124-1136",
+    desc: "<code>rowSeparators</code> and <code>bodyContentStartY</code> use scrolled content coordinates, while <code>isRowBoundaryCovered</code> compares them against raw window-space <code>ctx-&gt;mousePosition.y</code>. With a nonzero vertical scroll offset the wrong row/boundary is selected, bypassing merged-cell resize protection.",
+    code: "if (mouseY >= bodyStartY) ... rowTop = r == 0 ? bodyStartY : rowSeparators[r - 1];",
+    fix: "Translate the mouse Y into scroll content coordinates before row-boundary checks (or store separators in window coordinates)."
+  },
+  {
+    id: "HOR-533", sev: "high", cat: "Core & utilities",
+    title: "mouseCursorDestroy leaves customMouseCursor pointing at freed backend cursor",
+    file: "src/horus.cpp", lines: "777-785, 963-972",
+    desc: "<code>mouseCursorDestroy</code> forwards deletion to the backend but never clears <code>ctx-&gt;customMouseCursor</code> or resets <code>ctx-&gt;mouseCursor</code>. If the destroyed handle was active, every following <code>frameEnd</code> applies the freed custom cursor through the backend.",
+    code: "void mouseCursorDestroy(HMouseCursor cursor) { ctx->settings.services.deleteCustomCursor(cursor); }",
+    fix: "If the destroyed handle matches <code>customMouseCursor</code>, clear it and switch <code>mouseCursor</code> back to a standard cursor."
+  },
+  {
+    id: "HOR-534", sev: "low", cat: "Docking & windows",
+    title: "DockNode poisoning sentinel dockingTabSpaceIndex defaults to valid index zero",
+    file: "src/docking.h", lines: "27",
+    desc: "<code>DockNode::dockingTabSpaceIndex</code> is initialized to 0 while <code>removeTabSpace</code> and the drop logic use <code>~0</code> as the “no insertion slot” sentinel. A fresh node dropped onto without hovering an existing tab therefore inserts at index 0 instead of the end.",
+    code: "size_t dockingTabSpaceIndex = 0;",
+    fix: "Initialize the transient field to <code>~0</code> and reset it when cancelling/removing tab space."
+  },
+  {
+    id: "HOR-535", sev: "medium", cat: "Widgets",
+    title: "widgetSetNextFocused never updates focusedId",
+    file: "src/horus.cpp", lines: "191-197",
+    desc: "<code>widgetSetNextFocused</code> only sets global <code>widget.hovered/pressed/focused</code> flags and <code>focusChanged</code>. Widgets immediately call <code>buttonBehavior</code>, which overwrites those flags from <code>focusedId</code>/<code>captureId</code>, so the public focus-next API has no effect on the next widget.",
+    code: "ctx->widget.hovered = true; ctx->widget.pressed = true; ctx->widget.focused = true; ctx->focusChanged = true;",
+    fix: "Store a pending focus request consumed after the next widget id is created and assign <code>focusedId = ctx-&gt;id</code>."
+  },
+  {
+    id: "HOR-536", sev: "medium", cat: "Docking & windows",
+    title: "windowSetVisible(false) then true in the same frame still deletes the window",
+    file: "src/window.cpp, src/horus.cpp", lines: "293-350, 575-620",
+    desc: "A hide detaches the window node and inserts the window into <code>windowsToDelete</code> / <code>dockNodesToDelete</code>. Showing it again before deferred deletion only erases <code>hiddenWindows</code>; the pending delete sets are untouched and the next present deletes the window and loses its dock state.",
+    code: "windowSetVisible(false); windowSetVisible(true); // windowsToDelete/dockNodesToDelete still contain entries",
+    fix: "Cancel matching deferred deletions or defer hide/detach side effects until the deletion phase."
+  },
+  {
+    id: "HOR-537", sev: "high", cat: "Text input",
+    title: "Text input maxLength budgets UTF-32 code points instead of UTF-8 bytes",
+    file: "src/text_input_state.cpp, src/textinput_widget.cpp, src/multiline_text_input_state.cpp, src/multiline_text_input_widget.cpp", lines: "596, 659; 283, 514; 321, 352; 235, 387",
+    desc: "Limits count UTF-32 characters while the caller buffer is sized in UTF-8 bytes. Multibyte text passes the codepoint limit and is silently truncated by <code>utf32To8NoAlloc</code> on writeback; multiline then records the hash of the truncated buffer, leaving its internal model diverged from the caller buffer.",
+    code: "if (text.size() + newText.size() < maxTextLength) ...\nstate.maxTextLength = maxLength > 0 ? maxLength - 1 : 0;",
+    fix: "Enforce the budget in encoded UTF-8 bytes (accounting for selection replacement) and keep state/buffer consistent when truncating."
+  },
+  {
+    id: "HOR-538", sev: "medium", cat: "Multiline editor",
+    title: "Multiline layout ignores the resolved fallback font",
+    file: "src/multiline_text_input_widget.cpp", lines: "349, 367",
+    desc: "The widget resolves <code>font = fontGetCurrent(...)</code> and uses it for drawing, but passes <code>bodyElemState-&gt;font</code> directly to <code>computeVisualLines</code>. When the element font is null and fallback is used, or focused state overrides the font, visual lines are empty or wrapped with a different font than the one drawn.",
+    code: "state.computeVisualLines(bodyElemState->font, effectiveWidth, ...);",
+    fix: "Pass the resolved <code>font</code> consistently to layout and drawing and store it in the state."
+  },
+  {
+    id: "HOR-539", sev: "medium", cat: "Inspector & color picker",
+    title: "Inspector U32 properties are narrowed to signed i32 sliders",
+    file: "src/inspector_widget.cpp", lines: "438-470",
+    desc: "<code>U32</code> properties share the signed <code>i32</code> slider path: values above <code>INT_MAX</code> display negative and editing/stepping clamps/corrupts them, while ranged bounds are cast from floats to signed <code>i32</code>.",
+    code: "case U32: temp = (i32)*(u32*)prop.value; ... comboSliderInt(&temp, ...); ... *(u32*)prop.value = (u32)temp;",
+    fix: "Use a u32-aware numeric editor/range path or a 64-bit numeric editor for unsigned properties."
+  },
+  {
+    id: "HOR-540", sev: "medium", cat: "Text input",
+    title: "Text inputs treat any mouse button as left-button selection interaction",
+    file: "src/text_input_state.cpp, src/multiline_text_input_state.cpp", lines: "85-156; 1923-2009",
+    desc: "The general MouseDown/MouseUp/MouseMove selection and caret handling checks only the event type. Right/middle click or drag inside an active editor moves the caret, starts selection, captures the mouse, and can trigger AutoSelectAll on MouseUp; only double/triple-click branches check for the left button.",
+    code: "if (ev.type == InputEvent::Type::MouseDown) { ... capture ... }\nelse if (ev.type == MouseUp) { ... AutoSelectAll ... }",
+    fix: "Require <code>ev.mouse.button == MouseButton::Left</code> for all single-line/multiline selection and drag paths."
+  },
+  {
+    id: "HOR-541", sev: "medium", cat: "Text input",
+    title: "Text editors do not cancel mouse selection drags on WindowLostFocus",
+    file: "src/text_input_state.cpp, src/multiline_text_input_state.cpp, src/textinput_widget.cpp, src/multiline_text_input_widget.cpp", lines: "54-156; 1914-2009; 96; 55",
+    desc: "Neither editor state handles <code>WindowLostFocus</code>. If focus is lost while dragging a selection, <code>mouseDown</code>/<code>selectingWithMouse</code> and the widget capture id remain set; on refocus the next MouseMove continues selecting without a held button and capture ownership stays stale.",
+    code: "processEvent(...) { ... handles MouseDown/MouseUp/MouseMove/Text/Key only ... }",
+    fix: "On <code>WindowLostFocus</code>, clear drag/selection flags, release OS capture and clear owned <code>widget.captureId</code>."
+  },
+  {
+    id: "HOR-542", sev: "medium", cat: "Multiline editor",
+    title: "Multiline maxTextLength and flags are not refreshed while the editor stays active",
+    file: "src/multiline_text_input_widget.cpp", lines: "231-237, 320-324, 753-757",
+    desc: "State geometry is refreshed every active frame, but <code>maxTextLength</code> and <code>flags</code> are only assigned inside the focus/edit-now setup block. Changing buffer size or flags (word wrap, line numbers, spaces-on-tab) while focused leaves the editor using stale constraints until refocus.",
+    code: "if (state.editNow) { ... state.maxTextLength = maxLength - 1; state.flags = flags; }",
+    fix: "Update <code>maxTextLength</code> and <code>flags</code> every frame while <code>state.id == ctx-&gt;id</code>."
+  },
+  {
+    id: "HOR-543", sev: "low", cat: "Renderer & fonts",
+    title: "Renderer rejects text that exactly fits the remaining draw text buffer",
+    file: "src/renderer.cpp", lines: "2937-2945",
+    desc: "<code>addUtf8TextToBuffer</code> rejects when <code>position + sizeBytes + 1 &gt;= buffer.size()</code>. An exact fit (including the NUL terminator) is valid but returns null, causing the entire text draw command to be dropped.",
+    code: "if (currentWindowContext->textBufferPosition + sizeBytes + 1 >= (u32)currentWindowContext->textBuffer.size()) return nullptr;",
+    fix: "Reject only when the required size is strictly greater than the buffer capacity, using overflow-safe arithmetic."
+  },
+  {
+    id: "HOR-544", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Lottie track matte ignores non-shape matte source layers",
+    file: "src/lottie_player_widget.cpp", lines: "3083-3104",
+    desc: "Matte collection only runs when the matte layer is a shape layer (<code>type == 4</code>) and only collects <code>matteLayer.shapes</code>. A valid solid or precomp matte source produces empty matte contours, so the target layer is hidden instead of being masked.",
+    code: "if (... && matteLayer.type == 4) { collectGeometry(matteLayer.shapes, ...); }\nif (matteContours.empty()) break;",
+    fix: "Build matte contours for supported solid/precomp sources (transformed to matte matrix) before deciding the matte is missing."
+  },
+  {
+    id: "HOR-545", sev: "low", cat: "Plotting",
+    title: "Plot3D scatter downsampling drops the final sample",
+    file: "src/plot3d_widget.cpp", lines: "469-479",
+    desc: "The 3D scatter loop steps by <code>step</code> and never appends <code>series.points[count - 1]</code> when it is not on a step index, unlike the 3D line branch and the fixed 2D plot scatter path.",
+    code: "for (u32 i = 0; i < series.count; i += step) plot3dAddPoint(...);",
+    fix: "After the loop, add the final point when <code>series.count &gt; 0 &amp;&amp; (series.count - 1) % step != 0</code>."
+  },
+  {
+    id: "HOR-546", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Sequencer push-mode frame snap moves segment on zero-delta drag",
+    file: "src/sequencer_widget.cpp", lines: "682-703, 900-950",
+    desc: "The non-push path explicitly skips snapping when <code>rawDelta == 0</code>, but push mode has no such guard. If Snap to Frames is enabled and the segment starts off-grid, returning the mouse to the original position (raw delta zero) still snaps the segment to the grid, changing its start/end.",
+    code: "if (state.snapToFrames && state.frameRate > 0.0f) { ... delta += snappedStart - desiredStart; ... }",
+    fix: "Skip frame snapping when <code>rawDelta == 0</code> (or when the computed snapped delta is effectively zero) to preserve the original segment time."
+  },
+  {
+    id: "HOR-547", sev: "low", cat: "Widgets",
+    title: "Markdown plaintext copy inserts a space into words hard-split across lines",
+    file: "src/md_render_widget.cpp", lines: "1606-1630, 2126-2135",
+    desc: "Plaintext copying inserts a space between lines when <code>hardBreak</code> is false and the previous output does not end in whitespace. Long words split by <code>markdownFitPrefix</code> also produce a continuation line with <code>hardBreak == false</code>, so copying splits “abcdef” into “abcde f”.",
+    code: "if (line.hardBreak) out += \"\\n\"; else if (!out.empty() && out.back() != ' ' && out.back() != '\\n') out += ' ';",
+    fix: "Only insert a space when the wrap actually consumed a whitespace token; hard-split word continuations should concatenate without a space."
+  },
+  {
+    id: "HOR-548", sev: "low", cat: "Timeline & flowgraph",
+    title: "Disabled flowgraph keeps advancing flow animation and requesting repaints",
+    file: "src/flowgraph_widget.cpp", lines: "971-977, 994",
+    desc: "Flow animation time is advanced and <code>forceRepaint()</code> is called before the widget disabled state is captured. A disabled flowgraph with playback active keeps animating and repainting every frame, unlike animation editor/sequencer/profiler playback guards.",
+    code: "if (state->flowAnimationPlaying) { state->flowAnimationTime += dt; forceRepaint(); }\n... bool widgetDisabled = ctx->widget.disabled;",
+    fix: "Check <code>widgetGetDisabled()</code> before advancing animation/forcing repaint."
+  },
+  {
+    id: "HOR-549", sev: "medium", cat: "Tables & overlay",
+    title: "Hidden overlay toolbar reopens its dropdown automatically when shown again",
+    file: "src/overlay_toolbar_widget.cpp", lines: "1044-1067, 1478-1479, 1507-1510",
+    desc: "The hidden-toolbar early return does not clear <code>openDropdownId</code>/<code>openDropdownRect</code>. If a dropdown was open when the toolbar was hidden or skipped for a frame, showing it again still matches the stored open id and opens the popup without a click.",
+    code: "if (!toolbar->visible) { ... return false; } // openDropdownId not cleared",
+    fix: "Clear <code>openDropdownId</code> and <code>openDropdownRect</code> when a toolbar is hidden or not begun for a frame."
+  },
+  {
+    id: "HOR-550", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Cancelling an animation-editor key or tangent drag with Esc does not emit changeEnded",
+    file: "src/animation_editor_widget.cpp", lines: "2492-2505",
+    desc: "Esc cancels the drag and clears <code>dragType</code>, but does not set <code>ctx-&gt;widget.changeEnded = true</code>. The MouseUp/focus-loss finalization paths are bypassed, so undo-history consumers never receive change-ended for the cancelled drag.",
+    code: "case KeyCode::Esc: animationEditorClearSelection(*state); runtime.dragType = None; ... changed = true;",
+    fix: "Set <code>changeEnded</code> when cancelling an active Keys/Tangent drag before clearing drag state."
+  },
+  {
+    id: "HOR-551", sev: "medium", cat: "Theme & atlas",
+    title: "JSON theme parse failure returns a builtin theme instead of null",
+    file: "backends/json_theme_loader.cpp", lines: "510-530",
+    desc: "On JSON parse failure / empty file, <code>loadThemeFromJson</code> creates and returns a builtin theme instead of returning null. Callers checking <code>if (!theme)</code> treat failed loads as successful and the returned theme stays registered for cleanup, contrary to the documented error contract.",
+    code: "if (!reader.parse(...)) return createBuiltinTheme(contextGetSettings().defaultAtlasSize);",
+    fix: "Destroy any allocated theme and return <code>nullptr/0</code> on parse/validation failure, matching the other error paths."
+  },
+  {
+    id: "HOR-552", sev: "medium", cat: "Widgets",
+    title: "Button outside MouseDown clears capture owner even when another widget owns capture",
+    file: "src/button_widget.cpp", lines: "524-538, 540-548",
+    desc: "When a MouseDown is outside a button that is currently focused (or whose id happens to equal focus) the outside branch clears <code>captureId = 0</code> whenever <code>id == focusedId || id == captureId</code>, even if a different widget B already captured the mouse earlier in the same frame. B then loses its release/click/drag.",
+    code: "if (ctx->id == focusedId || ctx->id == captureId) { ... ctx->widget.captureId = 0; }",
+    fix: "Only clear <code>captureId</code> when it equals <code>ctx-&gt;id</code>; clear focus state independently."
+  },
+  {
+    id: "HOR-553", sev: "medium", cat: "Timeline & flowgraph",
+    title: "JSON flowgraph load preserves stale links when nodes are replaced without a links field",
+    file: "backends/json_flowgraph_state.cpp", lines: "311-360",
+    desc: "After the loader was changed to preserve absent fields, if JSON contains <code>nodes</code> but omits <code>links</code>, <code>loaded.links</code> keeps links from the previous state that may reference old node indices or old slot counts. The resulting graph can contain invalid links.",
+    code: "std::vector<FlowGraphLink> links = loaded.links;\nif (root.isMember(\"links\")) { ... } // absent links kept against new nodes",
+    fix: "When <code>nodes</code> is replaced and <code>links</code> is absent, clear links or revalidate preserved links against the new node/slot structure."
+  },
+  {
+    id: "HOR-554", sev: "medium", cat: "Tables & overlay",
+    title: "Starting a column resize permanently marks every column userResized",
+    file: "src/table_widget.cpp", lines: "226-234",
+    desc: "<code>startColumnResize</code> freezes all columns by setting <code>userResized = true</code> for every column. Later <code>tableColumnSetup</code> calls skip sizing/fill-weight/stretch setup for any <code>userResized</code> column, so programmatic column setup is permanently ignored after a single resize gesture.",
+    code: "for (auto& column : persistent.columns) { column.specifiedSize = ...; column.userResized = true; }",
+    fix: "Use a separate freeze state for non-dragged columns, or set <code>userResized</code> only for the resized column and its absorber."
+  },
+  {
+    id: "HOR-555", sev: "low", cat: "Tables & overlay",
+    title: "BordersV-only table switches inner vertical line color on rows after the first",
+    file: "src/table_widget.cpp", lines: "998-1045",
+    desc: "In the body vertical-border pass, the <code>BordersV</code>-only rightmost-line path sets <code>outerVColor</code> inside the row loop and never restores <code>innerVColor</code> for the next row. With distinct inner/outer colors, rows after the first draw inner separators using the outer color.",
+    code: "for rows { ... if (!innerOnly && !hasOuter) { cmdSetLineStyle(LineStyle(outerVColor, 1)); ... } }",
+    fix: "Restore the inner vertical line style at the start of each row or after drawing the rightmost outer line."
+  },
+  {
+    id: "HOR-556", sev: "medium", cat: "Widgets",
+    title: "Disabled menu bar item can still take the active-menu switch path",
+    file: "src/menu_widget.cpp", lines: "103-120",
+    desc: "While another main menu is active, moving over any other main menu item executes the hover-switch block setting <code>pressed</code>/<code>menuItemChosen</code> and opening it. It does not check <code>ctx-&gt;widget.disabled</code>, so a disabled menu bar item can still be activated.",
+    code: "if (ctx->activeMenuBarItemWidgetId && ... && clippedRect.contains(ctx->mousePosition)) { ctx->widget.pressed = true; ctx->menuItemChosen = true; }",
+    fix: "Guard the active-menu switch block with <code>!ctx-&gt;widget.disabled</code>."
+  },
+  {
+    id: "HOR-557", sev: "low", cat: "Widgets",
+    title: "List row-height calculation omits widget vertical padding when lineHeight is zero",
+    file: "src/list_widget.cpp", lines: "26-28",
+    desc: "When <code>settings.lineHeight == 0</code>, list virtual height uses only theme/font height, while <code>selectable()</code> lays rows out through <code>addWidget</code> which adds <code>widgetGetPadding().y * 2</code>. The total/virtual content height is too small, clipping/limiting scroll range for the last row and mis-sizing the scrollbar.",
+    code: "itemHeight = fmaxf(bodyState.height, fnt ? fnt->getMetrics().height / scale : 16.0f) * scale;",
+    fix: "Mirror the addWidget/selectable row height formula including widget vertical padding."
+  },
+  {
+    id: "HOR-558", sev: "low", cat: "Widgets",
+    title: "Check/radio/toggle label text rect keeps full widget width after leading bullet offset",
+    file: "src/check_widget.cpp, src/radio_widget.cpp, src/toggle_widget.cpp", lines: "143-149; 118-124; 129-135",
+    desc: "Label text rects are shifted right by bullet/track width + spacing but keep the full widget width, extending past the widget right edge by that offset. In constrained same-line widths, text can overlap the next widget or bypass clipping.",
+    code: "Rect(text rect) x += bulletWidth + spacing; width = widget.rect.width;",
+    fix: "Set text rect width to the remaining width from the shifted x to <code>widget.rect.right()</code>, clamped at zero."
+  },
+  {
+    id: "HOR-559", sev: "medium", cat: "Backends",
+    title: "SDL3 startTextInput does nothing when window argument is null",
+    file: "backends/sdl3_input.cpp", lines: "344-363",
+    desc: "<code>startTextInput</code> only calls SDL when its <code>window</code> argument is non-null. Horus callers pass <code>lastHoveredNativeWindow</code>, which is null until a mouse event/enter arrives; focusing a text input via keyboard/programmatic edit before any hover never starts IME/text input and does not stop the previous tracked window.",
+    code: "if (window) { ... SDL_StartTextInput(...); } // no else; null window skipped",
+    fix: "Fall back to the focused/current SDL window when the argument is null and stop any previously tracked text input window."
+  },
+  {
+    id: "HOR-560", sev: "medium", cat: "Widgets",
+    title: "Object reference editor box width ignores same-line consumed width",
+    file: "src/object_ref_editor_widget.cpp", lines: "73-75",
+    desc: "<code>boxWidthPx</code> is derived from full <code>ctx-&gt;layout.width</code> without subtracting space consumed by preceding widgets in same-line mode, and can go negative when buttons exceed available width. This overflows the row and places target/clear buttons outside the layout.",
+    code: "f32 boxWidthPx = ctx->layout.width - btnSizePx * (*outObject ? 2 : 1); widgetSetNextWidth(boxWidthPx / ctx->scale);",
+    fix: "Subtract consumed same-line width (matching other same-line aware widgets) and clamp the remaining body width to a non-negative value."
+  },
+  {
+    id: "HOR-561", sev: "medium", cat: "Inspector & color picker",
+    title: "Color picker and combo slider drag cancellation release OS capture but leave widget.captureId set",
+    file: "src/color_picker_popup.cpp, src/comboslider_widget.cpp", lines: "219-226, 374-383, 434-444; 620-623",
+    desc: "Cancellation paths for color picker SV/hue/alpha drags and combo slider drags call <code>windowReleaseCapture()</code> without clearing <code>ctx-&gt;widget.captureId</code> (and the picker does not clear the matching capture owner when it equals its id). The stale capture id makes the next frame treat the widget as still pressed and blocks other widgets with foreign capture.",
+    code: "if (captureId == id || captureId == 0) windowReleaseCapture(); // captureId not zeroed",
+    fix: "Clear <code>ctx-&gt;widget.captureId</code> when releasing capture owned by the cancelled drag (matching the combo slider final release path)."
   }
 ];
 
@@ -5639,7 +5895,39 @@ const FIXED_NOTES = {
   "HOR-526": "SDL3 setCursor bounds-checks the cursor enum before indexing the cursor array.",
   "HOR-527": "SDL3 startTextInput stops text input on the previously active window before switching.",
   "HOR-528": "OpenGL backend sets getGfxApiName on init and clears it on shutdown.",
-  "HOR-529": "JSON docking loader reads optional closed-window fields with existing defaults."
+  "HOR-529": "JSON docking loader reads optional closed-window fields with existing defaults.",
+  "HOR-530": "Dock preview tint colors are initialized to white in both preview paths before reading optional theme settings.",
+  "HOR-531": "Layout padding is scaled by UI scale in layoutBegin.",
+  "HOR-532": "Table row boundary hit tests convert the mouse Y into scrolled body content coordinates.",
+  "HOR-533": "mouseCursorDestroy clears a matching custom cursor and falls back to the arrow cursor.",
+  "HOR-534": "DockNode::dockingTabSpaceIndex defaults to ~0 instead of 0 so the first tab index is not mistaken for the spacer.",
+  "HOR-535": "widgetSetNextFocused queues focus for the next widget and addWidget applies it after disabled state is known.",
+  "HOR-536": "Window hiding defers detach/delete side effects to deferred deletion so showing again in the same frame cancels the hide.",
+  "HOR-537": "Text input limits enforce UTF-8 byte budgets and multiline resyncs its model if writeback truncates the caller buffer.",
+  "HOR-538": "Multiline visual layout uses the resolved fallback font consistently with drawing.",
+  "HOR-539": "Inspector U32 properties use the unsigned-safe numeric text input path instead of signed i32 sliders.",
+  "HOR-540": "Single-line and multiline text selection/caret mouse paths require the left mouse button.",
+  "HOR-541": "Text editors cancel selection drags on WindowLostFocus and release owned OS/widget capture.",
+  "HOR-542": "Multiline maxTextLength and flags are refreshed every active frame while the editor id matches the current widget.",
+  "HOR-543": "Renderer draw-text buffer checks exact fit with overflow-safe capacity arithmetic.",
+  "HOR-544": "Lottie matte contour collection supports shape, solid and precomp matte source layers.",
+  "HOR-545": "Plot3D scatter appends the final sample when it is not on a step index.",
+  "HOR-546": "Sequencer push-mode frame snapping leaves zero raw delta unmodified.",
+  "HOR-547": "Markdown plaintext copy inserts a space only for soft wraps that consumed whitespace, not hard-split words.",
+  "HOR-548": "Flowgraph animation updates are skipped while the widget is disabled.",
+  "HOR-549": "Overlay toolbars clear open dropdown state when hidden or when not begun in the current frame.",
+  "HOR-550": "Animation editor Esc cancels active key/tangent drags and emits changeEnded.",
+  "HOR-551": "JSON theme loader returns null instead of a builtin theme when parsing fails.",
+  "HOR-552": "Button outside MouseDown/MouseUp clears focus and capture independently and only clears capture owned by the button.",
+  "HOR-553": "JSON flowgraph loader clears preserved links when nodes are replaced without a links field.",
+  "HOR-554": "Table column resize marks only the dragged column and absorber as userResized.",
+  "HOR-555": "Table vertical-border pass restores the inner vertical line color at the start of each row.",
+  "HOR-556": "Disabled menu bar items cannot take the active-menu hover/switch path.",
+  "HOR-557": "List row height includes widget vertical padding when lineHeight is zero.",
+  "HOR-558": "Check/radio/toggle label text rects clip their width to the remaining space after the leading bullet/track offset.",
+  "HOR-559": "SDL3 startTextInput falls back to the focused/current window and stops the previously tracked text input window.",
+  "HOR-560": "Object reference editor subtracts same-line consumed width and clamps its box width to a non-negative value.",
+  "HOR-561": "Color picker and combo slider drag cancellation clears owned widget.captureId along with OS capture."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

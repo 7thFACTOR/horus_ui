@@ -222,7 +222,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				ctx->widget.pressed = false;
 
 				if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+				{
+					ctx->widget.captureId = 0;
 					windowReleaseCapture();
+				}
 			}
 		}
 		else
@@ -379,7 +382,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 		ctx->widget.pressed = false;
 
 		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
 	}
 
 	bool hueChanged = false;
@@ -440,7 +446,10 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 		ctx->widget.pressed = false;
 
 		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
 	}
 
 	auto clampedHsv = hsv;

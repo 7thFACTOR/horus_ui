@@ -3016,6 +3016,107 @@ static Matrix2D getLayerChainMatrix(
 	return localMatrix;
 }
 
+static void collectLayerContentContours(
+	const LottieAnimationData* animation,
+	const LottieLayer& layer,
+	f32 frame,
+	const Matrix2D& matrix,
+	std::vector<LottieContour>& out,
+	std::vector<size_t>& activeAssets,
+	u32 depth);
+
+static void collectLayerListContours(
+	const LottieAnimationData* animation,
+	const std::vector<LottieLayer>& layers,
+	f32 frame,
+	const Matrix2D& baseMatrix,
+	std::vector<LottieContour>& out,
+	std::vector<size_t>& activeAssets,
+	u32 depth)
+{
+	if (depth > lottieMaxRenderDepth)
+		return;
+
+	for (size_t i = layers.size(); i-- > 0;)
+	{
+		const LottieLayer& layer = layers[i];
+
+		if (layer.hidden || layer.isMatteSource)
+			continue;
+
+		if (frame < layer.ip || frame >= layer.op)
+			continue;
+
+		if (layer.type == 3)
+			continue;
+
+		f32 opacity = 1.0f;
+		Matrix2D localMatrix = getLayerChainMatrix(layers, i, frame, opacity, 0);
+
+		if (opacity <= 0.001f)
+			continue;
+
+		Matrix2D matrix = matMul(baseMatrix, localMatrix);
+		collectLayerContentContours(animation, layer, frame, matrix, out, activeAssets, depth);
+	}
+}
+
+static void collectLayerContentContours(
+	const LottieAnimationData* animation,
+	const LottieLayer& layer,
+	f32 frame,
+	const Matrix2D& matrix,
+	std::vector<LottieContour>& out,
+	std::vector<size_t>& activeAssets,
+	u32 depth)
+{
+	if (depth > lottieMaxRenderDepth)
+		return;
+
+	if (layer.type == 4)
+	{
+		collectGeometry(layer.shapes, matrix, frame, out, 0);
+	}
+	else if (layer.type == 1)
+	{
+		if (layer.solidWidth <= lottieMinDistance || layer.solidHeight <= lottieMinDistance)
+			return;
+
+		LottieContour contour;
+		contour.points.push_back(matApplyPoint(matrix, Point(0.0f, 0.0f)));
+		contour.points.push_back(matApplyPoint(matrix, Point(layer.solidWidth, 0.0f)));
+		contour.points.push_back(matApplyPoint(matrix, Point(layer.solidWidth, layer.solidHeight)));
+		contour.points.push_back(matApplyPoint(matrix, Point(0.0f, layer.solidHeight)));
+		contour.closed = true;
+		out.push_back(contour);
+	}
+	else if (layer.type == 0)
+	{
+		auto assetIter = animation->assetIndexById.find(layer.refId);
+
+		if (assetIter == animation->assetIndexById.end())
+			return;
+
+		const size_t assetIndex = assetIter->second;
+
+		if (std::find(activeAssets.begin(), activeAssets.end(), assetIndex) != activeAssets.end())
+			return;
+
+		const LottieAsset& asset = animation->assets[assetIndex];
+		f32 childFrame = frame;
+
+		if (fabsf(layer.st) > lottieMinDistance)
+			childFrame -= layer.st;
+
+		if (fabsf(layer.sr - 1.0f) > lottieMinDistance)
+			childFrame /= layer.sr;
+
+		activeAssets.push_back(assetIndex);
+		collectLayerListContours(animation, asset.layers, childFrame, matrix, out, activeAssets, depth + 1);
+		activeAssets.pop_back();
+	}
+}
+
 static void drawSolidLayer(const LottieLayer& layer, const Matrix2D& matrix, f32 alpha)
 {
 	if (layer.solidWidth <= lottieMinDistance || layer.solidHeight <= lottieMinDistance)
@@ -3087,13 +3188,14 @@ static void renderLayers(
 
 				const LottieLayer& matteLayer = layers[i - 1];
 
-				if (!matteLayer.hidden && frame >= matteLayer.ip && frame < matteLayer.op && matteLayer.type == 4)
+				if (!matteLayer.hidden && frame >= matteLayer.ip && frame < matteLayer.op
+					&& (matteLayer.type == 4 || matteLayer.type == 1 || matteLayer.type == 0))
 				{
 					f32 matteOpacity = 1.0f;
 					Matrix2D matteLocal = getLayerChainMatrix(layers, i - 1, frame, matteOpacity, 0);
 					Matrix2D matteMatrix = matMul(baseMatrix, matteLocal);
 
-					collectGeometry(matteLayer.shapes, matteMatrix, frame, matteContours, 0);
+					collectLayerContentContours(animation, matteLayer, frame, matteMatrix, matteContours, activeAssets, depth + 1);
 				}
 
 				// alpha/luma matte with a missing or unsupported source hides the target

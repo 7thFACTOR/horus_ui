@@ -1030,6 +1030,16 @@ void overlayToolbarsEnd()
 		}
 	}
 
+	// a toolbar that was hidden or not drawn this frame must not keep a dropdown open
+	for (auto& toolbar : ctx->overlayToolbars.toolbars)
+	{
+		if (toolbar.lastBegunFrame != ctx->frameCount)
+		{
+			toolbar.openDropdownId.clear();
+			toolbar.openDropdownRect = Rect();
+		}
+	}
+
 	ctx->overlayToolbars.overlayActive = false;
 }
 
@@ -1043,6 +1053,9 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 
 	if (!toolbar->visible)
 	{
+		toolbar->openDropdownId.clear();
+		toolbar->openDropdownRect = Rect();
+
 		bool wasDragging = toolbar->dragging;
 		toolbar->dragging = false;
 		toolbar->showDockPreview = false;
@@ -1067,6 +1080,7 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 	}
 
 	// Clear elements for immediate mode - rebuild every frame
+	toolbar->lastBegunFrame = ctx->frameCount;
 	toolbar->elements.clear();
 	toolbar->dragPositionUpdated = false;
 

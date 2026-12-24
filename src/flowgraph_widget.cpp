@@ -968,7 +968,7 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 	if (settings.useThemeColors)
 		flowGraphApplyThemeColors(settings);
 
-	if (state->flowAnimationPlaying)
+	if (state->flowAnimationPlaying && !widgetGetDisabled())
 	{
 		f32 deltaTime = (std::max)(ctx->settings.deltaTime, 0.0f);
 

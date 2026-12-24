@@ -190,10 +190,7 @@ bool widgetGetDisabled()
 
 void widgetSetNextFocused()
 {
-	ctx->widget.hovered = true;
-	ctx->widget.pressed = true;
-	ctx->widget.focused = true;
-	ctx->focusChanged = true;
+	ctx->widget.nextFocused = true;
 }
 
 void widgetSetNextFocusable(bool focusable)
@@ -211,6 +208,15 @@ void addWidget(f32 height, bool useLineHeight)
 	ctx->widget.focusable = ctx->widget.nextFocusable;
 	ctx->widget.nextFocusable = false;
 	ctx->widget.hasNextFocusable = false;
+
+	bool requestFocus = ctx->widget.nextFocused;
+	ctx->widget.nextFocused = false;
+
+	if (requestFocus && !ctx->widget.disabled)
+	{
+		ctx->widget.focusedId = ctx->id;
+		ctx->focusChanged = true;
+	}
 
 	if (ctx->widget.hasNextHeight)
 		height = ctx->widget.nextHeight * ctx->scale;
@@ -520,6 +526,7 @@ void frameBegin()
 	ctx->widget.hasNextHeight = false;
 	ctx->widget.nextFocusable = false;
 	ctx->widget.hasNextFocusable = false;
+	ctx->widget.nextFocused = false;
 	ctx->widget.nextWidth = 0.0f;
 	ctx->widget.nextHeight = 0.0f;
 	ctx->widget.customWidth = 0.0f;
@@ -574,6 +581,8 @@ void frameBegin()
 
 void deferredDeleteObjects()
 {
+	windowApplyPendingHides();
+
 	for (auto& wnd : ctx->docking.windowsToDelete)
 	{
 		cancelDockingDragForWindow(wnd);
@@ -963,6 +972,14 @@ HMouseCursor mouseCursorCreate(Rgba32* pixels, u32 width, u32 height, u32 hotSpo
 void mouseCursorDestroy(HMouseCursor cursor)
 {
 	ctx->settings.services.deleteCustomCursor(cursor);
+
+	if (ctx->customMouseCursor == cursor)
+	{
+		ctx->customMouseCursor = nullptr;
+
+		if (ctx->mouseCursor == MouseCursorType::Custom)
+			ctx->mouseCursor = MouseCursorType::Arrow;
+	}
 }
 
 void mouseCursorSet(HMouseCursor cursor)
@@ -2053,7 +2070,10 @@ Font* fontGetCurrent(Font* fallback)
 void layoutBegin(const Rect& rect)
 {
 	layoutPush();
-	auto paddedRect = rect.contract(paddingGet(PaddingType::Layout));
+	Point layoutPadding = paddingGet(PaddingType::Layout);
+	layoutPadding.x *= ctx->scale;
+	layoutPadding.y *= ctx->scale;
+	auto paddedRect = rect.contract(layoutPadding);
 	ctx->layout.type = LayoutType::Generic;
 	ctx->layout.savedPosition = paddedRect.topLeft();
 	ctx->layout.width = paddedRect.width;

@@ -97,6 +97,9 @@ bool TextInputState::processEvent(const InputEvent& ev)
 			return false;
 		}
 
+		if (ev.mouse.button != MouseButton::Left)
+			return false;
+
 		mouseDown = true;
 		mouseDownOnClear = clearFilterHovered;
 		caretPosition = getCharIndexAtX(ev.mouse.point.x);
@@ -108,7 +111,8 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		computeScrollAmount();
 		windowSetCapture();
 	}
-	else if (ev.type == InputEvent::Type::MouseUp)
+	else if (ev.type == InputEvent::Type::MouseUp
+		&& ev.mouse.button == MouseButton::Left)
 	{
 		computeScrollAmount();
 		windowReleaseCapture();
@@ -152,6 +156,20 @@ bool TextInputState::processEvent(const InputEvent& ev)
 			selectionEnd = caretPosition = chrPos;
 			selectionActive = selectionBegin != selectionEnd;
 			computeScrollAmount();
+		}
+	}
+	else if (ev.type == InputEvent::Type::WindowLostFocus)
+	{
+		mouseDown = false;
+		mouseDownOnClear = false;
+		mouseMoved = false;
+		selectingWithMouse = false;
+		selectionActive = false;
+
+		if (ctx->widget.captureId == id)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
 		}
 	}
 
@@ -581,19 +599,20 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 
 				if (!utf32Str.empty())
 				{
-					size_t selectedCount = 0;
+					i32 textSize = (i32)text.size();
+					i32 startSel = 0;
+					i32 endSel = 0;
 
 					if (selectionActive)
 					{
-						i32 textSize = (i32)text.size();
-						i32 startSel = std::max(0, std::min(std::min(selectionBegin, selectionEnd), textSize));
-						i32 endSel = std::max(0, std::min(std::max(selectionBegin, selectionEnd), textSize));
-						selectedCount = (size_t)(endSel - startSel);
+						startSel = std::max(0, std::min(std::min(selectionBegin, selectionEnd), textSize));
+						endSel = std::max(0, std::min(std::max(selectionBegin, selectionEnd), textSize));
 					}
 
-					size_t remaining = text.size() - std::min(selectedCount, text.size());
+					size_t remainingBytes = utf8StringByteLength(text) - utf8StringByteLength(text, startSel, endSel);
+					size_t insertBytes = utf8StringByteLength(utf32Str);
 
-					if (remaining + utf32Str.size() < maxTextLength)
+					if (remainingBytes + insertBytes < maxTextLength)
 					{
 						if (selectionActive)
 							deleteSelection();
@@ -655,8 +674,10 @@ void TextInputState::insertTextAtCaret(const Utf32String& newText)
 		deleteSelection();
 
 	i32 offs = std::max(0, std::min(caretPosition, (i32)text.size()));
+	size_t remainingBytes = utf8StringByteLength(text);
+	size_t insertBytes = utf8StringByteLength(newText);
 
-	if (text.size() + newText.size() < maxTextLength)
+	if (remainingBytes + insertBytes < maxTextLength)
 	{
 		text.insert(text.begin() + offs, newText.begin(), newText.end());
 		caretPosition += newText.size();

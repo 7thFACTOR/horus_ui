@@ -126,12 +126,13 @@ bool toggle(const char* label, bool* value)
 	{
 		ctx->renderer.cmdSetColor(bodyElemState->textColor);
 		ctx->renderer.cmdSetFont(useFont);
+		f32 textX = ctx->widget.rect.x + trackWidthScaled + bulletTextSpacing;
 		ctx->renderer.cmdDrawTextInBox(
 			ctx->widgetLabel.c_str(),
 			Rect(
-				ctx->widget.rect.x + trackWidthScaled + bulletTextSpacing,
+				textX,
 				ctx->widget.rect.y,
-				ctx->widget.rect.width,
+				ctx->widget.rect.right() > textX ? ctx->widget.rect.right() - textX : 0.0f,
 				ctx->widget.rect.height),
 			HAlignType::Left,
 			VAlignType::Center, true);

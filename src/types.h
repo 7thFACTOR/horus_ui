@@ -526,6 +526,7 @@ struct WidgetState
 	bool focusable = false; // whether the current widget can receive keyboard focus
 	bool nextFocusable = false; // whether the next widget can receive keyboard focus
 	bool hasNextFocusable = false; // whether widgetSetNextFocusable was called for the next widget
+	bool nextFocused = false; // whether widgetSetNextFocused was called for the next widget
 	bool nextDisabled = false; // whether the next widget will be disabled
 	Rect rect;
 	Rect hoveredWidgetRect;
@@ -816,6 +817,7 @@ struct DockingState
 
 	std::unordered_map<HNativeWindow, struct DockNode*> rootNativeWindowDockNodes;
 	std::unordered_map<std::string, Window*> windows;
+	std::unordered_set<Window*> pendingHideWindows;
 	std::unordered_set<Window*> windowsToDelete;
 	std::unordered_set<DockNode*> dockNodesToDelete;
 	std::unordered_set<HNativeWindow> nativeWindowsToDelete;
@@ -918,6 +920,7 @@ struct OverlayToolbar
 	OverlayToolbarLayout layout = OverlayToolbarLayout::Horizontal;
 	bool collapsed = false;
 	bool visible = true;
+	u32 lastBegunFrame = 0;
 	bool dragging = false;
 	std::vector<OverlayToolbarElement> elements;
 	u32 stripOrder = 0;

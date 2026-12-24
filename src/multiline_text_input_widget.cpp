@@ -10,6 +10,48 @@
 
 namespace hui
 {
+static void multilineInputLoadText(MultilineTextInputState& state, const char* text)
+{
+	Utf32String fullText;
+	Utf32String currentLine;
+
+	ctx->settings.services.utf8To32(text, fullText);
+	state.lines.clear();
+
+	for (u32 ch : fullText)
+	{
+		if (ch == '\n')
+		{
+			state.lines.push_back(currentLine);
+			currentLine.clear();
+		}
+		else
+		{
+			currentLine.push_back(ch);
+		}
+	}
+
+	state.lines.push_back(currentLine);
+
+	if (state.lines.empty())
+		state.lines.push_back(Utf32String());
+
+	state.totalTextLength = 0;
+
+	for (const auto& line : state.lines)
+		state.totalTextLength += utf8StringByteLength(line);
+
+	if (state.lines.size() > 1)
+		state.totalTextLength += state.lines.size() - 1; // newlines
+
+	state.clampCaretAndSelection();
+	state.visualLines.clear();
+	state.lineVisuals.clear();
+	state.caretVisualLineIndex = (size_t)-1;
+	state.firstDirtyLine = 0;
+	state.forceLayoutUpdate = true;
+}
+
 bool textInputMultiline(
 	const char* id,
 	char* text,
@@ -179,49 +221,17 @@ bool textInputMultiline(
 		state.firstMouseDown = true;
 	}
 
+	if (state.id == ctx->id)
+	{
+		state.maxTextLength = maxLength > 0 ? maxLength - 1 : 0;
+		state.flags = flags;
+	}
+
 	size_t currentTextHash = std::hash<std::string_view>{}(text);
 	if (currentTextHash != state.lastTextHash || state.lines.empty())
 	{
 		state.lastTextHash = currentTextHash;
-		
-		Utf32String fullText;
-		Utf32String currentLine;
-
-		ctx->settings.services.utf8To32(text, fullText);
-		state.lines.clear();
-
-		for (u32 ch : fullText)
-		{
-			if (ch == '\n')
-			{
-				state.lines.push_back(currentLine);
-				currentLine.clear();
-			}
-			else
-			{
-				currentLine.push_back(ch);
-			}
-		}
-
-		state.lines.push_back(currentLine);
-
-		if (state.lines.empty())
-			state.lines.push_back(Utf32String());
-
-		state.totalTextLength = 0;
-
-		for (const auto& line : state.lines)
-			state.totalTextLength += line.size();
-
-		if (state.lines.size() > 1)
-			state.totalTextLength += state.lines.size() - 1; // newlines
-
-		state.clampCaretAndSelection();
-		state.visualLines.clear();
-		state.lineVisuals.clear();
-		state.caretVisualLineIndex = (size_t)-1;
-		state.firstDirtyLine = 0;
-		state.forceLayoutUpdate = true;
+		multilineInputLoadText(state, text);
 		state.textChanged = true;
 		state.undoStack.clear();
 		state.undoTypingActive = false;
@@ -232,9 +242,7 @@ bool textInputMultiline(
 	{
 		state.rect = ctx->widget.rect;
 		state.clipRect = clipRect;
-		state.maxTextLength = maxLength > 0 ? maxLength - 1 : 0;
 		state.selectionActive = false;
-		state.flags = flags;
 
 		if (state.selectAllOnFocus && has(flags, MultilineTextInputFlags::AutoSelectAll))
 		{
@@ -346,7 +354,7 @@ bool textInputMultiline(
 
 	if (state.textChanged || std::abs(state.lastLayoutWidth - effectiveWidth) > 0.5f || state.visualLines.empty() || state.forceLayoutUpdate)
 	{
-		state.computeVisualLines(bodyElemState->font, effectiveWidth, rangeHighlights, rangeHighlightCount, keywords, keywordCount);
+		state.computeVisualLines(font, effectiveWidth, rangeHighlights, rangeHighlightCount, keywords, keywordCount);
 		state.lastLayoutWidth = effectiveWidth;
 	}
 
@@ -364,7 +372,7 @@ bool textInputMultiline(
 		
 		if (std::abs(state.lastLayoutWidth - actualWidth) > 0.5f)
 		{
-			state.computeVisualLines(bodyElemState->font, actualWidth, rangeHighlights, rangeHighlightCount, keywords, keywordCount);
+			state.computeVisualLines(font, actualWidth, rangeHighlights, rangeHighlightCount, keywords, keywordCount);
 			state.lastLayoutWidth = actualWidth;
 			// height might change after re-wrap
 			totalContentHeight = state.visualLines.size() * lineHeight;
@@ -384,7 +392,14 @@ bool textInputMultiline(
 				fullText.push_back('\n');
 		}
 
+		size_t fullByteLength = utf8StringByteLength(fullText);
+
 		ctx->settings.services.utf32To8NoAlloc(fullText.data(), (u32)fullText.size(), text, maxLength);
+
+		// keep the editor model in sync with the caller buffer if the value had to be truncated
+		if (maxLength > 0 && fullByteLength >= maxLength)
+			multilineInputLoadText(state, text);
+
 		state.lastTextHash = std::hash<std::string_view>{}(text);
 	}
 

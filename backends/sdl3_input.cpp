@@ -350,13 +350,23 @@ static void startTextInput(HNativeWindow window, const Rect& imeRect, i32 cursor
 	rc.w = imeRect.width;
 	rc.h = imeRect.height;	
 
+	SDL_Window* newTextInputWindow = nullptr;
+
 	if (window)
+		newTextInputWindow = ((SdlWindowProxy*)window)->sdlWindow;
+	else if (sdl3InputContext->focusedWindow)
+		newTextInputWindow = sdl3InputContext->focusedWindow->sdlWindow;
+	else if (sdl3InputContext->currentWindow)
+		newTextInputWindow = sdl3InputContext->currentWindow->sdlWindow;
+
+	if (sdl3InputContext->textInputWindow && sdl3InputContext->textInputWindow != newTextInputWindow)
 	{
-		SDL_Window* newTextInputWindow = ((SdlWindowProxy*)window)->sdlWindow;
+		SDL_StopTextInput(sdl3InputContext->textInputWindow);
+		sdl3InputContext->textInputWindow = nullptr;
+	}
 
-		if (sdl3InputContext->textInputWindow && sdl3InputContext->textInputWindow != newTextInputWindow)
-			SDL_StopTextInput(sdl3InputContext->textInputWindow);
-
+	if (newTextInputWindow)
+	{
 		sdl3InputContext->textInputWindow = newTextInputWindow;
 		SDL_SetTextInputArea(sdl3InputContext->textInputWindow, &rc, cursorOffset);
 		SDL_StartTextInput(sdl3InputContext->textInputWindow);

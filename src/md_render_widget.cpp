@@ -64,6 +64,7 @@ struct MarkdownLine
 	f32 baseline = 0; /// the baseline offset from the top of the line
 	f32 bulletX = 0;
 	bool hardBreak = false; /// the line starts a new block, used to insert newlines when copying plain text
+	bool wrapAtSpace = false; /// the line started after a soft wrap that consumed a whitespace token
 	bool bullet = false; /// draw a list bullet at bulletX
 	bool task = false; /// draw a task checkbox at bulletX
 	bool taskChecked = false;
@@ -1580,8 +1581,11 @@ static void markdownLayoutBlock(
 
 		if (hasContent && x + spaceWidth + token.width > maxWidth + 0.5f)
 		{
+			bool wrappedAtSpace = hasPendingSpace;
+
 			flushLine();
 			beginLine();
+			line.wrapAtSpace = wrappedAtSpace;
 			hasPendingSpace = false;
 			pendingWidth = 0;
 		}
@@ -2130,7 +2134,7 @@ static std::string markdownPlainText(const MarkdownWidgetState& state, u32 selec
 					// the space that caused a soft wrap is not part of the runs, put it back
 					if (line.hardBreak)
 						out += '\n';
-					else if (!out.empty() && out.back() != ' ' && out.back() != '\n')
+					else if (line.wrapAtSpace && !out.empty() && out.back() != ' ' && out.back() != '\n')
 						out += ' ';
 				}
 

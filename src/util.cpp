@@ -643,6 +643,34 @@ i32 utf8ByteOffsetToCharIndex(const char* text, i32 byteOffset)
 	return charIndex;
 }
 
+u32 utf8GlyphByteLength(u32 glyphCode)
+{
+	if (glyphCode <= 0x7F)
+		return 1;
+
+	if (glyphCode <= 0x7FF)
+		return 2;
+
+	if (glyphCode <= 0xFFFF)
+		return 3;
+
+	return 4;
+}
+
+size_t utf8StringByteLength(const Utf32String& str, size_t begin, size_t end)
+{
+	if (begin >= str.size())
+		return 0;
+
+	end = std::min(end, str.size());
+	size_t total = 0;
+
+	for (size_t i = begin; i < end; ++i)
+		total += utf8GlyphByteLength(str[i]);
+
+	return total;
+}
+
 void drawTimeCursor(f32 x, const Rect& rulerRect, f32 canvasBottom, const Color& color, f32 lineWidth)
 {
 	f32 scale = ctx->scale;

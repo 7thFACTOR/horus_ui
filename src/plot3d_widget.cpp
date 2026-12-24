@@ -476,6 +476,9 @@ static void plot3dCollectSeriesPrimitives(
 			for (u32 i = 0; i < series.count; i += step)
 				plot3dAddPoint(primitives, camera, series.points[i], series.color, size);
 
+			if (series.count > 0 && (series.count - 1) % step != 0)
+				plot3dAddPoint(primitives, camera, series.points[series.count - 1], series.color, size);
+
 			break;
 		}
 

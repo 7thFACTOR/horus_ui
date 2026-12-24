@@ -115,12 +115,13 @@ bool radio(const char* label, i32* currentRadioValue, i32 thisValue)
 	{
 		ctx->renderer.cmdSetColor(radioBodyElemState->textColor);
 		ctx->renderer.cmdSetFont(useFont);
+		f32 textX = ctx->widget.rect.x + markWidthScaled + bulletTextSpacing;
 		ctx->renderer.cmdDrawTextInBox(
 			ctx->widgetLabel.c_str(),
 			Rect(
-				ctx->widget.rect.x + markWidthScaled + bulletTextSpacing,
+				textX,
 				ctx->widget.rect.y,
-				ctx->widget.rect.width,
+				ctx->widget.rect.right() > textX ? ctx->widget.rect.right() - textX : 0.0f,
 				ctx->widget.rect.height),
 			HAlignType::Left,
 			VAlignType::Center);

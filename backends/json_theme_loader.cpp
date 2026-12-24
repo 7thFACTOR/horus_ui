@@ -519,7 +519,7 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 		setErrorText(errorTextBuffer, errorTextBufferSize, reader.getFormattedErrorMessages().c_str());
 		// delete the empty theme created before
 		themeDestroy(theme);
-		return createBuiltinTheme(contextGetSettings().defaultAtlasSize);
+		return 0;
 	}
 
 	if (!root.isObject())

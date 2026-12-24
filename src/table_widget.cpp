@@ -230,8 +230,13 @@ static void startColumnResize(TableState& state, u32 columnIndex, u32 absorbInde
 		column.specifiedSize = column.width / scale;
 		column.isFillRemaining = false;
 		column.isStretchable = false;
-		column.userResized = true;
 	}
+
+	if (columnIndex < persistent.columns.size())
+		persistent.columns[columnIndex].userResized = true;
+
+	if (absorbIndex < persistent.columns.size())
+		persistent.columns[absorbIndex].userResized = true;
 
 	inputEventCancel();
 }
@@ -858,6 +863,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		{
 			f32 currentX = state.tableRect.x;
 			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * scale;
+			f32 contentMouseY = ctx->mousePosition.y + (persistent.lastBodyStartY - persistent.lastBodyContentStartY);
 
 			for (u32 i = 0; i < persistent.columns.size(); i++)
 			{
@@ -879,7 +885,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 						persistent.lastRowSeparators,
 						persistent.lastRowColspanBoundaries,
 						persistent.lastBodyContentStartY,
-						ctx->mousePosition.y,
+						contentMouseY,
 						i + 1))
 					continue;
 
@@ -1005,6 +1011,8 @@ void tableEnd()
 				// draw vertical lines for each row
 				for (u32 rowIdx = 0; rowIdx < state.rowSeparators.size() + 1; rowIdx++)
 				{
+					ctx->renderer.cmdSetLineStyle(LineStyle(innerVColor, 1.0f));
+
 					// start the band at the previous row's separator so the
 					// extra final band stays zero-height (otherwise it would
 					// re-draw skipped colspan lines over the whole body)
@@ -1090,6 +1098,7 @@ void tableEnd()
 		{
 			f32 currentX = state.tableRect.x;
 			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * ctx->scale;
+			f32 contentMouseY = ctx->mousePosition.y + (state.bodyStartY - state.bodyContentStartY);
 
 			for (u32 i = 0; i < persistent.columns.size(); i++)
 			{
@@ -1131,7 +1140,7 @@ void tableEnd()
 						state.rowSeparators,
 						state.rowColspanBoundaries,
 						state.bodyContentStartY,
-						ctx->mousePosition.y,
+						contentMouseY,
 						i + 1))
 				{
 					ctx->mouseCursor = MouseCursorType::Arrow;

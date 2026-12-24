@@ -100,7 +100,8 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 		mouseDownOnlyButtonBehavior();
 		auto thisMenuItemId = ctx->id;
 
-		if (ctx->activeMenuBarItemWidgetId
+		if (!ctx->widget.disabled
+			&& ctx->activeMenuBarItemWidgetId
 			&& ctx->activeMenuBarItemWidgetId != thisMenuItemId
 			&& ctx->activeMenuBarId == ctx->currentMenuBarId)
 		{

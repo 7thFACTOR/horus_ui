@@ -4295,7 +4295,7 @@ void drawDockPreview(Window* window, const Rect& windowRect)
 
 	auto& windowElem = ctx->theme->getElement(WidgetElementId::WindowBody).normalState();
 
-	Color tintColor;
+	Color tintColor = Color::white;
 
 	if (ctx->settings.dockingStyle == DockingGuidesStyle::NativeWindows)
 	{
@@ -4340,8 +4340,8 @@ void drawDockingOverlay(HNativeWindow window, const Rect& windowRect)
 		return;
 
 	auto& windowElem = ctx->theme->getElement(WidgetElementId::WindowBody).normalState();
-	Color tintColor;
-
+	Color tintColor = Color::white;
+	
 	auto tintColorStr = hui::themeGetUserSetting(ctx->theme, "dockPreviewInsideWindowsColorTint");
 
 	if (tintColorStr && strcmp(tintColorStr, ""))

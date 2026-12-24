@@ -353,6 +353,9 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 			}
 		}
 
+		if (root.isMember("nodes") && !root.isMember("links"))
+			links.clear();
+
 		loaded.pan = pointFromJson(root["pan"], loaded.pan);
 		loaded.zoom = (std::max)(0.001f, root.get("zoom", loaded.zoom).asFloat());
 		loaded.snapToGrid = root.get("snapToGrid", loaded.snapToGrid).asBool();

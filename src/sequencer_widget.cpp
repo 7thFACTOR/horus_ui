@@ -680,7 +680,7 @@ static bool sequencerApplyPushDelta(
 	}
 
 	// snap the dragged segment's start to the frame grid in push mode as well
-	if (state.snapToFrames && state.frameRate > 0.0f)
+	if (rawDelta != 0.0f && state.snapToFrames && state.frameRate > 0.0f)
 	{
 		for (const auto& item : dragItems)
 		{

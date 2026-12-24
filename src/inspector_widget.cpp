@@ -435,7 +435,6 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 	case InspectorPropertyType::I8:
 	case InspectorPropertyType::U16:
 	case InspectorPropertyType::I16:
-	case InspectorPropertyType::U32:
 	case InspectorPropertyType::I32:
 	{
 		i32 temp = 0;
@@ -446,7 +445,6 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 		case InspectorPropertyType::I8: temp = *(i8*)prop.value; break;
 		case InspectorPropertyType::U16: temp = *(u16*)prop.value; break;
 		case InspectorPropertyType::I16: temp = *(i16*)prop.value; break;
-		case InspectorPropertyType::U32: temp = (i32)*(u32*)prop.value; break;
 		case InspectorPropertyType::I32: temp = *(i32*)prop.value; break;
 		default: break;
 		}
@@ -462,12 +460,12 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 		case InspectorPropertyType::I8: *(i8*)prop.value = (i8)temp; break;
 		case InspectorPropertyType::U16: *(u16*)prop.value = (u16)temp; break;
 		case InspectorPropertyType::I16: *(i16*)prop.value = (i16)temp; break;
-		case InspectorPropertyType::U32: *(u32*)prop.value = (u32)temp; break;
 		case InspectorPropertyType::I32: *(i32*)prop.value = temp; break;
 		default: break;
 		}
 		break;
 	}
+	case InspectorPropertyType::U32:
 	case InspectorPropertyType::U64:
 	case InspectorPropertyType::I64:
 		changed = inspectorNumericTextInput(idBuf, prop.type, prop.value, ranged, prop.minValue, prop.maxValue, prop.formatStr);

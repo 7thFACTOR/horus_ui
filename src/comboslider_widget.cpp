@@ -619,7 +619,10 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 			ctx->widget.pressed = false;
 
 			if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+			{
+				ctx->widget.captureId = 0;
 				windowReleaseCapture();
+			}
 		}
 
 		if (ctx->comboSlider.mouseWasDown

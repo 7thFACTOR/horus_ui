@@ -70,9 +70,30 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		}
 	}
 
-	f32 boxWidthPx = ctx->layout.width - btnSizePx * (*outObject ? 2 : 1);
+	f32 availableWidth = ctx->layout.width;
 
-	widgetSetNextWidth(boxWidthPx / ctx->scale);
+	if (ctx->sameLine.enabled)
+	{
+		f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
+
+		if (!ctx->sameLine.wasEnabled)
+			consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+		availableWidth = std::max(availableWidth - consumedX, 0.0f);
+	}
+
+	f32 boxWidthPx = std::max(availableWidth - btnSizePx * (*outObject ? 2 : 1), 0.0f);
+	f32 boxWidthUnscaled = boxWidthPx / ctx->scale;
+
+	if (boxWidthUnscaled > 1.0f)
+		widgetSetNextWidth(boxWidthUnscaled);
+	else
+	{
+		ctx->widget.hasNextWidth = false;
+		ctx->widget.customWidth = boxWidthUnscaled;
+		ctx->widget.hasCustomWidth = true;
+	}
+
 	ctx->setLabelAndId(id);
 
 	if (!ctx->widget.hasNextFocusable)

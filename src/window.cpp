@@ -307,9 +307,52 @@ void windowSetVisible(const char* windowId, bool visible)
 		}
 
 		Window* wnd = iter->second;
-		DockNode* node = wnd->dockNode;
 
 		windowHideInternal(wnd);
+
+		// detach and delete only in the deferred deletion phase so showing the
+		// window again in the same frame can cancel the hide without losing state
+		ctx->docking.pendingHideWindows.insert(wnd);
+	}
+	else
+	{
+		auto iter = ctx->docking.hiddenWindows.find(windowId);
+
+		if (iter != ctx->docking.hiddenWindows.end())
+		{
+			ctx->docking.hiddenWindows.erase(iter);
+		}
+
+		auto wndIter = ctx->docking.windows.find(windowId);
+
+		if (wndIter != ctx->docking.windows.end())
+			ctx->docking.pendingHideWindows.erase(wndIter->second);
+	}
+}
+
+void windowApplyPendingHides()
+{
+	if (ctx->docking.pendingHideWindows.empty())
+		return;
+
+	std::vector<Window*> pending(ctx->docking.pendingHideWindows.begin(), ctx->docking.pendingHideWindows.end());
+	ctx->docking.pendingHideWindows.clear();
+
+	for (Window* wnd : pending)
+	{
+		if (!wnd)
+			continue;
+
+		auto iter = ctx->docking.windows.find(wnd->id);
+
+		if (iter == ctx->docking.windows.end() || iter->second != wnd
+			|| ctx->docking.hiddenWindows.count(wnd->id) == 0
+			|| ctx->docking.windowsToDelete.count(wnd))
+		{
+			continue;
+		}
+
+		DockNode* node = wnd->dockNode;
 
 		if (node)
 		{
@@ -338,15 +381,6 @@ void windowSetVisible(const char* windowId, bool visible)
 		}
 
 		ctx->docking.windowsToDelete.insert(wnd);
-	}
-	else
-	{
-		auto iter = ctx->docking.hiddenWindows.find(windowId);
-
-		if (iter != ctx->docking.hiddenWindows.end())
-		{
-			ctx->docking.hiddenWindows.erase(iter);
-		}
 	}
 }
 

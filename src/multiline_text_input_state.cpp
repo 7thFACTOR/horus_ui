@@ -90,11 +90,11 @@ void MultilineTextInputState::applyUndoSnapshot(const TextUndoStack::State& s)
 	forceLayoutUpdate = true;
 	textChanged = true;
 
-	// recompute totalTextLength
+	// recompute totalTextLength in utf-8 bytes
 	size_t total = 0;
 	
 	for (size_t i = 0; i < lines.size(); ++i)
-		total += lines[i].size();
+		total += utf8StringByteLength(lines[i]);
 	
 	if (lines.size() > 0)
 		total += (lines.size() - 1);
@@ -161,19 +161,21 @@ bool MultilineTextInputState::deleteSelection()
 		std::swap(startCol, endCol);
 	}
 
-	// calculate deleted length BEFORE modifying lines
+	// calculate deleted utf-8 byte length BEFORE modifying lines
 	size_t deletedCount = 0;
 	
 	if (startLine == endLine)
 	{
-		deletedCount = endCol - startCol;
+		deletedCount = utf8StringByteLength(lines[startLine], startCol, endCol);
 	}
 	else
 	{
-		deletedCount = (lines[startLine].size() - startCol) + endCol + (endLine - startLine);
+		deletedCount = utf8StringByteLength(lines[startLine], startCol, lines[startLine].size())
+			+ utf8StringByteLength(lines[endLine], 0, endCol)
+			+ (endLine - startLine);
 
 		for (i32 i = startLine + 1; i < endLine; i++)
-			deletedCount += lines[i].size();
+			deletedCount += utf8StringByteLength(lines[i]);
 	}
 
 	if (deletedCount == 0)
@@ -466,9 +468,14 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 		}
 		else
 		{
+			u32 charBytes = utf8GlyphByteLength(ch);
+
+			if (totalTextLength + charBytes > maxTextLength)
+				break;
+
 			lines[currentLine].insert(lines[currentLine].begin() + caretColumn, ch);
 			caretColumn++;
-			totalTextLength++;
+			totalTextLength += charBytes;
 			insertedAny = true;
 		}
 	}
@@ -1947,6 +1954,9 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 			return false;
 		}
 
+		if (ev.mouse.button != MouseButton::Left)
+			return false;
+
 		mouseDown = true;
 		getCharIndexAtPoint(ev.mouse.point);
 		deselect();
@@ -1959,7 +1969,8 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		ensureCaretVisible();
 		windowSetCapture();
 	}
-	else if (ev.type == InputEvent::Type::MouseUp)
+	else if (ev.type == InputEvent::Type::MouseUp
+		&& ev.mouse.button == MouseButton::Left)
 	{
 		if (mouseDown || selectingWithMouse)
 			ensureCaretVisible();
@@ -2005,6 +2016,19 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 					|| selectionStartColumn != selectionEndColumn;
 				ensureCaretVisible();
 			}
+		}
+	}
+	else if (ev.type == InputEvent::Type::WindowLostFocus)
+	{
+		mouseDown = false;
+		mouseMoved = false;
+		selectingWithMouse = false;
+		selectionActive = false;
+
+		if (ctx->widget.captureId == id)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
 		}
 	}
 
@@ -2762,11 +2786,15 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 		{
 			if (caretColumn > 0)
 		{
+			u32 charBytes = utf8GlyphByteLength(lines[currentLine][caretColumn - 1]);
+
 			lines[currentLine].erase(lines[currentLine].begin() + caretColumn - 1);
 			caretColumn--;
 
-			if (totalTextLength > 0)
-				totalTextLength--;
+			if (charBytes > totalTextLength)
+				totalTextLength = 0;
+			else
+				totalTextLength -= charBytes;
 
 			textChanged = true;
 			markLineDirty(currentLine);
@@ -2834,10 +2862,14 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 		{
 			if (caretColumn < lines[currentLine].size())
 		{
+			u32 charBytes = utf8GlyphByteLength(lines[currentLine][caretColumn]);
+
 			lines[currentLine].erase(lines[currentLine].begin() + caretColumn);
 
-			if (totalTextLength > 0)
-				totalTextLength--;
+			if (charBytes > totalTextLength)
+				totalTextLength = 0;
+			else
+				totalTextLength -= charBytes;
 
 			textChanged = true;
 			markLineDirty(currentLine);

@@ -24,7 +24,7 @@ struct DockNode
 	Point minSize = { 32, 32 };
 	Rect rect;
 	size_t selectedTabIndex = 0;
-	size_t dockingTabSpaceIndex = 0;
+	size_t dockingTabSpaceIndex = ~0;
 	f32 dockingTabSpaceWidth = 0;
 	f32 tabsScrollOffset = 0.0f;
 	size_t tabsScrollSelectedIndex = ~0;
@@ -67,6 +67,7 @@ Window* windowCreateInternal(const std::string& id, DockNode* targetNode, DockTy
 void windowDeleteInternal(Window* wnd);
 void windowCloseInternal(Window* wnd);
 void windowHideInternal(Window* wnd);
+void windowApplyPendingHides();
 void cancelDockingDragForWindow(Window* wnd);
 bool dockNodeHasChromeWindow(DockNode* node);
 DockNode* dockNodeGetDefaultDockTarget();

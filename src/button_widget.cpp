@@ -523,16 +523,16 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 
 		if (ctx->event.type == InputEvent::Type::MouseDown)
 		{
-			if (ctx->id == ctx->widget.focusedId || ctx->id == ctx->widget.captureId)
+			if (ctx->id == ctx->widget.focusedId)
 			{
 				ctx->widget.pressed = false;
+				ctx->widget.focused = false;
+				ctx->widget.focusedId = 0;
+			}
 
-				if (ctx->id == ctx->widget.focusedId)
-				{
-					ctx->widget.focused = false;
-					ctx->widget.focusedId = 0;
-				}
-
+			if (ctx->id == ctx->widget.captureId)
+			{
+				ctx->widget.pressed = false;
 				ctx->widget.captureId = 0;
 			}
 		}
@@ -543,8 +543,10 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 			{
 				ctx->widget.pressed = false;
 				ctx->widget.clicked = false;
-				ctx->widget.captureId = 0;
 			}
+
+			if (ctx->id == ctx->widget.captureId)
+				ctx->widget.captureId = 0;
 		}
 	}
 }
@@ -613,8 +615,15 @@ void mouseDownOnlyButtonBehavior()
 			&& ctx->id == ctx->widget.focusedId)
 		{
 			ctx->widget.focusedId = 0;
-			ctx->widget.captureId = 0;
 			ctx->widget.focused = false;
+			ctx->widget.pressed = false;
+		}
+
+		if ((ctx->event.type == InputEvent::Type::MouseDown
+			|| ctx->event.type == InputEvent::Type::MouseUp)
+			&& ctx->id == ctx->widget.captureId)
+		{
+			ctx->widget.captureId = 0;
 			ctx->widget.pressed = false;
 		}
 	}

@@ -2936,7 +2936,13 @@ void Renderer::needToAddVertexCount(u32 count)
 
 char* Renderer::addUtf8TextToBuffer(const char* text, u32 sizeBytes)
 {
-	if (currentWindowContext->textBufferPosition + sizeBytes + 1 >= (u32)currentWindowContext->textBuffer.size()) return nullptr;
+	u32 bufferSize = (u32)currentWindowContext->textBuffer.size();
+
+	if (currentWindowContext->textBufferPosition >= bufferSize
+		|| sizeBytes >= bufferSize - currentWindowContext->textBufferPosition)
+	{
+		return nullptr;
+	}
 
 	auto textAddr = currentWindowContext->textBuffer.data() + currentWindowContext->textBufferPosition;
 
