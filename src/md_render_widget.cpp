@@ -70,6 +70,7 @@ struct MarkdownLine
 	bool rule = false;
 	bool codeBlock = false;
 	bool quote = false;
+	u32 tableColumns = 0;
 	u32 blockBegin = 0;
 	u32 blockEnd = 0;
 	std::vector<MarkdownRun> runs;
@@ -1781,6 +1782,7 @@ static void markdownLayoutTable(
 			line.height = lineHeight;
 			line.baseline = baseline;
 			line.hardBreak = true;
+			line.tableColumns = columnCount;
 			line.blockBegin = block.begin;
 			line.blockEnd = block.end;
 
@@ -2083,6 +2085,18 @@ static std::string markdownPlainText(const MarkdownWidgetState& state, u32 selec
 			emittedLine = true;
 			firstLine = false;
 		}
+		else if (line.runs.empty() && line.tableColumns > 0
+			&& line.blockBegin >= selectionBegin && line.blockBegin <= selectionEnd)
+		{
+			if (!firstLine)
+				out += '\n';
+
+			for (u32 c = 1; c < line.tableColumns; c++)
+				out += '\t';
+
+			emittedLine = true;
+			firstLine = false;
+		}
 
 		for (auto& run : line.runs)
 		{
@@ -2107,21 +2121,39 @@ static std::string markdownPlainText(const MarkdownWidgetState& state, u32 selec
 				firstLine = false;
 			}
 
-			// separate the cells of a table row with a tab
-			if (run.cellIndex != ~0u && previousCell != ~0u && run.cellIndex != previousCell
-				&& !out.empty() && out.back() != '\n')
-			{
-				out += '\t';
-			}
-
+			// separate the cells of a table row with a tab, including empty cells
 			if (run.cellIndex != ~0u)
+			{
+				if (line.tableColumns > 0)
+				{
+					u32 tabCount = previousCell == ~0u
+						? run.cellIndex
+						: (run.cellIndex > previousCell ? run.cellIndex - previousCell : 0);
+
+					for (u32 t = 0; t < tabCount; t++)
+						out += '\t';
+				}
+				else if (previousCell != ~0u && run.cellIndex != previousCell
+					&& !out.empty() && out.back() != '\n')
+				{
+					out += '\t';
+				}
+
 				previousCell = run.cellIndex;
+			}
 
 			for (u32 i = begin; i < end; i++)
 			{
 				char c = state.text[i];
 				out += (c == '\n' || c == '\r' || c == '\t') ? ' ' : c;
 			}
+		}
+
+		if (emittedLine && line.tableColumns > 0 && previousCell != ~0u
+			&& previousCell + 1 < line.tableColumns)
+		{
+			for (u32 c = previousCell + 1; c < line.tableColumns; c++)
+				out += '\t';
 		}
 	}
 
@@ -2192,21 +2224,39 @@ static std::string markdownSelectionText(const MarkdownWidgetState& state, bool 
 static std::string markdownCodePanelText(const MarkdownWidgetState& state, const MarkdownCodePanel& panel)
 {
 	std::string out;
+	u32 previousSrcEnd = ~0u;
 
 	for (size_t i = panel.firstLine; i <= panel.lastLine && i < state.lines.size(); i++)
 	{
-		if (i > panel.firstLine)
-			out += '\n';
-
 		auto& line = state.lines[i];
+
+		if (i > panel.firstLine && line.hardBreak)
+			out += '\n';
 
 		for (auto& run : line.runs)
 		{
 			if (run.srcEnd <= run.srcBegin)
 				continue;
 
+			// a soft wrap at a space drops the space from the runs; copy the
+			// skipped source characters back when the source line is continuous
+			if (!line.hardBreak && previousSrcEnd != ~0u && run.srcBegin > previousSrcEnd)
+			{
+				u32 gapEnd = std::min(run.srcBegin, (u32)state.text.size());
+
+				for (u32 k = previousSrcEnd; k < gapEnd; k++)
+				{
+					char c = state.text[k];
+
+					if (c != '\n' && c != '\r')
+						out += c;
+				}
+			}
+
 			for (u32 k = run.srcBegin; k < run.srcEnd && k < (u32)state.text.size(); k++)
 				out += state.text[k];
+
+			previousSrcEnd = run.srcEnd;
 		}
 	}
 

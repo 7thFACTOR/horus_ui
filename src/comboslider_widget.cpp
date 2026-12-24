@@ -249,12 +249,13 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 			if (!useRange || intLower == intUpper)
 				return 0.0f;
 
-			return 1.0f - (f32)((f64)intUpper - (f64)value.getInt()) / (f32)((f64)intUpper - (f64)intLower);
+			f32 percent = 1.0f - (f32)((f64)intUpper - (f64)value.getInt()) / (f32)((f64)intUpper - (f64)intLower);
+			return std::clamp(percent, 0.0f, 1.0f);
 		}
 
 		f32 floatVal = value.getFloat();
-
-		return maxVal != minVal ? 1.0f - (maxVal - floatVal) / (maxVal - minVal) : 0.0f;
+		f32 percent = maxVal != minVal ? 1.0f - (maxVal - floatVal) / (maxVal - minVal) : 0.0f;
+		return std::clamp(percent, 0.0f, 1.0f);
 	};
 
 	auto comboId = ctx->id;
@@ -352,41 +353,59 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 
 		if (leftButton.clicked)
 		{
+			bool valueChanged = false;
+
 			if (isInt)
 			{
-				value.setInt((i32)comboSliderClampInt((i64)value.getInt() - (i64)intArrowStep, intLower, intUpper));
+				i32 oldValue = value.getInt();
+				value.setInt((i32)comboSliderClampInt((i64)oldValue - (i64)intArrowStep, intLower, intUpper));
+				valueChanged = value.getInt() != oldValue;
 			}
 			else
 			{
-				f32 floatVal = value.getFloat() - arrowStep;
+				f32 oldValue = value.getFloat();
+				f32 floatVal = oldValue - arrowStep;
 
 				if (useRange)
 					clampValue(floatVal, minVal, maxVal);
 
 				value.setFloat(floatVal);
+				valueChanged = value.getFloat() != oldValue;
 			}
 
-			ctx->widget.changeEnded = true;
-			if (fallback) fallback->touched = true;
+			if (valueChanged)
+			{
+				ctx->widget.changeEnded = true;
+				if (fallback) fallback->touched = true;
+			}
 		}
 		else if (rightButton.clicked)
 		{
+			bool valueChanged = false;
+
 			if (isInt)
 			{
-				value.setInt((i32)comboSliderClampInt((i64)value.getInt() + (i64)intArrowStep, intLower, intUpper));
+				i32 oldValue = value.getInt();
+				value.setInt((i32)comboSliderClampInt((i64)oldValue + (i64)intArrowStep, intLower, intUpper));
+				valueChanged = value.getInt() != oldValue;
 			}
 			else
 			{
-				f32 floatVal = value.getFloat() + arrowStep;
+				f32 oldValue = value.getFloat();
+				f32 floatVal = oldValue + arrowStep;
 
 				if (useRange)
 					clampValue(floatVal, minVal, maxVal);
 
 				value.setFloat(floatVal);
+				valueChanged = value.getFloat() != oldValue;
 			}
 
-			ctx->widget.changeEnded = true;
-			if (fallback) fallback->touched = true;
+			if (valueChanged)
+			{
+				ctx->widget.changeEnded = true;
+				if (fallback) fallback->touched = true;
+			}
 		}
 
 		if (widgetIsHovered() || widgetIsPressed())

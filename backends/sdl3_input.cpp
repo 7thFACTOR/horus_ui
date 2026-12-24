@@ -27,6 +27,7 @@ extern void resizeSwapchainForSdlWindowDx12(struct SdlWindowProxy* proxy);
 extern void resizeSwapchainForSdlWindowVk(void* sdlWindow);
 extern void destroyWindowDx11(struct SdlWindowProxy* proxy);
 extern void destroyWindowDx12(struct SdlWindowProxy* proxy);
+extern void shutdownOpenGL(Services& services);
 
 struct Sdl3InputContext
 {
@@ -69,10 +70,10 @@ static void makeWindowClickThrough_Windows(SDL_Window* window) {
 // make the window click-through on Linux (X11)
 static void makeWindowClickThrough_Linux(SDL_Window* sdlwindow)
 {
-	auto window = (long unsigned int)SDL_GetPointerProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, NULL);
+	auto window = (long unsigned int)SDL_GetNumberProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
 	auto display = (Display*)SDL_GetPointerProperty(SDL_GetWindowProperties(sdlwindow), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL);
 
-	if (!window)
+	if (!window || !display)
 	{
 		printf("Failed to get native X11 window handle: %s\n", SDL_GetError());
 		return;
@@ -382,6 +383,12 @@ static bool sdl3ClipboardGetText(char* outText, u32 maxTextSize)
 	{
 		size_t len = strlen(txt);
 		size_t copyCount = std::min(len, (size_t)maxTextSize - 1);
+
+		while (copyCount > 0 && ((u8)txt[copyCount] & 0xC0) == 0x80)
+		{
+			--copyCount;
+		}
+
 		memcpy(outText, txt, copyCount);
 		outText[copyCount] = 0;
 		SDL_free(txt);
@@ -442,22 +449,32 @@ static void copyTextInput(char* dst, size_t dstSize, const char* src)
 		else if ((c & 0xF0) == 0xE0) seqLen = 3;
 		else if ((c & 0xF8) == 0xF0) seqLen = 4;
 
-		bool valid = seqLen == 1 || (i + seqLen <= srcLen && i + seqLen <= capacity);
-
-		if (valid && seqLen > 1)
+		if (seqLen > 1)
 		{
-			for (size_t k = 1; k < seqLen; k++)
+			bool valid = i + seqLen <= srcLen;
+
+			if (valid)
 			{
-				if (((u8)src[i + k] & 0xC0) != 0x80)
+				for (size_t k = 1; k < seqLen; k++)
 				{
-					valid = false;
-					break;
+					if (((u8)src[i + k] & 0xC0) != 0x80)
+					{
+						valid = false;
+						break;
+					}
 				}
 			}
-		}
 
-		if (!valid)
-			seqLen = 1;
+			if (valid)
+			{
+				if (i + seqLen > capacity)
+					break;
+			}
+			else
+			{
+				seqLen = 1;
+			}
+		}
 
 		memcpy(dst + i, src + i, seqLen);
 		i += seqLen;
@@ -531,6 +548,13 @@ static void addSdlEvent(SDL_Event& ev)
 		outEvent.mouse.point = sdlMousePointToPixels(wheelWnd, ev.wheel.mouse_x, ev.wheel.mouse_y);
 		outEvent.mouse.wheel.x = ev.wheel.x;
 		outEvent.mouse.wheel.y = ev.wheel.y;
+
+		if (ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+		{
+			outEvent.mouse.wheel.x = -outEvent.mouse.wheel.x;
+			outEvent.mouse.wheel.y = -outEvent.mouse.wheel.y;
+		}
+
 		auto mods = SDL_GetModState();
 		outEvent.mouse.modifiers = KeyModifiers::None;
 		outEvent.mouse.modifiers |= (mods & SDL_KMOD_ALT) ? KeyModifiers::Alt : KeyModifiers::None;
@@ -1133,6 +1157,7 @@ static void presentWindow(HNativeWindow window)
 static void destroyWindow(HNativeWindow window)
 {
 	auto proxy = (SdlWindowProxy*)window;
+	SDL_Window* sdlWindow = proxy->sdlWindow;
 
 	// release the graphics resources owned by this window before the native window goes away
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::DX11)
@@ -1150,17 +1175,23 @@ static void destroyWindow(HNativeWindow window)
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 	{
 		// destroys the swapchain, any internally created surface and the window surface
-		destroyWindowResourcesVk(proxy->sdlWindow, proxy->surface);
+		destroyWindowResourcesVk(sdlWindow, proxy->surface);
 		proxy->surface = VK_NULL_HANDLE;
 	}
 
-	SDL_DestroyWindow(proxy->sdlWindow);
+	if (sdl3InputContext->textInputWindow == sdlWindow)
+	{
+		SDL_StopTextInput(sdlWindow);
+		sdl3InputContext->textInputWindow = nullptr;
+	}
+
+	SDL_DestroyWindow(sdlWindow);
 
 	// drop references to the window so nothing dispatches events into the freed proxy
 	if (sdl3InputContext->focusedWindow == proxy) sdl3InputContext->focusedWindow = nullptr;
 	if (sdl3InputContext->hoveredWindow == proxy) sdl3InputContext->hoveredWindow = nullptr;
 	if (sdl3InputContext->currentWindow == proxy) sdl3InputContext->currentWindow = nullptr;
-	if (sdl3InputContext->textInputWindow == proxy->sdlWindow) sdl3InputContext->textInputWindow = nullptr;
+	if (sdl3InputContext->textInputWindow == sdlWindow) sdl3InputContext->textInputWindow = nullptr;
 
 	auto iter = std::find(sdl3InputContext->windows.begin(), sdl3InputContext->windows.end(), window);
 
@@ -1380,6 +1411,10 @@ void shutdownSdl3(Services& services)
 
 	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL)
 	{
+		// release GL objects while the context is still current; examples also call
+		// shutdownOpenGL afterwards, where its handles are already zero and it is a no-op
+		shutdownOpenGL(services);
+
 		if (sdl3InputContext->ownsGlContext && sdl3InputContext->initParams.sdlGlContext)
 			SDL_GL_DestroyContext(sdl3InputContext->initParams.sdlGlContext);
 	}

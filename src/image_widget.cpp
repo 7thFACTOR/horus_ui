@@ -68,7 +68,7 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 		ctx->widget.hasCustomWidth = true;
 	}
 
-	ctx->id = genId(img);
+	ctx->id = genIdFromPosition("image");
 	// height is already scaled, so keep the row single scaled
 	addWidget(height / ctx->scale, false);
 
@@ -111,6 +111,9 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 
 bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, HAlignType horizontalAlign, VAlignType verticalAlign, ImageFitType fit)
 {
+	if (!texture || !(textureWidth > 0.0f) || !(textureHeight > 0.0f))
+		return false;
+
 	bool autoHeight = false;
 
 	if (height <= 0)
@@ -166,7 +169,7 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 		ctx->widget.hasCustomWidth = true;
 	}
 
-	ctx->id = genId(texture);
+	ctx->id = genIdFromPosition("texture");
 	// height is already scaled, so keep the row single scaled
 	addWidget(height / ctx->scale, false);
 
@@ -209,7 +212,9 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 		Image img;
 		img.uvRect.set(0, 0, 1, 1);
 		ctx->renderer.cmdDrawImage(&img, ctx->widget.rect);
-		ctx->renderer.cmdSetTexture(crtTex, crtTexWidth, crtTexHeight);
+
+		if (crtTex)
+			ctx->renderer.cmdSetTexture(crtTex, crtTexWidth, crtTexHeight);
 	}
 
 	return ctx->widget.clicked;

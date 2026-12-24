@@ -60,7 +60,7 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 
 	if (showArrow)
 	{
-		buttonBehavior();
+		buttonBehavior(false, ctx->widget.focusable);
 		arrowClicked = ctx->widget.clicked;
 	}
 
@@ -109,7 +109,7 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
 		ctx->position.x = ctx->sameLine.currentPosition.x;
-		ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0;
@@ -131,7 +131,7 @@ bool treeNodeBegin(const char* label, bool* expandedVar, SelectableFlags stateFl
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
 		ctx->position.x = ctx->sameLine.currentPosition.x;
-		ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0;

@@ -145,9 +145,10 @@ bool expandableBegin(const char* label, bool* expandedVar)
 	}
 
 	auto& bodyState = ctx->theme->getElement(WidgetElementId::ExpandableBody).normalState();
-	auto& arrowState = ctx->theme->getElement(WidgetElementId::ExpandableCollapsedArrow).normalState();
+	auto& expandedArrow = ctx->theme->getElement(WidgetElementId::ExpandableExpandedArrow);
+	auto& arrowState = ctx->widget.disabled ? expandedArrow.disabledState() : expandedArrow.normalState();
 	const auto& padding = widgetGetPadding();
-	f32 arrowWidth = arrowState.image ? arrowState.image->width : bodyState.height;
+	f32 arrowWidth = arrowState.image ? arrowState.image->width : 0.0f;
 	f32 indent = (bodyState.border + padding.x + arrowWidth) * ctx->scale;
 
 	layoutPush();

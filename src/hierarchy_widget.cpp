@@ -528,7 +528,7 @@ HierarchyResult hierarchy(const char* id, HierarchyDataSource& dataSource, Point
 			widgetSetNextWidth(fmaxf(labelRect.width / scale, 10.0f));
 			textInput(id, rename->text, rename->textSize, TextInputFlags::AutoSelectAll, nullptr, 0, false, "*", &normalTextColor);
 
-			if (widgetIsFocused())
+			if (widgetIsFocused() && !widgetIsChangeEnded())
 			{
 				rename->hadFocus = true;
 			}

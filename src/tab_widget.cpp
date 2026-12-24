@@ -3,6 +3,7 @@
 #include "font.h"
 #include "util.h"
 #include "docking.h"
+#include <algorithm>
 
 namespace hui
 {
@@ -23,7 +24,7 @@ void tabGroupBegin(TabIndex selectedIndex)
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
 		ctx->position.x = ctx->sameLine.currentPosition.x;
-		ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0;
@@ -282,10 +283,10 @@ void tab(const char* label, HImage img)
 	ctx->renderer.cmdSetColor(tabElemState->textColor);
 
 	Rect textRc = {
-			ctx->widget.rect.x + (tabPaddingX + tabElemState->border + imageWidth + ctx->settings.dockTabImageTextSpacing) * ctx->scale,
-			ctx->widget.rect.y,
-			width,
-			ctx->widget.rect.height,
+		ctx->widget.rect.x + (tabPaddingX + tabElemState->border + imageWidth + ctx->settings.dockTabImageTextSpacing) * ctx->scale,
+		ctx->widget.rect.y,
+		std::max(0.0f, ctx->widget.rect.right() - (ctx->widget.rect.x + (tabPaddingX + tabElemState->border + imageWidth + ctx->settings.dockTabImageTextSpacing) * ctx->scale)),
+		ctx->widget.rect.height,
 	};
 
 	ctx->renderer.pushClipRect(textRc);

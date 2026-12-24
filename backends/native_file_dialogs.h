@@ -9,6 +9,11 @@ struct OpenMultipleFileSet
 	size_t* bufferIndices = nullptr;
 	u32 count = 0;
 
+	OpenMultipleFileSet() = default;
+	OpenMultipleFileSet(const OpenMultipleFileSet&) = delete;
+	OpenMultipleFileSet& operator=(const OpenMultipleFileSet&) = delete;
+	OpenMultipleFileSet(OpenMultipleFileSet&& other) noexcept;
+	OpenMultipleFileSet& operator=(OpenMultipleFileSet&& other) noexcept;
 	~OpenMultipleFileSet();
 };
 

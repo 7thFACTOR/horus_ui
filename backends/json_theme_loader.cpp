@@ -11,7 +11,11 @@ namespace hui
 {
 bool loadPngImage(const char* path, ImageData& outImage)
 {
-	outImage = {};
+	deleteImageData(outImage);
+
+	if (!path)
+		return false;
+
 	i32 width = 0;
 	i32 height = 0;
 	i32 comp = 0;
@@ -116,6 +120,11 @@ bool savePngImage(const char* path, const ImageData& image)
 	PngWriteState state;
 	state.path = path;
 
+	if (!path || !image.pixels || !image.width || !image.height
+		|| image.width > (u32)INT_MAX / 4 - 1
+		|| (u64)image.width * 4 * image.height > (u64)INT_MAX)
+		return false;
+
 	if (0 == stbi_write_png_to_func(write_func, &state, (int)image.width, (int)image.height, 32 / 8, image.pixels, 0))
 		return false;
 
@@ -162,6 +171,7 @@ static std::string readTextFile(const char* path)
 static WidgetType getWidgetTypeFromName(std::string name)
 {
 	if (name == "window") return WidgetType::Window;
+	if (name == "layout") return WidgetType::Layout;
 	if (name == "tooltip") return WidgetType::Tooltip;
 	if (name == "button") return WidgetType::Button;
 	if (name == "buttonGroup") return WidgetType::ButtonGroup;

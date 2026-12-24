@@ -387,6 +387,16 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 	ctx->widget.visible = true;
 	ctx->dragDrop.allowDrop = false;
 
+	auto releaseOwnedCapture = [&]()
+	{
+		if (ctx->widget.captureId == ctx->id)
+		{
+			ctx->widget.captureId = 0;
+			ctx->widget.pressed = false;
+			windowReleaseCapture();
+		}
+	};
+
 	if (!ctx->isActiveLayer() && !menuItem)
 	{
 		if (ctx->keyboardPressedId == ctx->id)
@@ -395,6 +405,7 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 			ctx->widget.pressed = false;
 		}
 
+		releaseOwnedCapture();
 		return;
 	}
 
@@ -406,6 +417,7 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 			ctx->widget.pressed = false;
 		}
 
+		releaseOwnedCapture();
 		return;
 	}
 
@@ -436,6 +448,7 @@ void buttonBehavior(bool menuItem, bool allowFocus)
 	if (ctx->widget.rect.outside(ctx->renderer.getClipRect()))
 	{
 		ctx->widget.visible = false;
+		releaseOwnedCapture();
 		return;
 	}
 

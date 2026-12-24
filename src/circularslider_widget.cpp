@@ -6,6 +6,7 @@
 #include <algorithm>
 #define _USE_MATH_DEFINES
 #include <math.h>
+#include <cmath>
 
 namespace hui
 {
@@ -34,7 +35,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 	if (!ctx->widget.hasNextWidth)
 	{
 		Image* bodyImage = bodyElem.normalState().image;
-		ctx->widget.customWidth = bodyImage ? bodyImage->width : 0.0f;
+		ctx->widget.customWidth = bodyImage ? bodyImage->width : bodyElem.normalState().width;
 		ctx->widget.hasCustomWidth = true;
 	}
 
@@ -134,7 +135,7 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 		f32 oldValue = *value;
 		*value += deltaValue * step * ((bool)(ctx->event.mouse.modifiers & KeyModifiers::Control) ? 1.0f / fineStepDivideFactor : 1.0f);
 		clampValue(*value, minVal, maxVal);
-		wasModified = *value != oldValue;
+		wasModified = wasModified || (*value != oldValue);
 
 		if (ctx->lastHoveredNativeWindow)
 		{
@@ -208,8 +209,9 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 
 		f32 limitOffset = valueDotElem.currentStyle->getParameter("limitOffset", 0.3f);
 		f32 dotCount = valueDotElem.currentStyle->getParameter("count", 20);
-		if (!(dotCount > 0.0f))
+		if (!std::isfinite(dotCount) || !(dotCount > 0.0f))
 			dotCount = 1.0f;
+		dotCount = std::min(dotCount, 4096.0f);
 
 		f32 dotPlacementRadius = valueDotElem.currentStyle->getParameter("placementRadius", 35);
 		f32 markPlacementRadius = markElem.currentStyle->getParameter("placementRadius", 25);

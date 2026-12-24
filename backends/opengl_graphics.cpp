@@ -206,8 +206,8 @@ void OpenGLVertexBuffer::resize(u32 count)
 
 void OpenGLVertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 count)
 {
-	if (count == 0 || !vertices) return;
-
+	if (!handle || count == 0 || !vertices) return;
+	if (startVertexIndex >= this->count || count > this->count - startVertexIndex) return;
 
 	glBindBuffer(GL_ARRAY_BUFFER, handle);
 	OGL_CHECK_ERROR;
@@ -392,7 +392,7 @@ static void lazyInitShaders();
 
 static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches, u32 count)
 {
-	if (vertexCount == 0 || count == 0) return;
+	if (!vertices || vertexCount == 0 || !batches || count == 0) return;
 
 	lazyInitShaders();
 	glUseProgram(program);

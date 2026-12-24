@@ -127,6 +127,37 @@ static bool isRowBoundaryCovered(
 	return std::find(boundaries.begin(), boundaries.end(), boundary) != boundaries.end();
 }
 
+static void startTableBodyScrollView(TableState& state)
+{
+	if (state.needsScrollViewStart || state.innerHeight <= 0)
+		return;
+
+	f32 scrollViewHeight = state.innerHeight;
+
+	// scroll view doesn't scale height by default, so keep it single scaled
+	if (ctx->settings.scaleScrollViewHeight)
+		scrollViewHeight /= ctx->scale;
+
+	// use NoPadding so the body content starts exactly at the table edge
+	// and spans the full table width (clipped only by the vertical scrollbar)
+	ctx->position.x = state.tableRect.x;
+	ctx->layout.width = state.innerWidth;
+
+	// scope the scroll view id to this table, so tables with the same id string
+	// in the same parent id scope do not share their scroll position
+	idPush(state.idString.c_str());
+	scrollViewBegin("##tableScrollView", scrollViewHeight, state.persistent->scrollViewScrollPos.y, 0.0f,
+		ScrollViewFlags::NoBorder | ScrollViewFlags::NoHorizontalScroll | ScrollViewFlags::NoPadding);
+	idPop();
+	state.needsScrollViewStart = true;
+
+	// after scroll view starts, ctx->position.x should now align with table edge
+	state.scrollViewBaseX = ctx->position.x;
+	state.currentRowY = ctx->position.y;
+	state.rowStartY = ctx->position.y;
+	state.bodyContentStartY = ctx->position.y;
+}
+
 static void setupCell(TableState& state, u32 startColumn, u32 span)
 {
 	auto& columns = state.persistent->columns;
@@ -470,6 +501,7 @@ static void finishRow(TableState& state)
 
 		state.currentRowY += headerHeight;
 		state.bodyStartY = state.currentRowY;
+		state.bodyContentStartY = state.currentRowY;
 
 		// respect external advances (virtual list) for header as well
 		if (ctx->position.y < state.currentRowY)
@@ -479,33 +511,7 @@ static void finishRow(TableState& state)
 
 		// start a scroll view for the body content when the table has an explicit height,
 		// otherwise the table grows to fit all its rows
-		if (state.innerHeight > 0)
-		{
-			f32 scrollViewHeight = state.innerHeight;
-
-			// scroll view doesn't scale height by default, so keep it single scaled
-			if (ctx->settings.scaleScrollViewHeight)
-				scrollViewHeight /= ctx->scale;
-
-			// use NoPadding so the body content starts exactly at the table edge
-			// and spans the full table width (clipped only by the vertical scrollbar)
-			ctx->position.x = state.tableRect.x;
-			ctx->layout.width = state.innerWidth;
-
-			// scope the scroll view id to this table, so tables with the same id string
-			// in the same parent id scope do not share their scroll position
-			idPush(state.idString.c_str());
-			scrollViewBegin("##tableScrollView", scrollViewHeight, state.persistent->scrollViewScrollPos.y, 0.0f,
-				ScrollViewFlags::NoBorder | ScrollViewFlags::NoHorizontalScroll | ScrollViewFlags::NoPadding);
-			idPop();
-			state.needsScrollViewStart = true;
-			
-			// after scroll view starts, ctx->position.x should now align with table edge
-			state.scrollViewBaseX = ctx->position.x;
-			state.currentRowY = ctx->position.y;
-			state.rowStartY = ctx->position.y;
-			state.bodyStartY = ctx->position.y;
-		}
+		startTableBodyScrollView(state);
 	}
 }
 
@@ -544,7 +550,8 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 	if (persistent.resizingColumn
 		&& (persistent.resizingColumnIndex >= columnCount
 			|| ctx->widget.disabled
-			|| !ctx->isActiveLayer()))
+			|| !ctx->isActiveLayer()
+			|| !has(flags, TableFlags::Resizable)))
 	{
 		persistent.resizingColumn = false;
 		persistent.resizingColumnIndex = ~0;
@@ -824,6 +831,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 
 	state.rowStartY = state.tableRect.y;
 	state.bodyStartY = state.tableRect.y; // default start if no header
+	state.bodyContentStartY = state.tableRect.y;
 	state.currentRowY = state.tableRect.y;
 	state.currentMaxRowHeight = 0;
 
@@ -870,7 +878,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 					|| isRowBoundaryCovered(
 						persistent.lastRowSeparators,
 						persistent.lastRowColspanBoundaries,
-						persistent.lastBodyStartY,
+						persistent.lastBodyContentStartY,
 						ctx->mousePosition.y,
 						i + 1))
 					continue;
@@ -936,6 +944,7 @@ void tableEnd()
 	state.persistent->lastHeight = finalHeight;
 	state.persistent->lastHeaderHeight = state.headerRect.height;
 	state.persistent->lastBodyStartY = state.bodyStartY;
+	state.persistent->lastBodyContentStartY = state.bodyContentStartY;
 	state.persistent->lastRowSeparators = state.rowSeparators;
 	state.persistent->lastRowColspanBoundaries = state.rowColspanBoundaries;
 	state.persistent->lastHeaderColspanBoundaries = state.headerColspanBoundaries;
@@ -999,7 +1008,7 @@ void tableEnd()
 					// start the band at the previous row's separator so the
 					// extra final band stays zero-height (otherwise it would
 					// re-draw skipped colspan lines over the whole body)
-					f32 lineStartY = rowIdx > 0 ? state.rowSeparators[rowIdx - 1] : state.bodyStartY;
+					f32 lineStartY = rowIdx > 0 ? state.rowSeparators[rowIdx - 1] : state.bodyContentStartY;
 					f32 lineEndY = rowIdx < state.rowSeparators.size() ? state.rowSeparators[rowIdx] : state.currentRowY;
 					f32 currentX = baseX;
 					
@@ -1044,23 +1053,24 @@ void tableEnd()
 	}
 	
 	// handle column resizing
+	auto& persistent = *state.persistent;
+
+	// finish an active resize on left button release anywhere, not just over the table,
+	// even if TableFlags::Resizable was removed mid-drag
+	if (persistent.resizingColumn
+		&& ((ctx->event.type == InputEvent::Type::MouseUp
+				&& ctx->event.mouse.button == MouseButton::Left)
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+	{
+		windowReleaseCapture();
+		ctx->widget.captureId = 0;
+		persistent.resizingColumn = false;
+		persistent.resizingColumnIndex = ~0;
+		persistent.resizeAbsorbIndex = ~0;
+	}
+
 	if (has(state.flags, TableFlags::Resizable))
 	{
-		auto& persistent = *state.persistent;
-
-		// finish an active resize on left button release anywhere, not just over the table
-		if (persistent.resizingColumn
-			&& ((ctx->event.type == InputEvent::Type::MouseUp
-					&& ctx->event.mouse.button == MouseButton::Left)
-				|| ctx->event.type == InputEvent::Type::WindowLostFocus))
-		{
-			windowReleaseCapture();
-			ctx->widget.captureId = 0;
-			persistent.resizingColumn = false;
-			persistent.resizingColumnIndex = ~0;
-			persistent.resizeAbsorbIndex = ~0;
-		}
-
 		// only process resize logic if the mouse is within the visible table bounds,
 		// this prevents triggering when hovering over other widgets below the table
 		// or outside the parent scroll view clipping the table
@@ -1120,7 +1130,7 @@ void tableEnd()
 					|| isRowBoundaryCovered(
 						state.rowSeparators,
 						state.rowColspanBoundaries,
-						state.bodyStartY,
+						state.bodyContentStartY,
 						ctx->mousePosition.y,
 						i + 1))
 				{
@@ -1235,6 +1245,10 @@ void tableRowNext()
 	// (skip only when there is no previous row nor an open header to finish)
 	if (state->isInHeader || state->currentRow > 0)
 		finishRow(*state);
+
+	// headerless tables with an explicit height still get a body scroll view
+	if (!state->isInHeader && state->currentRow == 0 && !state->needsScrollViewStart && state->innerHeight > 0)
+		startTableBodyScrollView(*state);
 
 	// if an external system (e.g. VirtualScrollInfo) moved ctx->position.y forward to skip items,
 	// synchronize the table's internal currentRowY so subsequent rows start at the correct Y.

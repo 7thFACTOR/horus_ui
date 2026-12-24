@@ -108,7 +108,7 @@ struct Context
 	std::vector<VirtualListContentState> virtualListStack;
 
 	// List
-	std::unordered_map<u32, i32> listAnchors;
+	std::unordered_map<WidgetId, i32> listAnchors;
 
 	// Menus
 	std::vector<MenuWidgetState> menuStack;

@@ -580,6 +580,7 @@ struct TablePersistentState
 	f32 lastHeight = 0; // final table height from the previous frame, used for resize hit testing
 	f32 lastHeaderHeight = 0; // header height from the previous frame, used for resize hit testing
 	f32 lastBodyStartY = 0; // body start from the previous frame, used for resize hit testing
+	f32 lastBodyContentStartY = 0; // scrolled body content origin from the previous frame
 	// row bands and colspan boundaries from the previous frame, used to skip resize
 	// handles covered by merged cells before the cell widgets get the mouse event
 	std::vector<f32> lastRowSeparators;
@@ -640,6 +641,7 @@ struct TableState
 	};
 	std::vector<CellColorRequest> cellColorRequests;
 	f32 bodyStartY = 0.0f;
+	f32 bodyContentStartY = 0.0f;
 	bool isClipping = false;
 	f32 savedLayoutWidth = 0.0f;
 	bool needsScrollViewStart = false;
@@ -968,6 +970,7 @@ struct ColorPickerState
 	i32 intR, intG, intB, intA;
 	static const u32 maxHexColorSize = 9;
 	char hexColor[maxHexColorSize] = {0};
+	std::unordered_map<WidgetId, std::string> hexColors;
 	WidgetId currentEditingId = 0;
 };
 

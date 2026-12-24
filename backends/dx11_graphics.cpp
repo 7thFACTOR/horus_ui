@@ -320,7 +320,7 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 	if (!dx11DeviceContext || !dx11Device
 		|| !vertexShader || !pixelShader || !inputLayout || !constantBuffer
 		|| !samplerState || !blendState || !rasterizerState || !depthStencilState
-		|| !vertices || vertexCount == 0 || count == 0)
+		|| !vertices || vertexCount == 0 || !batches || count == 0)
 		return;
 
 	if (sharedVb.count < vertexCount) sharedVb.resize(vertexCount);
@@ -495,9 +495,15 @@ void destroyWindowDx11(SdlWindowProxy* proxy)
 
 void setCurrentWindowDx11(SdlWindowProxy* proxy)
 {
+	if (!proxy || !dx11DeviceContext)
+		return;
+
 	if (proxy->dx11RTV) {
 		ID3D11RenderTargetView* rtv[] = { (ID3D11RenderTargetView*)proxy->dx11RTV };
 		dx11DeviceContext->OMSetRenderTargets(1, rtv, nullptr);
+	}
+	else {
+		dx11DeviceContext->OMSetRenderTargets(0, nullptr, nullptr);
 	}
 }
 

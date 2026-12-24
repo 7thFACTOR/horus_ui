@@ -278,22 +278,21 @@ static bool plot3dProjectSegment(
 	Point3 ca = camera.toCamera(a);
 	Point3 cb = camera.toCamera(b);
 
-	if (ca.z <= camera.nearPlane && cb.z <= camera.nearPlane)
+	if (ca.z < camera.nearPlane && cb.z < camera.nearPlane)
 		return false;
 
-	if (ca.z <= camera.nearPlane)
+	if (ca.z < camera.nearPlane)
 	{
 		f32 t = (camera.nearPlane - ca.z) / (cb.z - ca.z);
 		ca = ca + (cb - ca) * t;
+		ca.z = camera.nearPlane;
 	}
-	else if (cb.z <= camera.nearPlane)
+	else if (cb.z < camera.nearPlane)
 	{
 		f32 t = (camera.nearPlane - cb.z) / (ca.z - cb.z);
 		cb = cb + (ca - cb) * t;
+		cb.z = camera.nearPlane;
 	}
-
-	if (ca.z <= camera.nearPlane || cb.z <= camera.nearPlane)
-		return false;
 
 	outA = camera.projectCamera(ca);
 	outB = camera.projectCamera(cb);

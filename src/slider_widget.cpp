@@ -39,12 +39,6 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	Image* knobNormalImage = knobElem.normalState().image;
 	f32 knobWidth = knobNormalImage ? knobNormalImage->width : 0.0f;
 
-	if (ctx->sameLine.enabled && !ctx->widget.hasNextWidth)
-	{
-		ctx->widget.customWidth = (bodyElem.normalState().border + padding.x) * 2.0f + knobWidth;
-		ctx->widget.hasCustomWidth = true;
-	}
-
 	ctx->id = genId(id);
 
 	if (!ctx->widget.hasNextFocusable)
@@ -91,15 +85,20 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		knobElemState = &knobElem.getState(WidgetStateType::Hovered);
 	}
 
-	if (knobElemState->image)
+	Image* knobImage = knobElemState->image;
+
+	if (!knobImage && ctx->widget.disabled)
+		knobImage = knobElem.normalState().image;
+
+	if (knobImage)
 	{
 		knobRect = {
-			ctx->widget.rect.x + valueWidth * percentFilled - knobElemState->image->width / 2.0f * ctx->scale,
-			ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->height * ctx->scale) * 0.5f,
-			knobElemState->image->width * ctx->scale,
-			knobElemState->image->height * ctx->scale
+			ctx->widget.rect.x + valueWidth * percentFilled - knobImage->width / 2.0f * ctx->scale,
+			ctx->widget.rect.y + (ctx->widget.rect.height - knobImage->height * ctx->scale) * 0.5f,
+			knobImage->width * ctx->scale,
+			knobImage->height * ctx->scale
 		};
-	};
+	}
 
 	bool recomputeKnobRect = false;
 
@@ -121,11 +120,14 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 			windowSetCapture();
 			ctx->slider.draggingKnob = true;
 			ctx->slider.dragDelta.x = 0;
+			f32 oldValue = value;
 			f32 t = valueWidth > 0.0f ? (ctx->mousePosition.x - ctx->widget.rect.x) / valueWidth : 0.0f;
 			value = sliderSnapValue(minVal + (maxVal - minVal) * t, minVal, maxVal, useStep, step, isFloatValue);
 			percentFilled = sliderPercentFilled(value, minVal, maxVal);
 			recomputeKnobRect = true;
-			wasModified = true;
+
+			if (value != oldValue)
+				wasModified = true;
 		}
 	}
 
@@ -144,10 +146,11 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 	}
 
 	if (ctx->slider.draggingKnob
-		&& ctx->id == ctx->widget.focusedId
+		&& (ctx->widget.captureId == ctx->id || ctx->id == ctx->widget.focusedId)
 		&& ctx->isActiveLayer()
 		&& !ctx->widget.disabled)
 	{
+		f32 oldValue = value;
 		f32 x = ctx->mousePosition.x - ctx->slider.dragDelta.x;
 
 		if (x < ctx->widget.rect.x)
@@ -160,7 +163,9 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		value = sliderSnapValue(minVal + (maxVal - minVal) * t, minVal, maxVal, useStep, step, isFloatValue);
 		percentFilled = sliderPercentFilled(value, minVal, maxVal);
 		recomputeKnobRect = true;
-		wasModified = true;
+
+		if (value != oldValue)
+			wasModified = true;
 	}
 
 	if (ctx->event.type == InputEvent::Type::MouseUp
@@ -178,25 +183,23 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		ctx->widget.changeEnded = true;
 	}
 
-	if (recomputeKnobRect && knobElemState->image)
+	if (recomputeKnobRect && knobImage)
 	{
 		knobRect = {
-			ctx->widget.rect.x + valueWidth * percentFilled - knobElemState->image->rect.width / 2.0f * ctx->scale,
-			ctx->widget.rect.y + (ctx->widget.rect.height - knobElemState->image->rect.height * ctx->scale) * 0.5f,
-			knobElemState->image->rect.width * ctx->scale,
-			knobElemState->image->rect.height * ctx->scale
+			ctx->widget.rect.x + valueWidth * percentFilled - knobImage->width / 2.0f * ctx->scale,
+			ctx->widget.rect.y + (ctx->widget.rect.height - knobImage->height * ctx->scale) * 0.5f,
+			knobImage->width * ctx->scale,
+			knobImage->height * ctx->scale
 		};
 	}
 
 	Image* bodyImage = bodyElemState->image;
 	Image* bodyFilledImage = bodyFilledElemState->image;
-	Image* knobImage = knobElemState->image;
 
 	if (ctx->widget.disabled)
 	{
 		if (!bodyImage) bodyImage = bodyElem.normalState().image;
 		if (!bodyFilledImage) bodyFilledImage = bodyFilledElem.normalState().image;
-		if (!knobImage) knobImage = knobElem.normalState().image;
 	}
 
 	ctx->renderer.cmdSetColor(bodyElemState->color);

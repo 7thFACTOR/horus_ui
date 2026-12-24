@@ -3,6 +3,7 @@
 #include <stb/stb_rect_pack.h>
 #include <vector>
 #include <limits>
+#include <cmath>
 
 namespace hui
 {
@@ -34,10 +35,23 @@ static bool packRects(PackedRect* rects, size_t rectCount, u32 atlasWidth, u32 a
 
 	for (size_t i = 0; i < rectCount; ++i)
 	{
+		const f32 w = rects[i].rect.width;
+		const f32 h = rects[i].rect.height;
+
+		if (!std::isfinite(w) || !std::isfinite(h) || w < 0.0f || h < 0.0f
+			|| (double)w > (double)(std::numeric_limits<int>::max)()
+			|| (double)h > (double)(std::numeric_limits<int>::max)())
+		{
+			for (size_t j = 0; j < rectCount; ++j)
+				rects[j].packedOk = false;
+
+			return false;
+		}
+
 		stbrp_rect rc = {};
 
-		rc.w = rects[i].rect.width;
-		rc.h = rects[i].rect.height;
+		rc.w = (int)w;
+		rc.h = (int)h;
 		stbrects.push_back(rc);
 	}
 

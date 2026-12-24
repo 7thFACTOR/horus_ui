@@ -326,11 +326,15 @@ static Point evaluateSplineSegment(const SplineControlPoint* points, u32 count, 
 			return p0 + (p1 - p0) * t;
 		case SplineType::Basis:
 		{
-			// clamped uniform cubic B-spline, q0/q3 duplicate the end points so
-			// the curve starts and ends on the first and last control point; a
-			// closed curve wraps instead and becomes a periodic loop
-			Point const q0 = (closed || i > 0) ? points[(i0 + count - 1) % count].center : p0;
-			Point const q3 = (closed || (i + 2) < count) ? points[(i1 + 1) % count].center : p1;
+			// clamped uniform cubic B-spline: use reflected phantom controls at the
+			// open ends so the curve starts and ends on the first and last control point;
+			// a closed curve wraps instead and becomes a periodic loop
+			Point const q0 = (closed || i > 0)
+				? points[(i0 + count - 1) % count].center
+				: p0 * 2.0f - p1;
+			Point const q3 = (closed || (i + 2) < count)
+				? points[(i1 + 1) % count].center
+				: p1 * 2.0f - p0;
 			f32 const t2 = t * t;
 			f32 const t3 = t2 * t;
 			f32 const u = 1.0f - t;
@@ -400,9 +404,6 @@ u32 splineSample(const SplineControlPoint* points, u32 count, SplineType type, f
 
 	std::vector<Point> tmp;
 
-	if (type == SplineType::Basis && !closed)
-		tmp.push_back(points[0].center);
-
 	u32 const segmentCount = closed ? count : count - 1;
 
 	for (u32 i = 0; i < segmentCount; i++)
@@ -442,9 +443,6 @@ u32 splineSampleSegment(const SplineControlPoint* points, u32 count, SplineType 
 	Point const* secondDerivsPtr = secondDerivs.empty() ? nullptr : secondDerivs.data();
 
 	std::vector<Point> tmp;
-
-	if (type == SplineType::Basis && !closed && segment == 0)
-		tmp.push_back(points[0].center);
 
 	sampleSplineSegment(points, count, type, secondDerivsPtr, (u32)segment, segmentSize, closed, tmp);
 

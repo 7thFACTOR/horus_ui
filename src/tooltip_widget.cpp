@@ -94,25 +94,37 @@ bool customTooltipBegin(f32 width)
 	bool shouldShow = (ctx->id == ctx->widget.hoveredId && ctx->tooltip.id && ctx->tooltip.show)
 		|| (ctx->tooltip.ctrlDown && ctx->tooltip.show && ctx->tooltip.id == ctx->id);
 	bool shouldClose = ctx->tooltip.closeTooltipPopup && ctx->tooltip.customPopupOpen;
+	Point popupPos = {
+		ctx->tooltip.position.x + ctx->tooltip.offsetFromCursor,
+		ctx->tooltip.position.y + ctx->tooltip.offsetFromCursor
+	};
 
-	if (shouldShow || shouldClose)
+	if (!shouldShow && shouldClose)
 	{
-		ctx->tooltip.wasShown = true;
-		auto& bodyElemState = ctx->theme->getElement(WidgetElementId::TooltipBody).normalState();
 		popupBegin(
 			"##customTooltip",
 			width,
 			PopupFlags::CustomPosition | PopupFlags::TopMost | PopupFlags::SameLayer | PopupFlags::LayerOnMouseInside,
-			{ ctx->tooltip.position.x + ctx->tooltip.offsetFromCursor, ctx->tooltip.position.y + ctx->tooltip.offsetFromCursor },
+			popupPos,
 			WidgetElementId::TooltipBody);
+		popupClose();
+		popupEnd();
+		ctx->tooltip.closeTooltipPopup = false;
+		ctx->tooltip.customPopupOpen = false;
+		return false;
+	}
 
-		if (shouldClose)
-		{
-			popupClose();
-			ctx->tooltip.closeTooltipPopup = false;
-		}
-
-		ctx->tooltip.customPopupOpen = shouldShow;
+	if (shouldShow)
+	{
+		ctx->tooltip.wasShown = true;
+		popupBegin(
+			"##customTooltip",
+			width,
+			PopupFlags::CustomPosition | PopupFlags::TopMost | PopupFlags::SameLayer | PopupFlags::LayerOnMouseInside,
+			popupPos,
+			WidgetElementId::TooltipBody);
+		ctx->tooltip.closeTooltipPopup = false;
+		ctx->tooltip.customPopupOpen = true;
 		return true;
 	}
 

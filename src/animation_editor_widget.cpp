@@ -208,10 +208,8 @@ static void animationEditorMakeKeyTangentsManual(AnimationEditorChannel& channel
 
 	for (i32 i = 0; i < 4; i++)
 	{
-		f32 tangent = animationEditorAutoTangent(channel, keyIndex, i);
-
-		key.inTangent[i] = tangent;
-		key.outTangent[i] = tangent;
+		key.inTangent[i] = animationEditorKeyTangent(channel, keyIndex, i, false);
+		key.outTangent[i] = animationEditorKeyTangent(channel, keyIndex, i, true);
 	}
 
 	key.tangentAuto = false;
@@ -1509,7 +1507,8 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		font = &ctx->theme->fonts[0]->font;
 
 	Point mouse = ctx->mousePosition;
-	bool mouseInAnimationEditor = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer();
+	bool mouseInAnimationEditor = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer()
+		&& (!ctx->widget.captureId || ctx->widget.captureId == animationEditorId);
 	InputEvent event = ctx->event;
 	bool consumed = false;
 
@@ -1707,6 +1706,8 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 				{
 					if (channelScrollbar.maxScroll > 0.0f)
 					{
+						f32 previousScroll = state->channelScroll;
+
 						if (!channelScrollbar.thumb.contains(mouse))
 						{
 							f32 travel = std::max(channelScrollbar.track.height - channelScrollbar.thumb.height, 1.0f);
@@ -1723,6 +1724,9 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 						runtime.dragStartChannelScroll = state->channelScroll;
 						beginCapture();
 						consumed = true;
+
+						if (state->channelScroll != previousScroll)
+							changed = true;
 					}
 				}
 				else if (listRect.contains(mouse))
@@ -2117,8 +2121,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			{
 				f32 minWidth = 80.0f;
 				f32 maxWidth = std::max(minWidth, outerRect.width / scale - std::min(120.0f, outerRect.width / scale * 0.5f));
+				f32 previousWidth = runtime.channelListWidth;
 
 				runtime.channelListWidth = animationEditorClamp((mouse.x - outerRect.x) / scale, minWidth, maxWidth);
+
+				if (runtime.channelListWidth != previousWidth)
+					changed = true;
+
 				consumed = true;
 				break;
 			}
@@ -2127,12 +2136,16 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			{
 				AnimationEditorChannelScrollbar scrollbar = animationEditorGetChannelScrollbar(*state, animationEditorSettings, listRect, rowHeight);
 				f32 travel = std::max(scrollbar.track.height - scrollbar.thumb.height, 1.0f);
+				f32 previousScroll = state->channelScroll;
 
 				if (scrollbar.maxScroll > 0.0f)
 					state->channelScroll = animationEditorClamp(
 						runtime.dragStartChannelScroll + (mouse.y - runtime.dragStartMouse.y) / travel * scrollbar.maxScroll,
 						0.0f,
 						scrollbar.maxScroll);
+
+				if (state->channelScroll != previousScroll)
+					changed = true;
 
 				consumed = true;
 				break;

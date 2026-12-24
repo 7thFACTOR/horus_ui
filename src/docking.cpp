@@ -38,6 +38,7 @@ DockNode::DockNode()
 	if (ctx)
 	{
 		id = ctx->docking.nextDockNodeId++;
+		ctx->docking.dockNodeIdsMap[id] = this;
 	}
 }
 
@@ -143,6 +144,7 @@ DockNode* DockNode::removeFromParent()
 		{
 			// this is a root node and removing it we must destroy the window too
 			ctx->docking.nativeWindowsToDelete.insert(nativeWindow);
+			ctx->docking.rootNativeWindowDockNodes.erase(nativeWindow);
 
 			// we need to remove this now, it will interfere with redudancy checks
 			auto iter = std::find(ctx->nativeWindows.begin(), ctx->nativeWindows.end(), nativeWindow);
@@ -359,6 +361,9 @@ void DockNode::computeRect()
 	}
 	case DockNode::Type::Vertical:
 	{
+		if (children.empty())
+			break;
+
 		auto childCount = children.size();
 		f32 availableSpace = rect.height - ctx->settings.dockNodeSpacing * (f32)(childCount - 1);
 		f32 averageSpace = availableSpace / (f32)childCount;
@@ -409,6 +414,9 @@ void DockNode::computeRect()
 		break;
 	case DockNode::Type::Horizontal:
 	{
+		if (children.empty())
+			break;
+
 		auto childCount = children.size();
 		f32 availableSpace = rect.width - ctx->settings.dockNodeSpacing * (f32)(childCount - 1);
 		availableSpace = (i32)availableSpace;
@@ -1764,10 +1772,35 @@ void windowCloseInternal(Window* wnd)
 	}
 }
 
+void cancelDockingDragForWindow(Window* wnd)
+{
+	auto& ds = ctx->docking;
+
+	if (!wnd || ds.dragWindow != wnd)
+		return;
+
+	if (ds.dragIndicatorNativeWindow)
+	{
+		ctx->renderer.windowContextRemove(ds.dragIndicatorNativeWindow);
+		ctx->settings.services.destroyWindow(ds.dragIndicatorNativeWindow);
+		ds.dragIndicatorNativeWindow = nullptr;
+	}
+
+	ds.dragWindow = nullptr;
+	ds.dragStarted = false;
+	ds.dragRect = Rect();
+	ds.dockToNode = nullptr;
+	ds.hoveredNode = nullptr;
+	ds.lastHoveredNode = nullptr;
+	ds.dockType = DockType::None;
+}
+
 void windowHideInternal(Window* wnd)
 {
 	if (!wnd)
 		return;
+
+	cancelDockingDragForWindow(wnd);
 
 	DockNode* node = wnd->dockNode;
 	Rect rect = node ? node->rect : wnd->clientRect;
@@ -4310,13 +4343,19 @@ static bool updateHoveredNativeWindowFromCursor()
 	auto focused = ctx->settings.services.getFocusedWindow();
 
 	if (focused && focused != ctx->docking.dragIndicatorNativeWindow
-		&& ctx->docking.rootNativeWindowDockNodes.count(focused))
+		&& ctx->docking.rootNativeWindowDockNodes.count(focused)
+		&& !ctx->docking.nativeWindowsToDelete.count(focused))
 	{
-		auto pos = ctx->settings.services.getWindowPosition(focused);
-		auto size = ctx->settings.services.getWindowSize(focused);
+		auto focusedState = ctx->settings.services.getWindowState(focused);
 
-		if (Rect(pos.x, pos.y, size.x, size.y).contains(absPos))
-			found = focused;
+		if (focusedState != NativeWindowState::Hidden && focusedState != NativeWindowState::Minimized)
+		{
+			auto pos = ctx->settings.services.getWindowPosition(focused);
+			auto size = ctx->settings.services.getWindowSize(focused);
+
+			if (Rect(pos.x, pos.y, size.x, size.y).contains(absPos))
+				found = focused;
+		}
 	}
 
 	if (!found)

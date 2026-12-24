@@ -60,6 +60,12 @@ bool Atlas::pack()
 	if (images.empty())
 		return false;
 
+	if (!ctx->settings.services.packRects)
+	{
+		lastPackSuccess = false;
+		return false;
+	}
+
 	u32 border2 = spacing * 2;
 	Rect packedRect;
 	bool rotated = false;

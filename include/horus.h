@@ -2375,6 +2375,7 @@ struct Services
 	{
 		return
 			loadFont != nullptr &&
+			loadFontFromMemory != nullptr &&
 			freeFont != nullptr &&
 			getFontKerning != nullptr &&
 			rasterizeFontGlyph != nullptr;
@@ -2402,7 +2403,8 @@ struct Services
 
 	bool allFunctionsSet() const
 	{
-		return allInputFunctionsSet() && allGfxFunctionsSet() && allFontFunctionsSet() && allTextEncodingFunctionsSet() && allFileIoFunctionsSet();
+		return allInputFunctionsSet() && allGfxFunctionsSet() && allFontFunctionsSet() && allTextEncodingFunctionsSet() && allFileIoFunctionsSet()
+			&& packRects != nullptr;
 	}
 };
 

@@ -184,12 +184,31 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 	if (ctx->widget.focusable)
 		widgetSetFocusable();
 
+	auto& selectableElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
+	auto& selectableBodyState = selectableElem.normalState();
+	Font* selectableFont = fontGetCurrent(selectableBodyState.font);
+
+	if (!selectableFont)
+		selectableFont = (Font*)hui::themeFontGetFromTheme(ctx->theme, "normal");
+
+	if (!selectableFont && !ctx->theme->fonts.empty())
+		selectableFont = &ctx->theme->fonts[0]->font;
+
+	f32 selectableRowHeightPx = 0.0f;
+
+	if (ctx->settings.lineHeight > 0.0f)
+		selectableRowHeightPx = ctx->settings.lineHeight * ctx->scale;
+	else
+	{
+		selectableRowHeightPx = (std::max(selectableBodyState.height,
+			selectableFont ? selectableFont->getMetrics().height / ctx->scale : 16.0f)
+			+ padding.y * 2.0f) * ctx->scale;
+	}
+
 	if (ctx->widget.clicked)
 	{
 		ctx->dropdown.active = !ctx->dropdown.active;
-
-		auto& bodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody);
-		ctx->dropDownScrollViewPos = selectedIndex * bodyElem.normalState().height * ctx->scale;
+		ctx->dropDownScrollViewPos = (f32)std::max(selectedIndex, 0) * selectableRowHeightPx;
 
 		if (ctx->dropdown.active)
 		{
@@ -202,6 +221,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 	}
 
 	bool selectedNewItem = false;
+	bool itemClicked = false;
 
 	if (ctx->dropdown.active && ctx->id == ctx->dropdown.id)
 	{
@@ -210,15 +230,13 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 			popupPos,
 			WidgetElementId::DropdownListBody);
 
-		auto& selectableBodyElem = ctx->theme->getElement(WidgetElementId::SelectableBody).normalState();
-
 		spacingPush(0);
 		paddingPush(PaddingType::ScrollView, Point());
 
 		if (maxVisibleDropDownItems < itemCount)
 		{
 			// scroll view doesn't scale height by default, so scale it to match the selectable rows
-			f32 scrollViewHeight = std::min(itemCount, maxVisibleDropDownItems) * selectableBodyElem.height * ctx->scale;
+			f32 scrollViewHeight = std::min(itemCount, maxVisibleDropDownItems) * selectableRowHeightPx;
 
 			if (ctx->settings.scaleScrollViewHeight)
 				scrollViewHeight /= ctx->scale;
@@ -236,9 +254,14 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 			if (selectable(items[i], selectedFlag))
 			{
-				selectedIndex = i;
-				selectedNewItem = true;
-				ctx->widget.changeEnded = true;
+				itemClicked = true;
+
+				if ((i32)i != selectedIndex)
+				{
+					selectedIndex = i;
+					selectedNewItem = true;
+					ctx->widget.changeEnded = true;
+				}
 			}
 		}
 
@@ -253,7 +276,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		spacingPop();
 		paddingPop(PaddingType::ScrollView);
 
-		if (selectedNewItem || popupMustClose())
+		if (selectedNewItem || itemClicked || popupMustClose())
 		{
 			popupClose();
 			ctx->dropdown.active = false;

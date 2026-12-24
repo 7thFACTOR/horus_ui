@@ -1336,6 +1336,17 @@ static Matrix2D evaluateTransform(const LottieTransform& transform, f32 frame, f
 	return matrix;
 }
 
+static void applyLottiePathDirection(const LottieShapeItem& item, LottieBezierPath& path)
+{
+	if (item.direction == 1)
+		return;
+
+	std::reverse(path.vertices.begin(), path.vertices.end());
+
+	for (auto& vertex : path.vertices)
+		std::swap(vertex.inTangent, vertex.outTangent);
+}
+
 static LottieBezierPath makeRectPath(const LottieShapeItem& item, f32 frame)
 {
 	Point position = evaluatePoint(item.position, frame, Point(0.0f, 0.0f));
@@ -1379,6 +1390,8 @@ static LottieBezierPath makeRectPath(const LottieShapeItem& item, f32 frame)
 		addVertex(-halfW, -halfH + corner, Point(), Point(0.0f, -k));
 	}
 
+	applyLottiePathDirection(item, path);
+
 	return path;
 }
 
@@ -1399,6 +1412,8 @@ static LottieBezierPath makeEllipsePath(const LottieShapeItem& item, f32 frame)
 	path.vertices[2] = { Point(position.x, position.y + ry), Point(kx, 0.0f), Point(-kx, 0.0f) };
 	path.vertices[3] = { Point(position.x - rx, position.y), Point(0.0f, ky), Point(0.0f, -ky) };
 
+	applyLottiePathDirection(item, path);
+
 	return path;
 }
 
@@ -1406,7 +1421,13 @@ static LottieBezierPath makeStarPath(const LottieShapeItem& item, f32 frame)
 {
 	Point position = evaluatePoint(item.position, frame, Point(0.0f, 0.0f));
 	f32 rotation = evaluateNumber(item.rotation, frame, 0.0f) * lottieDegToRad;
-	i32 pointCount = std::max<i32>(2, (i32)roundf(evaluateNumber(item.pointCount, frame, 5.0f)));
+	f32 rawPointCount = evaluateNumber(item.pointCount, frame, 5.0f);
+
+	if (!std::isfinite(rawPointCount))
+		rawPointCount = 5.0f;
+
+	rawPointCount = std::clamp(rawPointCount, 2.0f, 1024.0f);
+	i32 pointCount = (i32)std::lround(rawPointCount);
 	f32 outerRadius = evaluateNumber(item.outerRadius, frame, 0.0f);
 	f32 innerRadius = evaluateNumber(item.innerRadius, frame, 0.0f);
 	f32 outerRoundness = std::clamp(evaluateNumber(item.outerRoundness, frame, 0.0f), 0.0f, 100.0f);
@@ -1442,6 +1463,8 @@ static LottieBezierPath makeStarPath(const LottieShapeItem& item, f32 frame)
 		vertex.inTangent = tangent * -tangentLength;
 		path.vertices.push_back(vertex);
 	}
+
+	applyLottiePathDirection(item, path);
 
 	return path;
 }

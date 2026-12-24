@@ -3,6 +3,7 @@
 #include "font.h"
 #include "util.h"
 #include <stdio.h>
+#include <algorithm>
 #include <vector>
 
 namespace hui
@@ -22,6 +23,15 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 
 	ctx->widget.focusable = ctx->widget.nextFocusable;
 	ctx->widget.nextFocusable = false;
+	ctx->widget.hasNextFocusable = false;
+
+	bool hasNextWidth = ctx->widget.hasNextWidth;
+	f32 nextWidth = ctx->widget.nextWidth;
+	ctx->widget.hasNextWidth = false;
+
+	bool hasNextHeight = ctx->widget.hasNextHeight;
+	f32 nextHeight = ctx->widget.nextHeight;
+	ctx->widget.hasNextHeight = false;
 
 	auto& leftElem = ctx->theme->getElement(WidgetElementId::ButtonGroupLeftBody);
 	auto& middleElem = ctx->theme->getElement(WidgetElementId::ButtonGroupMiddleBody);
@@ -34,13 +44,31 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 	f32 elemHeight = (elemHeightUnscaled + padding.y * 2.0f) * ctx->scale;
 	f32 fontHeight = labelFont ? labelFont->getMetrics().height : 0.0f;
 
-	if (fontHeight > elemHeight)
+	if (hasNextHeight)
+		elemHeight = nextHeight * ctx->scale;
+	else if (fontHeight > elemHeight)
 		elemHeight = fontHeight;
 
 	std::vector<f32> segmentWidths(count);
 	f32 totalWidth = 0;
 
 	f32 availableWidth = ctx->layout.width / ctx->scale;
+	if (hasNextWidth)
+	{
+		f32 pixelWidth = nextWidth > 1.0f
+			? nextWidth * ctx->scale
+			: nextWidth * ctx->layout.width;
+		availableWidth = pixelWidth / ctx->scale;
+	}
+
+	if (ctx->sameLine.enabled)
+	{
+		f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
+		if (!ctx->sameLine.wasEnabled)
+			consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+		availableWidth = std::max(availableWidth - consumedX / ctx->scale, 0.0f);
+	}
 
 	if (fullWidth)
 	{
@@ -72,11 +100,23 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		centeringOffset = (availableWidth - totalWidth) / 2.0f;
 	}
 
+	// place the group in same-line mode using the same rules as addWidget
+	bool startedInSameLine = ctx->sameLine.enabled;
+
+	if (startedInSameLine)
+	{
+		ctx->position.y = ctx->sameLine.currentPosition.y
+			+ std::max((ctx->sameLine.maxHeight - elemHeight) * 0.5f, 0.0f);
+
+		if (!ctx->sameLine.wasEnabled)
+			ctx->position.x += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+	}
+
 	// handle transition from sameLine back to normal layout
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
 		ctx->position.x = ctx->sameLine.currentPosition.x;
-		ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0;
@@ -85,6 +125,7 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 	if (!ctx->sameLine.enabled && !ctx->sameLine.wasEnabled)
 	{
 		ctx->sameLine.currentPosition = ctx->position;
+		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0;
 	}
 
@@ -103,7 +144,6 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		ctx->setLabelAndId(labels[i]);
 
 		ctx->widget.disabled = disabled;
-		ctx->widget.changeEnded = false;
 		ctx->widget.hasNextWidth = false;
 		ctx->widget.hasCustomWidth = false;
 		ctx->sameLine.enabled = false;
@@ -192,8 +232,10 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 	}
 
 	ctx->position.x = ctx->sameLine.currentPosition.x;
-	ctx->position.y += elemHeight + ctx->spacing * ctx->scale;
+	ctx->position.y = ctx->sameLine.currentPosition.y + std::max(ctx->sameLine.maxHeight, elemHeight) + ctx->spacing * ctx->scale;
+	ctx->sameLine.maxHeight = std::max(ctx->sameLine.maxHeight, elemHeight);
 	ctx->sameLine.lastLineWidth = groupWidth;
+	ctx->widget.changeEnded = changed;
 
 	if (ctx->layout.type == LayoutType::ScrollView)
 	{

@@ -155,13 +155,13 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			else
 			{
 				text += "None (";
-				text += objectTypeName;
+				text += objectTypeName ? objectTypeName : "";
 				text += ")";
 			}
 		}
 		else
 		{
-			text = valueAsString;
+			text = valueAsString ? valueAsString : "";
 		}
 
 		Font* resolvedTextFont = fontGetCurrent(textFont);
@@ -198,7 +198,13 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		forceRepaint();
 	}
 
-	if (dragDropGetObjectType() == objectType)
+	if (objectType != 0
+		&& dragDropGetObjectType() == objectType
+		&& !ctx->widget.disabled
+		&& ctx->widget.visible
+		&& ctx->isActiveLayer()
+		&& ctx->hoveringThisWindow
+		&& ctx->widget.rect.contains(ctx->mousePosition))
 	{
 		dragDropAllow();
 	}
@@ -233,6 +239,13 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 			&& ctx->event.mouse.button == MouseButton::Left;
 
 		returnValue = returnValue || clicked || pressed;
+
+		if (pressed && ctx->widget.captureId == ctx->id)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
+
 		tooltip("Select reference");
 	}
 	else
@@ -327,6 +340,12 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 
 			if (clicked || pressed)
 			{
+				if (pressed && ctx->widget.captureId == ctx->id)
+				{
+					ctx->widget.captureId = 0;
+					windowReleaseCapture();
+				}
+
 				*outObject = nullptr;
 
 				if (objectValueWasModified)
@@ -382,11 +401,25 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 
 			if (ctx->widget.focusable)
 				widgetSetFocusable();
-			if (widgetIsClicked())
+			bool slicePressed = !ctx->widget.disabled
+				&& ctx->widget.visible
+				&& ctx->isActiveLayer()
+				&& ctx->hoveringThisWindow
+				&& ctx->widget.rect.contains(ctx->mousePosition)
+				&& ctx->event.type == InputEvent::Type::MouseDown
+				&& ctx->event.mouse.button == MouseButton::Left;
+
+			if (widgetIsClicked() || slicePressed)
 				forceRepaint();
 
-			if (ctx->widget.clicked)
+			if (ctx->widget.clicked || slicePressed)
 			{
+				if (slicePressed && ctx->widget.captureId == ctx->id)
+				{
+					ctx->widget.captureId = 0;
+					windowReleaseCapture();
+				}
+
 				*outObject = nullptr;
 
 				if (objectValueWasModified)

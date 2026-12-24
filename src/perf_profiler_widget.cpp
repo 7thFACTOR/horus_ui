@@ -881,7 +881,8 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 		: 0;
 
 	Point mouse = ctx->mousePosition;
-	bool mouseInWidget = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer();
+	bool mouseInWidget = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer()
+		&& (!ctx->widget.captureId || ctx->widget.captureId == perfProfilerId);
 	InputEvent event = ctx->event;
 	bool consumed = false;
 
@@ -1400,7 +1401,7 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			if (blockRect.bottom() < canvasRect.y || blockRect.y > canvasRect.bottom())
 				continue;
 
-			if (canvasRect.contains(mouse) && blockRect.contains(mouse))
+			if (mouseInWidget && canvasRect.contains(mouse) && blockRect.contains(mouse))
 			{
 				hoveredBlock = (i32)blockIndex;
 				hoveredBlockRect = blockRect;

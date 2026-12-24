@@ -29,11 +29,17 @@ static size_t write(HFile file, void* data, size_t bytesToWrite)
 
 static void close(HFile file)
 {
+	if (!file)
+		return;
+
 	fclose((FILE*)file);
 }
 
 static bool seek(HFile file, FileSeekMode mode, size_t pos)
 {
+	if (!file)
+		return false;
+
 	int m = 0;
 
 	if (mode == FileSeekMode::Set) m = SEEK_SET;

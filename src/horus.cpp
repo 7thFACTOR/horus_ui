@@ -257,6 +257,7 @@ void addWidget(f32 height, bool useLineHeight)
 	if (!ctx->sameLine.enabled && !ctx->sameLine.wasEnabled)
 	{
 		ctx->sameLine.currentPosition = ctx->position;
+		ctx->sameLine.maxHeight = 0;
 		ctx->sameLine.lastLineWidth = 0; // reset for new line
 	}
 
@@ -350,7 +351,9 @@ bool viewportImageSizeFit(
 		return false;
 	}
 
-	if (outNewWidth >= viewWidth && !ignoreWidth)
+	bool resized = false;
+
+	if (outNewWidth > viewWidth && !ignoreWidth)
 	{
 		if (outNewWidth < 0.0001f)
 			outNewWidth = 0.0001f;
@@ -358,9 +361,10 @@ bool viewportImageSizeFit(
 		aspectRatio = (f32)viewWidth / outNewWidth;
 		outNewWidth = viewWidth;
 		outNewHeight *= aspectRatio;
+		resized = true;
 	}
 
-	if (outNewHeight >= viewHeight && !ignoreHeight)
+	if (outNewHeight > viewHeight && !ignoreHeight)
 	{
 		if (outNewHeight < 0.0001f)
 			outNewHeight = 0.0001f;
@@ -368,9 +372,10 @@ bool viewportImageSizeFit(
 		aspectRatio = (f32)viewHeight / outNewHeight;
 		outNewHeight = viewHeight;
 		outNewWidth *= aspectRatio;
+		resized = true;
 	}
 
-	return true;
+	return resized;
 }
 
 void frameBegin()
@@ -390,6 +395,40 @@ void frameBegin()
 	// reserve some space to avoid allocations
 	if (ctx->focusableWidgets.capacity() < ctx->lastFrameFocusableWidgets.size())
 		ctx->focusableWidgets.reserve(ctx->lastFrameFocusableWidgets.size());
+
+	// update the current mouse position from this frame's event before popup
+	// trapping and editor event handling use it
+	if (ctx->event.window)
+	{
+		if (ctx->event.type == InputEvent::Type::WindowMouseEnter && ctx->event.window != ctx->docking.dragIndicatorNativeWindow)
+			ctx->lastHoveredNativeWindow = ctx->event.window;
+
+		if (ctx->event.type == InputEvent::Type::WindowMouseLeave && ctx->event.window != ctx->docking.dragIndicatorNativeWindow)
+			ctx->lastHoveredNativeWindow = 0;
+
+		if (ctx->event.type == InputEvent::Type::MouseDown
+			|| ctx->event.type == InputEvent::Type::MouseUp
+			|| ctx->event.type == InputEvent::Type::MouseMove
+			|| ctx->event.type == InputEvent::Type::MouseWheel)
+		{
+			if (ctx->event.window && ctx->event.window != ctx->docking.dragIndicatorNativeWindow)
+			{
+				ctx->lastHoveredNativeWindow = ctx->event.window;
+				ctx->mousePosition = ctx->event.mouse.point;
+			}
+		}
+	}
+	else
+	{
+		// we need mouse position updated even if we're out of the window
+		// use last hovered window as reference for the global position to subtract from
+		if (ctx->lastHoveredNativeWindow && ctx->settings.platformDesktopCoordinates)
+		{
+			auto wndPos = ctx->settings.services.getWindowPosition(ctx->lastHoveredNativeWindow);
+			auto absMousePos = ctx->settings.services.getAbsoluteMousePosition();
+			ctx->mousePosition = absMousePos - wndPos;
+		}
+	}
 
 	ctx->mouseInTrappedPopup = false;
 
@@ -422,38 +461,6 @@ void frameBegin()
 	{
 		ctx->textMultilineInput[ctx->activeMultilineInputId].textChanged = false;
 		ctx->textMultilineInput[ctx->activeMultilineInputId].processEvent(ctx->event);
-	}
-
-	if (ctx->event.window)
-	{
-		if (ctx->event.type == InputEvent::Type::WindowMouseEnter && ctx->event.window != ctx->docking.dragIndicatorNativeWindow)
-			ctx->lastHoveredNativeWindow = ctx->event.window;
-
-		if (ctx->event.type == InputEvent::Type::WindowMouseLeave && ctx->event.window != ctx->docking.dragIndicatorNativeWindow)
-			ctx->lastHoveredNativeWindow = 0;
-
-		if (ctx->event.type == InputEvent::Type::MouseDown
-			|| ctx->event.type == InputEvent::Type::MouseUp
-			|| ctx->event.type == InputEvent::Type::MouseMove
-			|| ctx->event.type == InputEvent::Type::MouseWheel)
-		{
-			if (ctx->event.window && ctx->event.window != ctx->docking.dragIndicatorNativeWindow)
-			{
-				ctx->lastHoveredNativeWindow = ctx->event.window;
-				ctx->mousePosition = ctx->event.mouse.point;
-			}
-		}
-	}
-	else
-	{
-		// we need mouse position updated even if we're out of the window
-		// use last hovered window as reference for the global position to subtract from
-		if (ctx->lastHoveredNativeWindow && ctx->settings.platformDesktopCoordinates)
-		{
-			auto wndPos = ctx->settings.services.getWindowPosition(ctx->lastHoveredNativeWindow);
-			auto absMousePos = ctx->settings.services.getAbsoluteMousePosition();
-			ctx->mousePosition = absMousePos - wndPos;
-		}
 	}
 
 	if (ctx->event.type == InputEvent::Type::Key
@@ -508,6 +515,14 @@ void frameBegin()
 	ctx->skipRenderAndInput = false;
 	ctx->widget.disabled = false;
 	ctx->widget.nextDisabled = false;
+	ctx->widget.hasNextWidth = false;
+	ctx->widget.hasCustomWidth = false;
+	ctx->widget.hasNextHeight = false;
+	ctx->widget.nextFocusable = false;
+	ctx->widget.hasNextFocusable = false;
+	ctx->widget.nextWidth = 0.0f;
+	ctx->widget.nextHeight = 0.0f;
+	ctx->widget.customWidth = 0.0f;
 	ctx->disabledNesting = 0;
 	ctx->layerIndex = 0;
 	ctx->maxLayerIndex = 0;
@@ -561,6 +576,8 @@ void deferredDeleteObjects()
 {
 	for (auto& wnd : ctx->docking.windowsToDelete)
 	{
+		cancelDockingDragForWindow(wnd);
+
 		auto iter = ctx->docking.windows.find(wnd->id);
 
 		if (iter != ctx->docking.windows.end())
@@ -610,6 +627,9 @@ void deferredDeleteObjects()
 
 		if (ctx->docking.resizingNode == dn)
 			ctx->docking.resizingNode = nullptr;
+
+		if (ctx->docking.currentDockNode == dn)
+			ctx->docking.currentDockNode = nullptr;
 
 		delete dn;
 	}
@@ -719,12 +739,18 @@ void frameEnd()
 		}
 	}
 
-	if (ctx->dragDrop.begunDragging
-		&& ctx->event.type == InputEvent::Type::MouseUp)
+	bool dragEndEvent = ctx->event.type == InputEvent::Type::MouseUp
+		|| ctx->event.type == InputEvent::Type::WindowLostFocus;
+
+	if (dragEndEvent)
 	{
 		ctx->dragDrop.begunDragging = false;
+		ctx->dragDrop.dragging = false;
+		ctx->dragDrop.draggingIntent = false;
 		ctx->dragDrop.dragObject = nullptr;
 		ctx->dragDrop.dragObjectType = 0;
+		ctx->dragDrop.dropAllowedCursor = 0;
+		ctx->comboSlider.pressedElementId = 0;
 	}
 
 	if (ctx->dragDrop.begunDragging)
@@ -978,7 +1004,7 @@ static void recordFrameTime()
 	std::chrono::duration<double, std::milli> frameDuration = frameEndTime - ctx->frameStartTime;
 	ctx->lastFrameTimeMs = (f32)frameDuration.count();
 
-	if (ctx->lastFrameTimeMs < 5 && ctx->lastFrameTimeMs > ctx->peakFrameTimeMs)
+	if (ctx->lastFrameTimeMs > ctx->peakFrameTimeMs)
 		ctx->peakFrameTimeMs = ctx->lastFrameTimeMs;
 
 	// average over a one-second wall-clock window
@@ -1038,6 +1064,7 @@ void presentNativeWindow(HNativeWindow nativeWnd)
 
 void inputEventCancel()
 {
+	ctx->event.clearDropFilename();
 	ctx->event.type = InputEvent::Type::None;
 }
 
@@ -1093,7 +1120,8 @@ DockNodeId dockNodeCreateRoot(HNativeWindow nativeWnd)
 
 void dockNodeDeleteChildren(DockNodeId rootNodeId)
 {
-	DockNode* node = (DockNode*)ctx->docking.dockNodeIdsMap[rootNodeId];
+	auto iter = ctx->docking.dockNodeIdsMap.find(rootNodeId);
+	DockNode* node = iter != ctx->docking.dockNodeIdsMap.end() ? iter->second : nullptr;
 
 	if (node)
 	{
@@ -1189,7 +1217,7 @@ void dockNodeSetWindow(DockNodeId parentNodeId, const char* windowId)
 	auto iter = ctx->docking.dockNodeIdsMap.find(parentNodeId);
 
 	// validate the node id and the window id before touching the maps
-	if (iter == ctx->docking.dockNodeIdsMap.end() || !windowId)
+	if (iter == ctx->docking.dockNodeIdsMap.end() || !iter->second || !windowId)
 		return;
 
 	ctx->docking.windowsDockNodeAssignments[windowId] = iter->second->id;
@@ -1333,8 +1361,14 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 	case WidgetType::Button:
 		ctx->theme->elements[(u32)WidgetElementId::ButtonBody].setStyle(styleName);
 		break;
+	case WidgetType::ButtonGroup:
+		ctx->theme->elements[(u32)WidgetElementId::ButtonGroupLeftBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::ButtonGroupMiddleBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::ButtonGroupRightBody].setStyle(styleName);
+		break;
 	case WidgetType::ImageButton:
 		ctx->theme->elements[(u32)WidgetElementId::ImageButtonBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::ImageButtonDropDownArrow].setStyle(styleName);
 		break;
 	case WidgetType::TextInput:
 		ctx->theme->elements[(u32)WidgetElementId::TextInputBody].setStyle(styleName);
@@ -1381,6 +1415,11 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 		ctx->theme->elements[(u32)WidgetElementId::ExpandableBody].setStyle(styleName);
 		ctx->theme->elements[(u32)WidgetElementId::ExpandableCollapsedArrow].setStyle(styleName);
 		ctx->theme->elements[(u32)WidgetElementId::ExpandableExpandedArrow].setStyle(styleName);
+		break;
+	case WidgetType::TreeNode:
+		ctx->theme->elements[(u32)WidgetElementId::TreeNodeBody].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::TreeNodeCollapsedArrow].setStyle(styleName);
+		ctx->theme->elements[(u32)WidgetElementId::TreeNodeExpandedArrow].setStyle(styleName);
 		break;
 	case WidgetType::Popup:
 		ctx->theme->elements[(u32)WidgetElementId::PopupBody].setStyle(styleName);
@@ -1484,6 +1523,15 @@ void widgetSetStyle(WidgetType widgetType, const char* styleName)
 	case WidgetType::Toggle:
 		ctx->theme->elements[(u32)WidgetElementId::ToggleBody].setStyle(styleName);
 		ctx->theme->elements[(u32)WidgetElementId::ToggleKnob].setStyle(styleName);
+		break;
+	case WidgetType::AnimationEditor:
+		ctx->theme->elements[(u32)WidgetElementId::AnimationEditorBody].setStyle(styleName);
+		break;
+	case WidgetType::Sequencer:
+		ctx->theme->elements[(u32)WidgetElementId::SequencerBody].setStyle(styleName);
+		break;
+	case WidgetType::Markdown:
+		ctx->theme->elements[(u32)WidgetElementId::MarkdownBody].setStyle(styleName);
 		break;
 	}
 
@@ -1675,11 +1723,20 @@ void themeSet(HTheme theme)
 	// again so a newly selected theme matches the scaled widget sizes
 	ctx->theme->rescaleFonts(ctx->scale);
 
-	// clear theme element pointers in text input states since theme elements may have been reallocated
+	// clear theme element/font pointers in cached widget states since the old theme's
+	// elements and fonts may have been reallocated or freed
 	ctx->textInput.themeElement = nullptr;
+	ctx->textInput.font = nullptr;
+
 	for (auto& [id, state] : ctx->textMultilineInput)
 	{
 		state.themeElement = nullptr;
+		state.font = nullptr;
+	}
+
+	for (auto& [id, boxState] : ctx->boxState)
+	{
+		boxState.themeWidgetElementState = nullptr;
 	}
 }
 
@@ -1721,23 +1778,25 @@ void themeDestroy(HTheme theme)
 	delete *iter;
 	ctx->themes.erase(iter);
 
-	if (!wasActive)
-		return;
-
-	ctx->theme = nullptr;
-
-	// clear theme element pointers in text input states since the theme elements are gone
+	// clear theme element/font pointers in cached widget states since the theme elements and fonts are gone
 	ctx->textInput.themeElement = nullptr;
+	ctx->textInput.font = nullptr;
 
 	for (auto& [id, state] : ctx->textMultilineInput)
 	{
 		state.themeElement = nullptr;
+		state.font = nullptr;
 	}
 
 	for (auto& [id, boxState] : ctx->boxState)
 	{
 		boxState.themeWidgetElementState = nullptr;
 	}
+
+	if (!wasActive)
+		return;
+
+	ctx->theme = nullptr;
 }
 
 void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName)
@@ -2497,6 +2556,9 @@ static Color colorFromTextStr(std::string colorText)
 
 Color colorFromText(const char* colorText)
 {
+	if (!colorText)
+		return Color::white;
+
 	return colorFromTextStr(std::string(colorText));
 }
 

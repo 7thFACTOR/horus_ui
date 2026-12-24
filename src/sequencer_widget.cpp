@@ -960,6 +960,9 @@ static i32 sequencerDeleteSelectedSegments(SequencerState& state)
 
 	for (auto& track : state.tracks)
 	{
+		if (!track.enabled || track.locked)
+			continue;
+
 		for (size_t i = track.segments.size(); i > 0; i--)
 		{
 			if (track.segments[i - 1].selected)
@@ -1396,7 +1399,8 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 		: 0;
 
 	Point mouse = ctx->mousePosition;
-	bool mouseInSequencer = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer();
+	bool mouseInSequencer = outerRect.contains(mouse) && ctx->hoveringThisWindow && ctx->isActiveLayer()
+		&& (!ctx->widget.captureId || ctx->widget.captureId == sequencerId);
 	InputEvent event = ctx->event;
 	bool consumed = false;
 
@@ -1582,6 +1586,8 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 				{
 					if (trackScrollbar.maxScroll > 0.0f)
 					{
+						f32 previousScroll = state->trackScroll;
+
 						if (!trackScrollbar.thumb.contains(mouse))
 						{
 							f32 travel = std::max(trackScrollbar.track.height - trackScrollbar.thumb.height, 1.0f);
@@ -1598,6 +1604,9 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 						runtime.dragStartTrackScroll = state->trackScroll;
 						beginCapture();
 						consumed = true;
+
+						if (state->trackScroll != previousScroll)
+							changed = true;
 					}
 				}
 				else if (listRect.contains(mouse))
@@ -1802,8 +1811,13 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			{
 				f32 minWidth = 80.0f;
 				f32 maxWidth = std::max(minWidth, outerRect.width / scale - std::min(120.0f, outerRect.width / scale * 0.5f));
+				f32 previousWidth = runtime.trackListWidth;
 
 				runtime.trackListWidth = sequencerClamp((mouse.x - outerRect.x) / scale, minWidth, maxWidth);
+
+				if (runtime.trackListWidth != previousWidth)
+					changed = true;
+
 				consumed = true;
 				break;
 			}
@@ -1812,12 +1826,16 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			{
 				SequencerTrackScrollbar scrollbar = sequencerGetTrackScrollbar(*state, sequencerSettings, listRect, rowHeight);
 				f32 travel = std::max(scrollbar.track.height - scrollbar.thumb.height, 1.0f);
+				f32 previousScroll = state->trackScroll;
 
 				if (scrollbar.maxScroll > 0.0f)
 					state->trackScroll = sequencerClamp(
 						runtime.dragStartTrackScroll + (mouse.y - runtime.dragStartMouse.y) / travel * scrollbar.maxScroll,
 						0.0f,
 						scrollbar.maxScroll);
+
+				if (state->trackScroll != previousScroll)
+					changed = true;
 
 				consumed = true;
 				break;
@@ -1953,10 +1971,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 						newStart = std::max(newStart, state->startTime);
 
 						if (newStart != segment.start)
-						{
 							segment.start = newStart;
-							changed = true;
-						}
 
 						// push the segments before this one
 						f32 cursor = segment.start;
@@ -2028,10 +2043,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 						}
 
 						if (newEnd != segment.end)
-						{
 							segment.end = newEnd;
-							changed = true;
-						}
 
 						// push the segments after this one
 						f32 cursor = segment.end;
@@ -2588,6 +2600,19 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 	{
 		ctx->renderer.cmdSetColor(sequencerSettings.disabledOverlayColor);
 		ctx->renderer.cmdDrawFilledRectangle(outerRect);
+	}
+
+	if (consumed)
+	{
+		if (event.type == InputEvent::Type::MouseDown)
+		{
+			ctx->alreadyClickedOnSomething = true;
+
+			if (ctx->popupIndex > 0)
+				ctx->popupStack[ctx->popupIndex - 1].alreadyClickedOnSomething = true;
+		}
+
+		inputEventCancel();
 	}
 
 	// cursor feedback

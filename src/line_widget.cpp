@@ -8,11 +8,10 @@ namespace hui
 void line()
 {
 	auto& bodyElemState = ctx->theme->getElement(WidgetElementId::LineBody).normalState();
-	auto& padding = widgetGetPadding();
 
 	ctx->setLabelAndId(nullptr);
 	f32 lineHeight = bodyElemState.image ? bodyElemState.image->height : 0.0f;
-	addWidget(lineHeight + padding.y * 2.0f, false);
+	addWidget(lineHeight, false);
 	ctx->renderer.cmdSetColor(bodyElemState.color);
 
 	if (bodyElemState.image)
@@ -35,6 +34,15 @@ void space(f32 customSpacing)
 		ctx->position.x += spacing * ctx->scale;
 
 		return;
+	}
+
+	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
+	{
+		ctx->position.x = ctx->sameLine.currentPosition.x;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->sameLine.wasEnabled = false;
+		ctx->sameLine.maxHeight = 0;
+		ctx->sameLine.lastLineWidth = 0;
 	}
 
 	f32 spacing = customSpacing > 0 ? customSpacing : ctx->spacing;

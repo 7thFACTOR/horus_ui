@@ -67,6 +67,7 @@ Window* windowCreateInternal(const std::string& id, DockNode* targetNode, DockTy
 void windowDeleteInternal(Window* wnd);
 void windowCloseInternal(Window* wnd);
 void windowHideInternal(Window* wnd);
+void cancelDockingDragForWindow(Window* wnd);
 bool dockNodeHasChromeWindow(DockNode* node);
 DockNode* dockNodeGetDefaultDockTarget();
 bool windowDockInternal(Window* wnd, DockNode* targetNode, DockType dockType, u32 tabIndex = 0, const Point* undockedWindowPos = nullptr);

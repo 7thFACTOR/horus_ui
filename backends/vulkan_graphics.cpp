@@ -152,14 +152,19 @@ static VkCommandBuffer beginSingleTimeCommands()
 	allocInfo.commandPool = commandPool;
 	allocInfo.commandBufferCount = 1;
 
-	VkCommandBuffer commandBuffer;
-	vkAllocateCommandBuffers(device, &allocInfo, &commandBuffer);
+	VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+	if (vkAllocateCommandBuffers(device, &allocInfo, &commandBuffer) != VK_SUCCESS || commandBuffer == VK_NULL_HANDLE)
+		return VK_NULL_HANDLE;
 
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 
-	vkBeginCommandBuffer(commandBuffer, &beginInfo);
+	if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS)
+	{
+		vkFreeCommandBuffers(device, commandPool, 1, &commandBuffer);
+		return VK_NULL_HANDLE;
+	}
 
 	return commandBuffer;
 }
@@ -497,6 +502,10 @@ void VulkanTexture::destroy()
 {
 	if (!device) return;
 
+	if ((view != VK_NULL_HANDLE || handle != VK_NULL_HANDLE || memory != VK_NULL_HANDLE)
+		&& graphicsQueue != VK_NULL_HANDLE)
+		vkQueueWaitIdle(graphicsQueue);
+
 	if (view != VK_NULL_HANDLE)
 	{
 		vkDestroyImageView(device, view, nullptr);
@@ -582,6 +591,10 @@ void VulkanVertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 
 void VulkanVertexBuffer::destroy()
 {
 	if (!device) return;
+
+	if ((handle != VK_NULL_HANDLE || memory != VK_NULL_HANDLE) && graphicsQueue != VK_NULL_HANDLE)
+		vkQueueWaitIdle(graphicsQueue);
+
 	if (handle != VK_NULL_HANDLE) { vkDestroyBuffer(device, handle, nullptr); handle = VK_NULL_HANDLE; }
 	if (memory != VK_NULL_HANDLE) { vkFreeMemory(device, memory, nullptr); memory = VK_NULL_HANDLE; }
 	count = 0;
@@ -707,20 +720,24 @@ static bool ValidateSpirvWords(const uint32_t* pCode, size_t codeSize) noexcept 
 
 static VkShaderModule createShaderModuleFromFileOrEmbedded(const std::string& path, const uint32_t* embeddedWords, size_t embeddedSize)
 {
-    // try file first
+    // try file first; bad or mismatched files fall back to embedded SPIR-V
     auto bytes = readFileBytes(path);
-    if (!bytes.empty())
+    if (!bytes.empty()
+        && ValidateSpirvWords(reinterpret_cast<const uint32_t*>(bytes.data()), bytes.size()))
     {
         VkShaderModuleCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
         createInfo.codeSize = bytes.size();
         createInfo.pCode = reinterpret_cast<const uint32_t*>(bytes.data());
         VkShaderModule module = VK_NULL_HANDLE;
-        if (vkCreateShaderModule(device, &createInfo, nullptr, &module) != VK_SUCCESS) {
-            printf("Failed to create shader module from %s\n", path.c_str());
-            return VK_NULL_HANDLE;
-        }
-        return module;
+        if (vkCreateShaderModule(device, &createInfo, nullptr, &module) == VK_SUCCESS)
+            return module;
+
+        printf("Failed to create shader module from %s\n", path.c_str());
+    }
+    else if (!bytes.empty())
+    {
+        printf("Ignoring invalid shader file %s\n", path.c_str());
     }
 
     // fallback to embedded
@@ -940,6 +957,8 @@ static bool createPipelineForSwapchain(SwapchainContext& ctx)
 		if (!checkErrorVK(vkCreateSampler(device, &sci, nullptr, &ctx.sampler), "create sampler"))
 		{
 			ctx.sampler = VK_NULL_HANDLE;
+			ctx.pipeline = VK_NULL_HANDLE;
+			vkDestroyPipeline(device, pipe, nullptr);
 			return false;
 		}
 	}
@@ -1004,6 +1023,12 @@ static bool createFramebuffersForSwapchain(SwapchainContext& ctx)
 		if (vkCreateFramebuffer(device, &fci, nullptr, &ctx.framebuffers[i]) != VK_SUCCESS)
 		{
 			printf("Failed to create framebuffer\n");
+			for (size_t j = 0; j < i; ++j)
+			{
+				if (ctx.framebuffers[j] != VK_NULL_HANDLE)
+					vkDestroyFramebuffer(device, ctx.framebuffers[j], nullptr);
+			}
+			ctx.framebuffers.clear();
 			return false;
 		}
 	}
@@ -1312,6 +1337,17 @@ static bool createSwapchainResources(SwapchainContext& ctx, VkSurfaceKHR surface
 	sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	sci.preTransform = (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : caps.currentTransform;
 	sci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+
+	if (!(caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR))
+	{
+		if (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR)
+			sci.compositeAlpha = VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
+		else if (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR)
+			sci.compositeAlpha = VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR;
+		else if (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR)
+			sci.compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+	}
+
 	sci.presentMode = chosenPresent;
 	sci.clipped = VK_TRUE;
 	sci.oldSwapchain = oldSwapchain;
@@ -1512,14 +1548,113 @@ static void clearBackbuffer(const Color& color)
 	clearColor = color;
 }
 
+static void preparePrimitiveBatches(
+	Vertex* vertices,
+	u32 vertexCount,
+	RenderBatch* batches,
+	u32 batchCount,
+	std::vector<Vertex>& outVertices,
+	std::vector<RenderBatch>& outBatches,
+	bool& expanded)
+{
+	expanded = false;
+
+	if (!vertices || !batches)
+		return;
+
+	for (u32 i = 0; i < batchCount; i++)
+	{
+		if (batches[i].primitiveType != RenderBatch::PrimitiveType::TriangleList && batches[i].vertexCount >= 3)
+		{
+			expanded = true;
+			break;
+		}
+	}
+
+	if (!expanded)
+		return;
+
+	outVertices.assign(vertices, vertices + vertexCount);
+	outBatches.assign(batches, batches + batchCount);
+
+	for (auto& batch : outBatches)
+	{
+		if (batch.primitiveType == RenderBatch::PrimitiveType::TriangleList || batch.vertexCount < 3)
+		{
+			if (batch.primitiveType != RenderBatch::PrimitiveType::TriangleList)
+				batch.vertexCount = 0;
+
+			continue;
+		}
+
+		if (batch.startVertexIndex >= vertexCount || batch.vertexCount > vertexCount - batch.startVertexIndex
+			|| batch.vertexCount > (std::numeric_limits<u32>::max)() / 3 + 2)
+		{
+			batch.vertexCount = 0;
+			continue;
+		}
+
+		u32 start = batch.startVertexIndex;
+		u32 sourceCount = batch.vertexCount;
+		u32 newStart = (u32)outVertices.size();
+
+		if (batch.primitiveType == RenderBatch::PrimitiveType::TriangleStrip)
+		{
+			for (u32 t = 0; t + 2 < sourceCount; t++)
+			{
+				u32 i0 = start + t;
+				u32 i1 = start + t + 1;
+				u32 i2 = start + t + 2;
+
+				if (t & 1)
+					std::swap(i0, i1);
+
+				outVertices.push_back(vertices[i0]);
+				outVertices.push_back(vertices[i1]);
+				outVertices.push_back(vertices[i2]);
+			}
+		}
+		else
+		{
+			for (u32 t = 1; t + 1 < sourceCount; t++)
+			{
+				outVertices.push_back(vertices[start]);
+				outVertices.push_back(vertices[start + t]);
+				outVertices.push_back(vertices[start + t + 1]);
+			}
+		}
+
+		batch.startVertexIndex = newStart;
+		batch.vertexCount = (sourceCount - 2) * 3;
+		batch.primitiveType = RenderBatch::PrimitiveType::TriangleList;
+	}
+}
+
 static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches, u32 batchCount)
 {
 	if (!device || !vertices || vertexCount == 0) return;
+	if (batchCount > 0 && !batches) return;
+
+	std::vector<Vertex> expandedVertices;
+	std::vector<RenderBatch> expandedBatches;
+	bool expanded = false;
+
+	preparePrimitiveBatches(vertices, vertexCount, batches, batchCount, expandedVertices, expandedBatches, expanded);
+
 	void* wnd = g_currentWindow;
 	auto& sub = g_drawSubmissions[wnd];
-	sub.vertices.assign(vertices, vertices + vertexCount);
-	sub.batches.clear();
-	for (u32 i = 0; i < batchCount; ++i) sub.batches.push_back(batches[i]);
+
+	if (expanded)
+	{
+		sub.vertices = std::move(expandedVertices);
+		sub.batches = std::move(expandedBatches);
+	}
+	else
+	{
+		sub.vertices.assign(vertices, vertices + vertexCount);
+		sub.batches.clear();
+		for (u32 i = 0; i < batchCount; ++i) sub.batches.push_back(batches[i]);
+	}
 }
 
 // present implementation
@@ -1534,13 +1669,17 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 		VkSurfaceKHR surface = VK_NULL_HANDLE;
 		if (createSurfaceForSdlWindowVk(sdlWindow, &surface))
 		{
+			bool swapchainCreated = false;
 			int w, h;
 			SDL_GetWindowSizeInPixels((SDL_Window*)sdlWindow, &w, &h);
 			if (w > 0 && h > 0)
 			{
-				createSwapchainForWindowVk(sdlWindow, surface, (u32)w, (u32)h, true);
+				swapchainCreated = createSwapchainForWindowVk(sdlWindow, surface, (u32)w, (u32)h, true);
 				it = g_swapchains.find(sdlWindow);
 			}
+
+			if (!swapchainCreated || it == g_swapchains.end())
+				destroySurfaceVk(surface);
 		}
 	}
 	if (it == g_swapchains.end()) return false;
@@ -1719,6 +1858,9 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 				}
 			}
 
+			if (descSet == VK_NULL_HANDLE)
+				continue;
+
 			vkCmdDraw(commandBuffer, rb.vertexCount, 1, rb.startVertexIndex, 0);
 		}
 	}
@@ -1766,6 +1908,27 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 	if (vkQueueSubmit(graphicsQueue, 1, &submitInfo, ctx.inFlightFences[ctx.currentFrame]) != VK_SUCCESS)
 	{
 		printf("Vulkan: Failed to submit command buffer for window %p\n", sdlWindow);
+
+		// the fence was reset before submission; replace it with a signaled fence so
+		// the next present does not wait forever on a submission that never happened
+		VkFence brokenFence = ctx.inFlightFences[ctx.currentFrame];
+		VkFenceCreateInfo fenceInfo{};
+		fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+		fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+		VkFence replacementFence = VK_NULL_HANDLE;
+
+		if (vkCreateFence(device, &fenceInfo, nullptr, &replacementFence) == VK_SUCCESS)
+		{
+			vkDestroyFence(device, brokenFence, nullptr);
+			ctx.inFlightFences[ctx.currentFrame] = replacementFence;
+		}
+
+		for (auto& inFlightFence : ctx.imagesInFlight)
+		{
+			if (inFlightFence == brokenFence || inFlightFence == replacementFence)
+				inFlightFence = VK_NULL_HANDLE;
+		}
+
 		return false;
 	}
 
@@ -1853,8 +2016,30 @@ bool initVulkan(Services& services)
 	for (Uint32 i = 0; i < sdlExtCount; ++i)
 		extensions.push_back(sdlExts[i]);
 
-	// always request debug utils extension so we can create a messenger when available
-	extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+	// request debug utils only when the loader exposes it
+	bool hasDebugUtilsExtension = false;
+	uint32_t availableInstanceExtensionCount = 0;
+
+	if (vkEnumerateInstanceExtensionProperties(nullptr, &availableInstanceExtensionCount, nullptr) == VK_SUCCESS
+		&& availableInstanceExtensionCount > 0)
+	{
+		std::vector<VkExtensionProperties> availableExtensions(availableInstanceExtensionCount);
+
+		if (vkEnumerateInstanceExtensionProperties(nullptr, &availableInstanceExtensionCount, availableExtensions.data()) == VK_SUCCESS)
+		{
+			for (const auto& availableExtension : availableExtensions)
+			{
+				if (strcmp(availableExtension.extensionName, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) == 0)
+				{
+					hasDebugUtilsExtension = true;
+					break;
+				}
+			}
+		}
+	}
+
+	if (hasDebugUtilsExtension)
+		extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 
 	// validation layer request only in debug builds, but gracefully fall back
 	const char* validationLayer = "VK_LAYER_KHRONOS_validation";
@@ -1898,12 +2083,15 @@ bool initVulkan(Services& services)
 		createInfo.enabledLayerCount = 1;
 		createInfo.ppEnabledLayerNames = &validationLayer;
 
-		debugCreateInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
-		debugCreateInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-		debugCreateInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-		debugCreateInfo.pfnUserCallback = debugCallback;
-		debugCreateInfo.pUserData = nullptr;
-		createInfo.pNext = (VkDebugUtilsMessengerCreateInfoEXT*)&debugCreateInfo;
+		if (hasDebugUtilsExtension)
+		{
+			debugCreateInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+			debugCreateInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+			debugCreateInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+			debugCreateInfo.pfnUserCallback = debugCallback;
+			debugCreateInfo.pUserData = nullptr;
+			createInfo.pNext = (VkDebugUtilsMessengerCreateInfoEXT*)&debugCreateInfo;
+		}
 	}
 	else createInfo.enabledLayerCount = 0;
 
@@ -1913,7 +2101,7 @@ bool initVulkan(Services& services)
 		return false;
 	}
 
-	if (enableValidation)
+	if (enableValidation && hasDebugUtilsExtension)
 	{
 		if (createDebugUtilsMessengerEXT(instance, &debugCreateInfo, nullptr, &debugMessenger) != VK_SUCCESS)
 		{
@@ -2044,13 +2232,22 @@ bool initVulkan(Services& services)
 
 void shutdownVulkan(Services& services)
 {
-	// schedule destroy for all swapchains
+	// schedule destroy for all swapchains and remember their surfaces so they can
+	// be destroyed after the swapchains are gone
+	std::vector<VkSurfaceKHR> surfaces;
 	for (auto it = g_swapchains.begin(); it != g_swapchains.end(); ++it)
 	{
+		VkSurfaceKHR surface = it->second.surface;
+		if (surface != VK_NULL_HANDLE && std::find(surfaces.begin(), surfaces.end(), surface) == surfaces.end())
+			surfaces.push_back(surface);
+
 		destroySwapchainForWindowVk(it->first);
 	}
 	// flush scheduled destroys now (will perform waits and actual vkDestroySwapchainKHR)
 	flushPendingSwapchainDestroys();
+
+	for (VkSurfaceKHR surface : surfaces)
+		destroySurfaceVk(surface);
 
 	// per-window draw data must not outlive the swapchains / device
 	g_drawSubmissions.clear();

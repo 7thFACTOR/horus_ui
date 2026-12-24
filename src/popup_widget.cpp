@@ -60,6 +60,7 @@ void popupBegin(
 	{
 		popup.active = true;
 		popup.height = 0;
+		popup.moveOffset = Point();
 		popup.widgetElementId = widgetElementId;
 		popup.discardDrawCommands = true;
 		popup.lastFocusedId = 0;
@@ -102,7 +103,7 @@ void popupBegin(
 		|| has(flags, PopupFlags::BelowLastWidget)
 		|| has(flags, PopupFlags::RightSideLastWidget))
 	{
-		pos = { popup.position.x, popup.position.y };
+		pos = { popup.position.x + popup.moveOffset.x, popup.position.y + popup.moveOffset.y };
 	}
 
 	if (has(flags, PopupFlags::IsMenu) && !ctx->rightSideMenu)
@@ -193,9 +194,10 @@ void popupEnd()
 
 	if (ctx->sameLine.wasEnabled)
 	{
-		ctx->position.y += ctx->sameLine.maxHeight;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
+		ctx->sameLine.lastLineWidth = 0;
 	}
 
 	bool hadPopupDrag = popup.startedToDrag || popup.draggingPopup;
@@ -224,6 +226,7 @@ void popupEnd()
 		&&
 		(ctx->widget.hoveredId == popup.id
 			|| popup.startedToDrag
+			|| popup.draggingPopup
 			|| ctx->widget.hoveredType == WidgetType::Label))
 	{
 		auto rect = Rect(popup.position.x, popup.position.y, popup.width, popup.height);
@@ -246,8 +249,7 @@ void popupEnd()
 
 			if (popup.startedToDrag
 				&& popup.lastMouseDownPoint.getDistance(mousePos) >= ctx->settings.movePopupMaxDistanceTrigger
-				&& !popup.draggingPopup
-				&& ctx->widget.hoveredId == popup.id)
+				&& !popup.draggingPopup)
 			{
 				popup.dragDelta = popup.position - mousePos;
 				// clear the event so other widgets will not use it
@@ -355,6 +357,7 @@ void popupClose()
 		ctx->contextMenuWidgetId = 0;
 	}
 
+	ctx->event.clearDropFilename();
 	ctx->event.type = InputEvent::Type::None;
 
 	// tooltips are transient and must not steal focus or capture from the widget

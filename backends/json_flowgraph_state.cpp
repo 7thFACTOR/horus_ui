@@ -350,7 +350,10 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 		loaded.zoom = (std::max)(0.001f, root.get("zoom", loaded.zoom).asFloat());
 		loaded.snapToGrid = root.get("snapToGrid", loaded.snapToGrid).asBool();
 		loaded.signalOneToOne = root.get("signalOneToOne", loaded.signalOneToOne).asBool();
-		loaded.linkStyle = linkStyleFromText(root.get("linkStyle", "curve").asString());
+
+		if (root.isMember("linkStyle"))
+			loaded.linkStyle = linkStyleFromText(root["linkStyle"].asString());
+
 		loaded.nodes = std::move(nodes);
 		loaded.links = std::move(links);
 

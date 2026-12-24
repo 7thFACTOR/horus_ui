@@ -196,6 +196,20 @@ Font* Theme::createFontFromMemory(const std::string& name, const void* data, u32
 	return &newFont->font;
 }
 
+static void clearThemeElementFontReferences(ThemeElement& element, Font* font)
+{
+	for (auto& stylePair : element.styles)
+	{
+		auto& style = stylePair.second;
+
+		for (auto& state : style.states)
+		{
+			if (state.font == font)
+				state.font = nullptr;
+		}
+	}
+}
+
 void Theme::deleteFont(Font* font)
 {
 	FontVariation* fontVar = nullptr;
@@ -219,6 +233,27 @@ void Theme::deleteFont(Font* font)
 
 	if (fontVar->usageCount <= 0)
 	{
+		for (auto& element : elements)
+			clearThemeElementFontReferences(element, font);
+
+		for (auto& userElementPair : userElements)
+		{
+			if (userElementPair.second)
+				clearThemeElementFontReferences(*userElementPair.second, font);
+		}
+
+		if (ctx)
+		{
+			if (ctx->textInput.font == font)
+				ctx->textInput.font = nullptr;
+
+			for (auto& [id, state] : ctx->textMultilineInput)
+			{
+				if (state.font == font)
+					state.font = nullptr;
+			}
+		}
+
 		delete fontVar;
 		fonts.erase(fonts.begin() + index);
 	}

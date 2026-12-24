@@ -511,8 +511,9 @@ bool customFileDialog(
 				// end the same-line row the way addWidget would: the next row starts below
 				ctx->sameLine.enabled = false;
 				ctx->sameLine.wasEnabled = false;
-				ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+				ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 				ctx->sameLine.maxHeight = 0;
+				ctx->sameLine.lastLineWidth = 0;
 				ctx->position.x = ctx->layout.savedPosition.x;
 
 				space();
@@ -545,8 +546,9 @@ bool customFileDialog(
 			// ctx->position directly, so step below the row and back to the line start
 			ctx->sameLine.enabled = false;
 			ctx->sameLine.wasEnabled = false;
-			ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+			ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 			ctx->sameLine.maxHeight = 0;
+			ctx->sameLine.lastLineWidth = 0;
 			ctx->position.x = ctx->layout.savedPosition.x;
 
 			space();
@@ -592,6 +594,7 @@ bool customFileDialog(
 				ScrollViewFlags::NoHorizontalScroll | ScrollViewFlags::NoBorder);
 
 			u32 entryCount = (u32)state.entries.size();
+			bool navigatedFromList = false;
 
 			for (u32 i = 0; i < entryCount; i++)
 			{
@@ -624,6 +627,7 @@ bool customFileDialog(
 						if (doubleClicked)
 						{
 							customFileDialogNavigate(state, customFileDialogJoinPath(state.currentPath, entry.name));
+							navigatedFromList = true;
 						}
 					}
 					else
@@ -642,6 +646,10 @@ bool customFileDialog(
 			}
 
 			state.scrollPos = scrollViewEnd();
+
+			if (navigatedFromList)
+				state.scrollPos.y = 0.0f;
+
 			paddingPop(PaddingType::ScrollView);
 			spacingPop();
 

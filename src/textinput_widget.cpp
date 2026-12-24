@@ -10,6 +10,17 @@ namespace hui
 {
 Rect textInputClearButtonRect(const Rect& clipRect, const ThemeElement::State& elemState, const Point& padding, f32 scale);
 
+static f32 textInputDisplayWidth(Font* font, bool password, const Utf32String& text, const Utf32String& passwordChar)
+{
+	if (!font || text.empty())
+		return 0.0f;
+
+	if (password)
+		return font->computeTextSize(passwordChar).width * (f32)text.size();
+
+	return font->computeTextSize(text).width;
+}
+
 // fills out with count copies of the mask string, never overflowing outSize
 static void buildMaskedString(char* out, size_t outSize, const char* passwordChar, size_t count)
 {
@@ -271,7 +282,7 @@ bool textInput(
 		// before hit-testing the click so caret placement uses this input's layout
 		if (centerText)
 		{
-			f32 displayTextWidth = useFont ? useFont->computeTextSize(ctx->textInput.text).width : 0.0f;
+			f32 displayTextWidth = textInputDisplayWidth(useFont, password, ctx->textInput.text, pwdStr);
 			ctx->textInput.textCenterOffset = std::max((clipRect.width - displayTextWidth) * 0.5f, 0.0f);
 		}
 		else
@@ -367,11 +378,12 @@ bool textInput(
 		else
 			ctx->settings.services.utf8To32(text ? text : "", displayText);
 
-		f32 displayTextWidth = useFont ? useFont->computeTextSize(displayText).width : 0.0f;
+		f32 displayTextWidth = textInputDisplayWidth(useFont, password, displayText, pwdStr);
 		textCenterOffset = std::max((clipRect.width - displayTextWidth) * 0.5f, 0.0f);
 	}
 
-	ctx->textInput.textCenterOffset = textCenterOffset;
+	if (ctx->textInput.id == ctx->id)
+		ctx->textInput.textCenterOffset = textCenterOffset;
 
 	ctx->renderer.cmdSetColor(bodyElemState->color);
 
@@ -402,10 +414,7 @@ bool textInput(
 
 	if (isEditingThis)
 	{
-		i32 offs = ctx->textInput.caretPosition;
-
-		if (ctx->textInput.caretPosition > ctx->textInput.text.size())
-			offs = ctx->textInput.text.size() - 1;
+		i32 offs = std::clamp(ctx->textInput.caretPosition, 0, (i32)ctx->textInput.text.size());
 
 		FontTextSize textToCursorSize;
 		Utf32String textToCursor;
@@ -696,7 +705,13 @@ bool textInput(
 		}
 	}
 
-	return ctx->textInput.textChanged;
+	bool changed = ctx->textInput.textChanged
+		&& (ctx->id == ctx->textInput.id || ctx->id == ctx->frameStartTextInputId);
+
+	if (changed)
+		ctx->textInput.textChanged = false;
+
+	return changed;
 }
 
 void textInputStartEdit(const char* id)

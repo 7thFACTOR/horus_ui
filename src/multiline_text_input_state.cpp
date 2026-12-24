@@ -307,6 +307,9 @@ void MultilineTextInputState::clearText()
 
 void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 {
+	if (newText.empty())
+		return;
+
 	bool hadSelection = selectionActive;
 
 	if (selectionActive)
@@ -314,17 +317,6 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 
 	caretVisualLineIndex = (size_t)-1;
 	markLineDirty(currentLine);
-
-	if (newText.empty())
-	{
-		if (hadSelection)
-		{
-			undoTypingActive = false;
-			pushUndoSnapshot();
-		}
-
-		return;
-	}
 
 	if (totalTextLength >= maxTextLength)
 	{
@@ -514,7 +506,9 @@ void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 	caretVisualLineIndex = (size_t)-1;
 	firstDirtyLine = 0;
 	forceLayoutUpdate = true;
-	textChanged = true;
+
+	if (insertedAny || hadSelection)
+		textChanged = true;
 }
 
 Point MultilineTextInputState::getCaretScreenPosition()
@@ -527,11 +521,25 @@ Point MultilineTextInputState::getCaretScreenPosition()
 
 	f32 lineHeight = font->getMetrics().height;
 	size_t foundVisualLine = caretVisualLineIndex;
+	bool cacheValid = foundVisualLine != (size_t)-1 && foundVisualLine < visualLines.size()
+		&& visualLines[foundVisualLine]->logicalLineIndex == currentLine;
 
-	if (foundVisualLine == (size_t)-1
-		|| foundVisualLine >= visualLines.size()
-		|| visualLines[foundVisualLine]->logicalLineIndex != currentLine)
+	if (cacheValid)
 	{
+		const auto vl = visualLines[foundVisualLine];
+		bool isLastSegment = foundVisualLine + 1 >= visualLines.size()
+			|| visualLines[foundVisualLine + 1]->logicalLineIndex != currentLine;
+		i32 segmentEnd = vl->startColumn + vl->length;
+
+		cacheValid = caretColumn >= vl->startColumn
+			&& (caretColumn < segmentEnd
+				|| (caretColumn == segmentEnd && (isLastSegment || caretPreferLineEnd)));
+	}
+
+	if (!cacheValid)
+	{
+		foundVisualLine = (size_t)-1;
+
 		// fallback: search if cache is invalid
 		auto it = std::lower_bound(visualLines.begin(), visualLines.end(), currentLine, 
 			[](const VisualLine* vl, i32 lineIdx) {
@@ -1434,13 +1442,19 @@ void MultilineTextInputState::updateSyntaxHighlighting(const RangeHighlight* rul
 
 	if (keywords)
 	{
-		keywords32.resize(keywordCount);
-		
+		keywords32.clear();
+		keywords32.reserve(keywordCount);
+
 		for (u32 i = 0; i < keywordCount; i++)
 		{
-			ctx->settings.services.utf8To32(keywords[i].keyword, keywords32[i].keyword);
-			keywords32[i].color = keywords[i].color;
-			keywords32[i].type = keywords[i].type;
+			if (!keywords[i].keyword || !keywords[i].keyword[0])
+				continue;
+
+			Keyword32 kw;
+			ctx->settings.services.utf8To32(keywords[i].keyword, kw.keyword);
+			kw.color = keywords[i].color;
+			kw.type = keywords[i].type;
+			keywords32.push_back(std::move(kw));
 		}
 	}
 	else
@@ -1935,7 +1949,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 
 		mouseDown = true;
 		getCharIndexAtPoint(ev.mouse.point);
-		selectionActive = false;
+		deselect();
 		mouseDownSelectionStartLine = currentLine;
 		mouseDownSelectionStartColumn = caretColumn;
 		mouseMoved = false;
@@ -2162,7 +2176,6 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		}
 
 		insertTextAtCaret(txt);
-		textChanged = true;
 	}
 	else if (ev.type == InputEvent::Type::TextEditing)
 	{
@@ -3016,7 +3029,6 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			if (ctx->settings.services.utf8To32(tmpStr, utf32Str))
 			{
 				insertTextAtCaret(utf32Str);
-				textChanged = true;
 			}
 		}
 	}

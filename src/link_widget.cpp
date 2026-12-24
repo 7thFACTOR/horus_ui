@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "font.h"
 #include "util.h"
+#include <algorithm>
 
 namespace hui
 {
@@ -18,7 +19,18 @@ bool link(const char* label, HAlignType horizontalAlign)
 
 	ctx->setLabelAndId(label);
 	Font* useFont = fontGetCurrent(bodyElemState->font);
-	auto fsize = ctx->renderer.computeSizeOrDrawText(ctx->widgetLabel.c_str(), Rect(0, 0, ctx->layout.width, FLT_MAX), HAlignType::Left, VAlignType::Top, false, useFont, true);
+	f32 measureWidth = ctx->layout.width;
+
+	if (ctx->sameLine.enabled)
+	{
+		f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
+		if (!ctx->sameLine.wasEnabled)
+			consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+		measureWidth = std::max(ctx->layout.width - consumedX, 0.0f);
+	}
+
+	auto fsize = ctx->renderer.computeSizeOrDrawText(ctx->widgetLabel.c_str(), Rect(0, 0, measureWidth, FLT_MAX), HAlignType::Left, VAlignType::Top, false, useFont, true);
 	// fsize values are already scaled with the theme, so normalize them here
 	height = (bodyElemState->height > fsize.height / ctx->scale ? bodyElemState->height : fsize.height / ctx->scale);
 

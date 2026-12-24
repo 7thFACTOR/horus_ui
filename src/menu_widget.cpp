@@ -538,8 +538,8 @@ bool menuItem(const char* label, const char* shortcut, HImage img, SelectableFla
 	{
 		auto& rc = ctx->widget.rect;
 		Image* image = (Image*)img;
-		float imgWidth = (float)image->rect.width;
-		float imgHeight = (float)image->rect.height;
+		float imgWidth = (float)image->rect.width * ctx->scale;
+		float imgHeight = (float)image->rect.height * ctx->scale;
 
 		viewportImageSizeFit(imgWidth, imgHeight, ctx->menuImageSpace * ctx->scale, rc.height, imgWidth, imgHeight, false, false);
 

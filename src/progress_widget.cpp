@@ -13,12 +13,6 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	auto& padding = widgetGetPadding();
 	Font* useFont = fontGetCurrent(fillElem.normalState().font);
 
-	if (ctx->sameLine.enabled && !ctx->widget.hasNextWidth)
-	{
-		ctx->widget.customWidth = (backElem.normalState().border + padding.x) * 2.0f;
-		ctx->widget.hasCustomWidth = true;
-	}
-
 	ctx->setLabelAndId(nullptr);
 	addWidget(std::max(backElem.normalState().height,
 		showText && useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));

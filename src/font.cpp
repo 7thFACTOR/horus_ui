@@ -26,9 +26,13 @@ void Font::load(const std::string& fontFilename, u32 facePointSize)
 
 	if (fontInfo.fontFace)
 	{
-		ctx->settings.services.freeFont(fontInfo.fontFace);
+		if (ctx->settings.services.freeFont)
+			ctx->settings.services.freeFont(fontInfo.fontFace);
 		fontInfo.fontFace = 0;
 	}
+
+	if (!ctx->settings.services.loadFont)
+		return;
 
 	if (!ctx->settings.services.loadFont(fontFilename.c_str(), facePointSize, fontInfo))
 		return;
@@ -45,9 +49,13 @@ void Font::loadFromMemory(const void* data, size_t size, u32 facePointSize)
 
 	if (fontInfo.fontFace)
 	{
-		ctx->settings.services.freeFont(fontInfo.fontFace);
+		if (ctx->settings.services.freeFont)
+			ctx->settings.services.freeFont(fontInfo.fontFace);
 		fontInfo.fontFace = 0;
 	}
+
+	if (!ctx->settings.services.loadFontFromMemory)
+		return;
 
 	if (!ctx->settings.services.loadFontFromMemory(data, size, facePointSize, fontInfo))
 		return;
@@ -77,7 +85,8 @@ Font::~Font()
 {
 	if (fontInfo.fontFace)
 	{
-		ctx->settings.services.freeFont(fontInfo.fontFace);
+		if (ctx && ctx->settings.services.freeFont)
+			ctx->settings.services.freeFont(fontInfo.fontFace);
 	}
 
 	deleteGlyphs();
@@ -139,17 +148,21 @@ void Font::precacheGlyphs(u32* glyphs, u32 glyphCount)
 
 void Font::precacheLatinAlphabetGlyphs()
 {
-	static const std::string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890!@#$%^&*()_+-=~`[]{};':\",./<>?\\|?®© ";
+	static const char alphabet[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890!@#$%^&*()_+-=~`[]{};':\",./<>?\\|? ";
 
-	for (auto code : alphabet)
+	for (size_t i = 0; alphabet[i]; i++)
 	{
-		cacheGlyph((GlyphCode)code);
+		cacheGlyph((GlyphCode)(u8)alphabet[i]);
 	}
+
+	// registered trademark and copyright are multi-byte UTF-8 in source, cache their code points explicitly
+	cacheGlyph(0x00AE);
+	cacheGlyph(0x00A9);
 }
 
 FontGlyph* Font::cacheGlyph(GlyphCode glyphCode)
 {
-	if (!fontInfo.fontFace)
+	if (!fontInfo.fontFace || !ctx || !ctx->settings.services.rasterizeFontGlyph)
 	{
 		return nullptr;
 	}

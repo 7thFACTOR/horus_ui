@@ -13,12 +13,12 @@ Rect customWidgetBegin(const char* id, f32 height)
 {
 	if (height <= 0)
 	{
-		height = ctx->layout.height - (ctx->position.y - ctx->layout.savedPosition.y);
+		height = (ctx->layout.height - (ctx->position.y - ctx->layout.savedPosition.y)) / ctx->scale;
 	}
 
 	ctx->id = genId(id);
 	addWidget(height, false);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
 
 	return ctx->widget.rect;
 }

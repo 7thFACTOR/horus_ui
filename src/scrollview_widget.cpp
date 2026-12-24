@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
@@ -368,11 +369,17 @@ Point scrollViewEnd()
 	auto scrollViewScrollBarElemStateH = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarH).normalState();
 	auto& scrollViewScrollBarElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarV).normalState();
 
+	bool releaseMouseDrag = ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left;
+
 	if (ctx->dragScrollViewHandleWidgetId == scrollViewState.id
 		&& (scrollViewState.disabled
 			|| !ctx->isActiveLayer()
-			|| ctx->event.type == InputEvent::Type::WindowLostFocus))
+			|| ctx->event.type == InputEvent::Type::WindowLostFocus
+			|| releaseMouseDrag))
 	{
+		bool wasDragging = scrollViewState.vertical.draggingThumb || scrollViewState.horizontal.draggingThumb;
+
 		scrollViewState.vertical.draggingThumb = false;
 		scrollViewState.horizontal.draggingThumb = false;
 		ctx->dragScrollViewHandleWidgetId = 0;
@@ -381,6 +388,18 @@ Point scrollViewEnd()
 		{
 			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
+
+		if (releaseMouseDrag && wasDragging && !scrollViewState.disabled && ctx->isActiveLayer())
+		{
+			auto& v = scrollViewState.vertical;
+
+			if (v.scrollMax > 0.0f && (v.scrollMax - v.scrollOffset) <= SCROLL_SNAP_EPS)
+				v.scrollOffset = v.scrollMax;
+
+			scrollOffset.x = scrollViewState.horizontal.scrollOffset;
+			scrollOffset.y = scrollViewState.vertical.scrollOffset;
+			scrollViewState.scrollOffset = scrollOffset;
 		}
 	}
 
@@ -565,6 +584,7 @@ Point scrollViewEnd()
 					scrollViewState.vertical.draggingThumb = true;
 					scrollViewState.vertical.dragDelta = ctx->mousePosition - rectScrollBarHandleV.topLeft();
 					ctx->dragScrollViewHandleWidgetId = scrollViewState.id;
+					ctx->widget.captureId = scrollViewState.id;
 					ctx->widget.focusedId = ctx->id;
 					scrollViewState.lastMousePos = ctx->mousePosition;
 				}
@@ -693,6 +713,7 @@ Point scrollViewEnd()
 				scrollViewState.horizontal.draggingThumb = true;
 				scrollViewState.horizontal.dragDelta = ctx->mousePosition - rectScrollBarHandleH.topLeft();
 				ctx->dragScrollViewHandleWidgetId = scrollViewState.id;
+				ctx->widget.captureId = scrollViewState.id;
 				ctx->widget.focusedId = ctx->id;
 				scrollViewState.lastMousePos = ctx->mousePosition;
 			}
@@ -891,6 +912,25 @@ bool VirtualScrollInfo::nextStep()
 
 	const i32 buffer = 0;
 
+	auto clampVirtualIndex = [&](f32 value) -> i32
+	{
+		if (!std::isfinite(value) || value <= 0.0f)
+			return 0;
+
+		u32 maxIndex = std::min<u32>(totalItemCount - 1, (u32)(std::numeric_limits<i32>::max)());
+		return (i32)std::min(value, (f32)maxIndex);
+	};
+
+	auto clampVisibleCount = [&](f32 value) -> i32
+	{
+		i32 maxCount = (i32)std::min<u32>(totalItemCount, (u32)(std::numeric_limits<i32>::max)());
+
+		if (!std::isfinite(value) || value <= 0.0f)
+			return maxCount;
+
+		return (i32)std::min(value, (f32)maxCount);
+	};
+
 	// step 0: issue first-visible single item so caller can render it and we can measure.
 	if (_step == 0)
 	{
@@ -914,12 +954,8 @@ bool VirtualScrollInfo::nextStep()
 		i32 firstVisible = 0;
 		if (estimateH > 0.0f)
 		{
-			firstVisible = (i32)std::floor(scrollY / estimateH);
+			firstVisible = clampVirtualIndex(std::floor(scrollY / estimateH));
 		}
-		// clamp
-		if (firstVisible < 0) firstVisible = 0;
-		if ((u32)firstVisible >= totalItemCount)
-			firstVisible = (i32)std::max(0u, totalItemCount - 1);
 
 		startIndex = (u32)firstVisible;
 		endIndex = (u32)firstVisible;
@@ -949,20 +985,12 @@ bool VirtualScrollInfo::nextStep()
 		/*std::printf("[VIRT] pre-measure _measureStartY=%.3f afterY=%.3f rawMeasuredH=%.3f viewH=%.3f\n",
 			_measureStartY, afterY, measuredH, viewHeight);*/
 
-		// guard against zero or NaN measured heights to avoid division by zero or crazy indices.
-		// also guard against implausibly large measurements (likely caused by header finishing or other layout moves).
+		// guard against zero, NaN or overflow-sized measured heights to avoid division by zero or invalid sizes.
 		bool measuredInvalid = false;
 		if (!(measuredH > 0.0f) || !std::isfinite(measuredH))
 			measuredInvalid = true;
-		// treat measurements larger than the viewport as suspicious (e.g. header + row)
-		// allow a small margin (90% of view) but clamp very large values
-		if (!measuredInvalid && viewHeight > 0.0f)
-		{
-			const f32 LARGE_MEASURE_RATIO = 0.9f; // if measuredH > 90% of viewHeight, treat as invalid
-			const f32 HARD_MAX = 10000.0f;        // absolute sanity cap
-			if (measuredH > viewHeight * LARGE_MEASURE_RATIO || measuredH > HARD_MAX)
-				measuredInvalid = true;
-		}
+		else if (totalItemCount > 1 && measuredH > (std::numeric_limits<f32>::max)() / (f32)totalItemCount)
+			measuredInvalid = true;
 
 		if (measuredInvalid)
 		{
@@ -994,13 +1022,10 @@ bool VirtualScrollInfo::nextStep()
 		}
 
 		// compute the final visible range using measured height
-		i32 firstVisible = (i32)std::floor(scrollY / measuredH);
-		if (firstVisible < 0) firstVisible = 0;
-		if ((u32)firstVisible >= totalItemCount)
-			firstVisible = (i32)std::max(0u, totalItemCount - 1);
+		i32 firstVisible = clampVirtualIndex(std::floor(scrollY / measuredH));
 
 		// how many items approximately fit in view
-		i32 approxVisible = (i32)std::ceil(viewHeight / measuredH) + 1; // +1 for safety
+		i32 approxVisible = clampVisibleCount(std::ceil(viewHeight / measuredH) + 1.0f);
 
 		// clamp so we don't overflow total count
 		if ((u64)firstVisible + (u64)approxVisible >= (u64)totalItemCount)
@@ -1008,9 +1033,13 @@ bool VirtualScrollInfo::nextStep()
 			approxVisible = (i32)std::max<i64>(0, (i64)totalItemCount - (i64)firstVisible - 1);
 		}
 
-		i32 lastVisible = firstVisible + approxVisible + buffer;
+		i64 lastVisible64 = (i64)firstVisible + (i64)approxVisible + buffer;
+		i32 lastVisible = lastVisible64 > (i64)(std::numeric_limits<i32>::max)()
+			? (std::numeric_limits<i32>::max)()
+			: (i32)lastVisible64;
+
 		if (lastVisible < firstVisible) lastVisible = firstVisible;
-		if ((u32)lastVisible >= totalItemCount) lastVisible = (i32)std::max(0u, totalItemCount - 1);
+		if ((u32)lastVisible >= totalItemCount) lastVisible = clampVirtualIndex((f32)totalItemCount);
 
 		// step 0 was only an off-screen measurement, so render the complete
 		// visible range at the corrected positions here

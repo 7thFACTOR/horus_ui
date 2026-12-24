@@ -1759,12 +1759,15 @@ FontTextSize Renderer::computeSizeOrDrawText(
 		lastChr = chr;
 
 		// keep vertical metrics for centering
-		f32 top = glyph->bearingY;
-		f32 bottom = -(glyph->pixelHeight - glyph->bearingY);
-		f32 glyphHeight = fabs(top - bottom);
+		if (glyph)
+		{
+			f32 top = glyph->bearingY;
+			f32 bottom = -(glyph->pixelHeight - glyph->bearingY);
+			f32 glyphHeight = fabs(top - bottom);
 
-		if (fsize.maxGlyphHeight < glyphHeight) fsize.maxGlyphHeight = glyphHeight;
-		if (fsize.maxBearingY < glyph->bearingY) fsize.maxBearingY = glyph->bearingY;
+			if (fsize.maxGlyphHeight < glyphHeight) fsize.maxGlyphHeight = glyphHeight;
+			if (fsize.maxBearingY < glyph->bearingY) fsize.maxBearingY = glyph->bearingY;
+		}
 	}
 
 	// finalize last line
@@ -1808,6 +1811,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 		}
 
 		pos.y = round(pos.y);
+		const f32 underlineBaselineY = pos.y;
 
 		for (size_t li = 0; li < lines.size(); ++li)
 		{
@@ -1890,7 +1894,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 			// underline spans the whole measured width (max line width)
 			Rect underlineRect(
 				rect.x,
-				rect.y - fnt->getMetrics().underlinePosition,
+				underlineBaselineY - fnt->getMetrics().underlinePosition,
 				fsize.width,
 				fnt->getMetrics().underlineThickness);
 
@@ -1903,7 +1907,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 				drawQuadRot90(
 					{
 						rect.x,
-						rect.y - fnt->getMetrics().underlinePosition,
+						underlineBaselineY - fnt->getMetrics().underlinePosition,
 						fsize.width,
 						fnt->getMetrics().underlineThickness
 					},
@@ -2346,41 +2350,28 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 			line = points[idx] - points[i];
 			totalLineLength = line.getLength();
 
-			// advance pattern state past any fully-consumed pattern elements
-			while (remainder >= currentLineStyle.stipplePattern[oldJ] - 1e-4f)
-			{
-				remainder -= currentLineStyle.stipplePattern[oldJ];
-				oldJ = (oldJ + 1) % currentLineStyle.stipplePatternCount;
-				skip = !skip;
-			}
-
-			currentLength = remainder;
 			bail = false;
 
-			while (!bail)
+			if (totalLineLength > 0.0f)
 			{
-				for (u32 j = oldJ; j < currentLineStyle.stipplePatternCount; j++)
-				{
-					f32 stippleSize = currentLineStyle.stipplePattern[j];
+				currentLength = remainder;
+				remainder = 0.0f;
+				u32 j = oldJ;
+				bool partialFirstCell = currentLength > 0.0f;
 
-					// if we're outside the line
-					if (currentLength + stippleSize > totalLineLength)
+				while (!bail)
+				{
+					f32 boundaryLength = currentLength + (partialFirstCell ? 0.0f : currentLineStyle.stipplePattern[j]);
+
+					if (boundaryLength > totalLineLength)
 					{
-						// remember the stipple index, we'll use it on the next segment
 						oldJ = j;
-						remainder = (currentLength + stippleSize) - totalLineLength;
+						remainder = boundaryLength - totalLineLength;
 						bail = true;
 						break;
 					}
 
-					if (remainder > 0)
-					{
-						remainder = 0;
-					}
-					else
-					{
-						currentLength += stippleSize;
-					}
+					currentLength = boundaryLength;
 
 					f32 t = currentLength / totalLineLength;
 					Point pt = points[i] + line * t;
@@ -2393,10 +2384,10 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 						skip = !skip;
 						stippleLinesSkip.push_back(skip);
 					}
-				}
 
-				if (!bail)
-					oldJ = 0;
+					partialFirstCell = false;
+					j = (j + 1) % currentLineStyle.stipplePatternCount;
+				}
 			}
 
 			if (bail && ((i == pointCount - 2 && !closed) || (i == pointCount - 1 && closed)) )
@@ -2407,7 +2398,7 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 
 		// always add the final endpoint for open lines to ensure line reaches its destination
 		// use current skip state (state for the last segment)
-		if (!closed)
+		if (!closed && (stippleLines.empty() || stippleLines.back() != points[pointCount - 1]))
 		{
 			stippleLines.push_back(points[pointCount - 1]);
 			stippleLinesSkip.push_back(skip);

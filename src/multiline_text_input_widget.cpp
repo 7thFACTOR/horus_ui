@@ -223,13 +223,16 @@ bool textInputMultiline(
 		state.firstDirtyLine = 0;
 		state.forceLayoutUpdate = true;
 		state.textChanged = true;
+		state.undoStack.clear();
+		state.undoTypingActive = false;
+		state.pushUndoSnapshot();
 	}
 
 	if (state.editNow)
 	{
 		state.rect = ctx->widget.rect;
 		state.clipRect = clipRect;
-		state.maxTextLength = maxLength;
+		state.maxTextLength = maxLength > 0 ? maxLength - 1 : 0;
 		state.selectionActive = false;
 		state.flags = flags;
 
@@ -855,25 +858,11 @@ bool textInputMultiline(
 			selRect.width = selectedSize.width;
 			selRect.height = lineHeight;
 
-			if (selectingNewline)
-			{
-				static f32 spaceWidth = 0.0f;
-				
-				if (spaceWidth == 0.0f && font)
-					spaceWidth = font->computeTextSize(" ", 1).width;
-				
-				selRect.width += spaceWidth;
-			}
+			if (selectingNewline && font)
+				selRect.width += font->computeTextSize(" ", 1).width;
 
-			if (selRect.width <= 0.001f && selectingNewline)
-			{
-				static f32 spaceWidth = 0.0f;
-				
-				if (spaceWidth == 0.0f && font)
-					spaceWidth = font->computeTextSize(" ", 1).width;
-				
-				selRect.width = spaceWidth;
-			}
+			if (selRect.width <= 0.001f && selectingNewline && font)
+				selRect.width = font->computeTextSize(" ", 1).width;
 
 			if (selRect.width > 0)
 			{

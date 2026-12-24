@@ -1151,9 +1151,10 @@ bool overlayToolbarBegin(const char* id, const char* title, OverlayDockZone dock
 			ctx->widget.hoveredId = 0;
 
 			if (ctx->widget.captureId == ctx->overlayToolbars.dragCaptureId)
-				windowReleaseCapture();
-			else
+			{
 				ctx->widget.captureId = 0;
+				windowReleaseCapture();
+			}
 
 			ctx->event = InputEvent();
 			forceRepaint();
@@ -1515,7 +1516,18 @@ void overlayToolbarEnd()
 	}
 	else
 	{
-		if (toolbarMouseOverToolbar(toolbar))
+		bool anyToolbarDragging = ctx->overlayToolbars.pendingDrag;
+
+		for (auto& otherToolbar : ctx->overlayToolbars.toolbars)
+		{
+			if (otherToolbar.dragging)
+			{
+				anyToolbarDragging = true;
+				break;
+			}
+		}
+
+		if (!anyToolbarDragging && toolbarMouseOverToolbar(toolbar))
 			ctx->overlayToolbars.activeToolbarId = (WidgetId)toolbar;
 
 		if (toolbar->collapsed
@@ -1530,7 +1542,8 @@ void overlayToolbarEnd()
 			ctx->event = InputEvent();
 			forceRepaint();
 		}
-		else if (ctx->event.type == InputEvent::Type::MouseDown
+		else if (!anyToolbarDragging
+			&& ctx->event.type == InputEvent::Type::MouseDown
 			&& ctx->event.mouse.button == MouseButton::Left
 			&& toolbarMouseOverToolbar(toolbar)
 			&& (toolbar->collapsed || !toolbarMouseOverInteractiveElement(toolbar)))

@@ -73,6 +73,7 @@ static DockNode* windowRestoreDockSlot(const DockingState::HiddenWindowSlot& slo
 		relocated->parent = parent;
 		relocated->nativeWindow = parent->nativeWindow;
 		relocated->rect = parent->rect;
+		relocated->selectedTabIndex = parent->selectedTabIndex;
 
 		if (parent->type == DockNode::Type::Vertical)
 			relocated->rect.height = parent->rect.height - node->rect.height;
@@ -83,7 +84,10 @@ static DockNode* windowRestoreDockSlot(const DockingState::HiddenWindowSlot& slo
 		ctx->docking.dockNodeIdsMap[relocated->id] = relocated;
 
 		for (auto wnd : relocated->windows)
+		{
 			wnd->dockNode = relocated;
+			ctx->docking.windowsDockNodeAssignments[wnd->id] = relocated->id;
+		}
 
 		parent->windows.clear();
 		parent->children.push_back(relocated);

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <cmath>
 #include <limits>
+#include <algorithm>
 #include <unordered_set>
 #include "sdl3_input.h"
 
@@ -47,6 +48,7 @@ struct FrameData
         if (commandAllocator) { commandAllocator->Release(); commandAllocator = nullptr; }
         for (auto vb : vertexBuffers) { delete vb; }
         vertexBuffers.clear();
+        currentVbIndex = 0;
     }
 };
 
@@ -161,6 +163,14 @@ void Dx12Texture::resize(u32 newWidth, u32 newHeight)
 		IID_PPV_ARGS(&uploadBuffer))))
 	{
 		printf("Dx12Texture::resize failed to create upload buffer\n");
+
+		if (handle)
+		{
+			handle->Release();
+			handle = nullptr;
+		}
+
+		return;
 	}
 
 	u32 assignedSrvIndex = 0;
@@ -467,6 +477,7 @@ void Dx12VertexBuffer::resize(u32 count)
 		IID_PPV_ARGS(&handle))))
 	{
 		printf("Dx12VertexBuffer::resize failed to create vertex buffer\n");
+		this->count = 0;
 		return;
 	}
 
@@ -478,6 +489,7 @@ void Dx12VertexBuffer::resize(u32 count)
 void Dx12VertexBuffer::updateData(Vertex* vertices, u32 startVertexIndex, u32 count)
 {
 	if (!dx12Device || !handle || !vertices || count == 0) return;
+	if (startVertexIndex >= this->count || count > this->count - startVertexIndex) return;
 
 	void* mappedData = nullptr;
 	D3D12_RANGE readRange{0, 0};
@@ -524,9 +536,91 @@ static void setViewport(const Point& windowSize, const Rect& viewport)
 
 static void clearBackbuffer(const Color& color)
 {
-	if (!dx12CommandList) return;
+	if (!dx12CommandList || !currentRtvHandle.ptr) return;
 	float clearColor[4] = { color.r, color.g, color.b, color.a };
 	dx12CommandList->ClearRenderTargetView(currentRtvHandle, clearColor, 0, nullptr);
+}
+
+static void preparePrimitiveBatches(
+	Vertex* vertices,
+	u32 vertexCount,
+	RenderBatch* batches,
+	u32 batchCount,
+	std::vector<Vertex>& outVertices,
+	std::vector<RenderBatch>& outBatches,
+	bool& expanded)
+{
+	expanded = false;
+
+	if (!vertices || !batches)
+		return;
+
+	for (u32 i = 0; i < batchCount; i++)
+	{
+		if (batches[i].primitiveType != RenderBatch::PrimitiveType::TriangleList && batches[i].vertexCount >= 3)
+		{
+			expanded = true;
+			break;
+		}
+	}
+
+	if (!expanded)
+		return;
+
+	outVertices.assign(vertices, vertices + vertexCount);
+	outBatches.assign(batches, batches + batchCount);
+
+	for (auto& batch : outBatches)
+	{
+		if (batch.primitiveType == RenderBatch::PrimitiveType::TriangleList || batch.vertexCount < 3)
+		{
+			if (batch.primitiveType != RenderBatch::PrimitiveType::TriangleList)
+				batch.vertexCount = 0;
+
+			continue;
+		}
+
+		if (batch.startVertexIndex >= vertexCount || batch.vertexCount > vertexCount - batch.startVertexIndex
+			|| batch.vertexCount > (std::numeric_limits<u32>::max)() / 3 + 2)
+		{
+			batch.vertexCount = 0;
+			continue;
+		}
+
+		u32 start = batch.startVertexIndex;
+		u32 sourceCount = batch.vertexCount;
+		u32 newStart = (u32)outVertices.size();
+
+		if (batch.primitiveType == RenderBatch::PrimitiveType::TriangleStrip)
+		{
+			for (u32 t = 0; t + 2 < sourceCount; t++)
+			{
+				u32 i0 = start + t;
+				u32 i1 = start + t + 1;
+				u32 i2 = start + t + 2;
+
+				if (t & 1)
+					std::swap(i0, i1);
+
+				outVertices.push_back(vertices[i0]);
+				outVertices.push_back(vertices[i1]);
+				outVertices.push_back(vertices[i2]);
+			}
+		}
+		else
+		{
+			for (u32 t = 1; t + 1 < sourceCount; t++)
+			{
+				outVertices.push_back(vertices[start]);
+				outVertices.push_back(vertices[start + t]);
+				outVertices.push_back(vertices[start + t + 1]);
+			}
+		}
+
+		batch.startVertexIndex = newStart;
+		batch.vertexCount = (sourceCount - 2) * 3;
+		batch.primitiveType = RenderBatch::PrimitiveType::TriangleList;
+	}
 }
 
 static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches, u32 count)
@@ -534,14 +628,23 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 	if (!dx12CommandList || !commandListRecording) return;
 	if (!vertices || vertexCount == 0 || !batches || count == 0) return;
 
+	std::vector<Vertex> expandedVertices;
+	std::vector<RenderBatch> expandedBatches;
+	bool expanded = false;
+
+	preparePrimitiveBatches(vertices, vertexCount, batches, count, expandedVertices, expandedBatches, expanded);
+
+	Vertex* uploadVertices = expanded ? expandedVertices.data() : vertices;
+	u32 uploadVertexCount = expanded ? (u32)expandedVertices.size() : vertexCount;
+
 	dx12CommandList->SetGraphicsRootSignature(rootSignature);
 	dx12CommandList->SetPipelineState(pipelineState);
 	dx12CommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
 	auto vb = frames[currentFrameIndex].getNextVertexBuffer();
-	if (vb->count < vertexCount) vb->resize(vertexCount);
+	if (vb->count < uploadVertexCount) vb->resize(uploadVertexCount);
 	if (!vb->handle) return;
-	vb->updateData(vertices, 0, vertexCount);
+	vb->updateData(uploadVertices, 0, uploadVertexCount);
 	dx12CommandList->IASetVertexBuffers(0, 1, &vb->view);
 
 	f32 m[16] = { 0 };
@@ -557,8 +660,11 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 	dx12CommandList->SetDescriptorHeaps(1, heaps);
 
 	// iterate batches and draw
-    for (u32 i = 0; i < count; i++) {
-        auto& batch = batches[i];
+	RenderBatch* drawBatches = expanded ? expandedBatches.data() : batches;
+	u32 drawBatchCount = expanded ? (u32)expandedBatches.size() : count;
+
+    for (u32 i = 0; i < drawBatchCount; i++) {
+        auto& batch = drawBatches[i];
         if (batch.vertexCount == 0) continue;
         
         u32 texIndex = 0;
@@ -815,6 +921,13 @@ void setCurrentWindowDx12(SdlWindowProxy* proxy)
 		dx12SetCurrentRenderTarget(handle.ptr, backBuffer);
 
 		if (backBuffer) backBuffer->Release();
+	}
+	else
+	{
+		currentRtvHandle = {};
+
+		if (dx12CommandList && commandListRecording)
+			dx12CommandList->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
 	}
 }
 
@@ -1199,6 +1312,13 @@ void shutdownDx12(Services& services)
 		dx12Device->Release();
 		dx12Device = nullptr;
 	}
+
+	pendingUploadFenceValue = 0;
+	fenceValue = 0;
+	commandListRecording = false;
+	currentFrameIndex = 0;
+	currentRtvHandle = {};
+	rtStateResources.clear();
 
 	services.setViewport = nullptr;
 	services.clearBackbuffer = nullptr;

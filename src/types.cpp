@@ -36,6 +36,35 @@ DockingState::~DockingState()
 	for (auto& pair : rootNativeWindowDockNodes)
 		collectDockNodeObjects(pair.second, dockNodesToDestroy, windowsToDestroy);
 
+	// gather native windows before deleting the window and dock node objects
+	std::unordered_set<HNativeWindow> nativeWindowsToDestroy;
+
+	if (ctx)
+	{
+		for (auto& pair : rootNativeWindowDockNodes)
+			if (pair.first)
+				nativeWindowsToDestroy.insert(pair.first);
+
+		for (auto nativeWindow : nativeWindowsToDelete)
+			if (nativeWindow)
+				nativeWindowsToDestroy.insert(nativeWindow);
+
+		if (dragIndicatorNativeWindow)
+			nativeWindowsToDestroy.insert(dragIndicatorNativeWindow);
+
+		for (auto nativeWindow : ctx->nativeWindows)
+			if (nativeWindow)
+				nativeWindowsToDestroy.insert(nativeWindow);
+
+		for (auto& pair : windows)
+		{
+			Window* wnd = pair.second;
+
+			if (wnd && wnd->dockNode && wnd->dockNode->nativeWindow)
+				nativeWindowsToDestroy.insert(wnd->dockNode->nativeWindow);
+		}
+	}
+
 	for (auto& wnd : windowsToDestroy)
 		delete wnd;
 
@@ -45,10 +74,10 @@ DockingState::~DockingState()
 	// the native windows themselves are owned by the platform services
 	if (ctx)
 	{
-		for (auto& pair : rootNativeWindowDockNodes)
+		for (auto nativeWindow : nativeWindowsToDestroy)
 		{
-			ctx->renderer.windowContextRemove(pair.first);
-			ctx->settings.services.destroyWindow(pair.first);
+			ctx->renderer.windowContextRemove(nativeWindow);
+			ctx->settings.services.destroyWindow(nativeWindow);
 		}
 	}
 }

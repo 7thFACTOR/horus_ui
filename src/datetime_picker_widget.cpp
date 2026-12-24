@@ -498,6 +498,9 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 		innerState.viewMonth = displayValue.month;
 	}
 
+	// the insertion above may have rehashed the map and invalidated pickerState
+	auto& popupPickerState = ctx->dateTimePickerStates[pickerId];
+
 	if (popupOpen)
 	{
 		popupBegin(popupId, ctx->settings.dateTimePickerPopupWidth, PopupFlags::BelowLastWidget);
@@ -514,7 +517,7 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 		}
 		else if (hasApplyButtons)
 		{
-			dateTimePicker("##dtInner", &pickerState.popupValue, flags);
+			dateTimePicker("##dtInner", &popupPickerState.popupValue, flags);
 
 			space(10);
 			line();
@@ -522,7 +525,7 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 
 			if (button("OK"))
 			{
-				*inOutDateTime = pickerState.popupValue;
+				*inOutDateTime = popupPickerState.popupValue;
 				popupClose();
 				popupOpen = false;
 			}

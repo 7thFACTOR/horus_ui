@@ -47,8 +47,8 @@ static bool loadFont(const char* path, u32 faceSize, FontInfo& outFontInfo)
 	outFontInfo.metrics.ascender = HUI_FT_PIXEL(face->size->metrics.ascender);
 	outFontInfo.metrics.descender = HUI_FT_PIXEL(face->size->metrics.descender);
 	outFontInfo.metrics.height = HUI_FT_PIXEL(face->size->metrics.height);
-	outFontInfo.metrics.underlinePosition = HUI_FT_PIXEL(face->underline_position);
-	outFontInfo.metrics.underlineThickness = HUI_FT_PIXEL(face->underline_thickness);
+	outFontInfo.metrics.underlinePosition = HUI_FT_PIXEL(FT_MulFix(face->underline_position, face->size->metrics.y_scale));
+	outFontInfo.metrics.underlineThickness = HUI_FT_PIXEL(FT_MulFix(face->underline_thickness, face->size->metrics.y_scale));
 
 	// if its too big, clamp it
 	if (outFontInfo.metrics.underlinePosition < -2)
@@ -87,8 +87,8 @@ static bool loadFontFromMemory(const void* data, size_t size, u32 faceSize, Font
 	outFontInfo.metrics.ascender = HUI_FT_PIXEL(face->size->metrics.ascender);
 	outFontInfo.metrics.descender = HUI_FT_PIXEL(face->size->metrics.descender);
 	outFontInfo.metrics.height = HUI_FT_PIXEL(face->size->metrics.height);
-	outFontInfo.metrics.underlinePosition = HUI_FT_PIXEL(face->underline_position);
-	outFontInfo.metrics.underlineThickness = HUI_FT_PIXEL(face->underline_thickness);
+	outFontInfo.metrics.underlinePosition = HUI_FT_PIXEL(FT_MulFix(face->underline_position, face->size->metrics.y_scale));
+	outFontInfo.metrics.underlineThickness = HUI_FT_PIXEL(FT_MulFix(face->underline_thickness, face->size->metrics.y_scale));
 
 	// if its too big, clamp it
 	if (outFontInfo.metrics.underlinePosition < -2)

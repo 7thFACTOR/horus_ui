@@ -12,6 +12,33 @@ OpenMultipleFileSet::~OpenMultipleFileSet()
 	free(bufferIndices);
 }
 
+OpenMultipleFileSet::OpenMultipleFileSet(OpenMultipleFileSet&& other) noexcept
+{
+	filenameBuffer = other.filenameBuffer;
+	bufferIndices = other.bufferIndices;
+	count = other.count;
+	other.filenameBuffer = nullptr;
+	other.bufferIndices = nullptr;
+	other.count = 0;
+}
+
+OpenMultipleFileSet& OpenMultipleFileSet::operator=(OpenMultipleFileSet&& other) noexcept
+{
+	if (this != &other)
+	{
+		free(filenameBuffer);
+		free(bufferIndices);
+		filenameBuffer = other.filenameBuffer;
+		bufferIndices = other.bufferIndices;
+		count = other.count;
+		other.filenameBuffer = nullptr;
+		other.bufferIndices = nullptr;
+		other.count = 0;
+	}
+
+	return *this;
+}
+
 // copies an nfd path, always null terminating the destination
 static void copyPath(char* outPath, u32 maxOutPathSize, const char* path)
 {

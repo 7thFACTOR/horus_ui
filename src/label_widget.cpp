@@ -2,6 +2,7 @@
 #include "theme.h"
 #include "font.h"
 #include "util.h"
+#include <algorithm>
 
 namespace hui
 {
@@ -19,7 +20,19 @@ static bool labelInternal(const char* label, HAlignType horizontalAlign, const C
 	Font* useFont = fontGetCurrent(bodyElemState->font);
 
 	ctx->setLabelAndId(label);
-	auto fsize = ctx->renderer.computeSizeOrDrawText(ctx->widgetLabel.c_str(), Rect(0, 0, ctx->layout.width , FLT_MAX), HAlignType::Left, VAlignType::Top, false, useFont, true);
+	f32 measureWidth = ctx->layout.width;
+
+	if (ctx->sameLine.enabled)
+	{
+		f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
+
+		if (!ctx->sameLine.wasEnabled)
+			consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+		measureWidth = std::max(ctx->layout.width - consumedX, 0.0f);
+	}
+
+	auto fsize = ctx->renderer.computeSizeOrDrawText(ctx->widgetLabel.c_str(), Rect(0, 0, measureWidth, FLT_MAX), HAlignType::Left, VAlignType::Top, false, useFont, true);
 	// fsize values are already scaled with the theme, so normalize them here
 	height = (bodyElemState->height > fsize.height / ctx->scale ? bodyElemState->height : fsize.height / ctx->scale);
 
@@ -103,6 +116,15 @@ static bool labelMultilineInternal(const char* label, const Color* textColor, HA
 			: ctx->widget.nextWidth * ctx->layout.width;
 	else if (ctx->widget.hasCustomWidth)
 		pixelWidth = ctx->widget.customWidth * ctx->scale;
+	else if (ctx->sameLine.enabled)
+	{
+		f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
+
+		if (!ctx->sameLine.wasEnabled)
+			consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+		pixelWidth = std::max(ctx->layout.width - consumedX, 0.0f);
+	}
 
 	f32 width = pixelWidth - padding.x * 2.0f * ctx->scale;
 

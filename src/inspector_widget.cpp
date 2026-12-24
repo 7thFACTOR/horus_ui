@@ -487,17 +487,20 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 		if (ranged)
 		{
 			// vec editors do not clamp, fall back to per component sliders when ranged
+			sameLineGroupBegin(2);
+
 			for (u32 c = 0; c < 2; c++)
 			{
 				char componentId[72];
 
 				snprintf(componentId, sizeof(componentId), "%s_%u", idBuf, c);
-				widgetSetNextWidth(0.5f);
 				changed |= comboSliderFloatRanged(&v[c], prop.minValue, prop.maxValue, 1.0f, prop.scrollStep, prop.formatStr, prop.indeterminateStr);
 
-				if (c == 0)
-					sameLine();
+				if (c + 1 < 2)
+					sameLineGroupNext();
 			}
+
+			sameLineGroupEnd();
 		}
 		else
 		{
@@ -511,17 +514,20 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 
 		if (ranged)
 		{
+			sameLineGroupBegin(3);
+
 			for (u32 c = 0; c < 3; c++)
 			{
 				char componentId[72];
 
 				snprintf(componentId, sizeof(componentId), "%s_%u", idBuf, c);
-				widgetSetNextWidth(1.0f / 3.0f);
 				changed |= comboSliderFloatRanged(&v[c], prop.minValue, prop.maxValue, 1.0f, prop.scrollStep, prop.formatStr, prop.indeterminateStr);
 
 				if (c + 1 < 3)
-					sameLine();
+					sameLineGroupNext();
 			}
+
+			sameLineGroupEnd();
 		}
 		else
 		{
@@ -535,17 +541,20 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 
 		if (ranged)
 		{
+			sameLineGroupBegin(4);
+
 			for (u32 c = 0; c < 4; c++)
 			{
 				char componentId[72];
 
 				snprintf(componentId, sizeof(componentId), "%s_%u", idBuf, c);
-				widgetSetNextWidth(1.0f / 4.0f);
 				changed |= comboSliderFloatRanged(&v[c], prop.minValue, prop.maxValue, 1.0f, prop.scrollStep, prop.formatStr, prop.indeterminateStr);
 
 				if (c + 1 < 4)
-					sameLine();
+					sameLineGroupNext();
 			}
+
+			sameLineGroupEnd();
 		}
 		else
 		{
@@ -603,10 +612,19 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 			changed = textInput(idBuf, (char*)prop.value, prop.textSize);
 		break;
 	case InspectorPropertyType::Ref:
+	{
+		void* previousValue = prop.value ? *(void**)prop.value : nullptr;
+		bool refModified = false;
+		bool* modifiedOut = prop.refModified ? prop.refModified : &refModified;
+
 		objectRefEditor(idBuf, prop.refTargetIcon, prop.refClearIcon, prop.refObjectIcon,
 			prop.refTypeName, prop.refValueAsString, prop.refObjectType,
-			(void**)prop.value, prop.refModified);
+			(void**)prop.value, modifiedOut);
+
+		changed = (modifiedOut && *modifiedOut)
+			|| (prop.value && *(void**)prop.value != previousValue);
 		break;
+	}
 	case InspectorPropertyType::ColorFloat:
 		changed = colorPickerPopup(idBuf, (Color*)prop.value, ColorPickerFlags::ShowPalette);
 		break;
@@ -643,7 +661,9 @@ static void inspectorValueWidget(InspectorPropertyInfo& prop, u32 propertyIndex)
 		break;
 	}
 
-	prop.changed = changed;
+	// inspectorValueWidget ORs into the existing changed flag so a context-menu Paste/Reset
+	// action is not overwritten by the value widget's own result.
+	prop.changed = prop.changed || changed;
 }
 
 void inspector(const InspectorParams& params)
@@ -717,11 +737,17 @@ void inspector(const InspectorParams& params)
 			propertyIndex += group.propertyCount;
 
 			if (!groupOpen)
+			{
+				for (u32 p = 0; p < group.propertyCount; p++)
+					group.properties[p].changed = false;
+
 				continue;
+			}
 
 			for (u32 p = 0; p < group.propertyCount; p++)
 			{
 				InspectorPropertyInfo& prop = group.properties[p];
+				prop.changed = false;
 				u32 rowIndex = baseIndex + p;
 
 				tableRowNext();

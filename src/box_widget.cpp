@@ -25,14 +25,10 @@ static void beginBoxLayoutInternal(const char* id, const Color& color, ThemeElem
 	ctx->position.x += (state->border + padding.x) * ctx->scale;
 	boxState.customHeight = customHeight;
 
-	if (customHeight <= 0.0f)
-	{
-		ctx->position.y += (state->border + padding.y) * ctx->scale;
-	}
-	else
-	{
-		ctx->layout.height = customHeight;
-	}
+	ctx->position.y += (state->border + padding.y) * ctx->scale;
+
+	if (customHeight > 0.0f)
+		ctx->layout.height = customHeight * ctx->scale;
 
 	ctx->boxDrawCmdSplitter[ctx->id].clear();
 	ctx->boxDrawCmdSplitter[ctx->id].split(2);
@@ -88,15 +84,17 @@ bool boxEnd()
 	// finish same line
 	if (ctx->sameLine.wasEnabled)
 	{
-		ctx->position.y += ctx->sameLine.maxHeight;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight;
 		ctx->sameLine.wasEnabled = false;
+		ctx->sameLine.maxHeight = 0;
+		ctx->sameLine.lastLineWidth = 0;
 	}
 
 	f32 height;
 
 	if (boxState.customHeight > 0.0f)
 	{
-		height = boxState.customHeight;
+		height = boxState.customHeight * ctx->scale;
 	}
 	else
 	{
@@ -123,12 +121,6 @@ bool boxEnd()
 
 	ctx->position.x = ctx->layout.savedPosition.x;
 	ctx->position.y = ctx->layout.savedPosition.y;
-
-	if (ctx->layout.height <= 0.0f)
-	{
-		ctx->position.y += (boxElemState->border + boxState.savedPadding.y ) * ctx->scale;
-	}
-	
 	ctx->position.y += height;
 	ctx->boxDrawCmdSplitter[ctx->id].merge();
 	layoutPop();

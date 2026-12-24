@@ -2546,6 +2546,8 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 	if (runtime.editingNode >= 0 && runtime.editingNode < (i32)state->nodes.size())
 	{
 		Rect titleRect = layouts[runtime.editingNode].header;
+		char renameInputId[64];
+		snprintf(renameInputId, sizeof(renameInputId), "##flowgraphRename_%llu", (unsigned long long)flowGraphId);
 
 		if (ctx->event.type == InputEvent::Type::Key
 			&& ctx->event.key.down
@@ -2556,7 +2558,7 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 		if (runtime.renameJustStarted)
 		{
-			textInputStartEdit("##flowgraphRename");
+			textInputStartEdit(renameInputId);
 			runtime.renameJustStarted = false;
 		}
 
@@ -2568,9 +2570,9 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		widgetSetNextWidth((std::max)(1.0f, (titleRect.width - paddingX * 2.0f * viewZoom) / uiScale));
 		widgetSetNextHeight((std::max)(1.0f, titleRect.height / uiScale - 4.0f));
 
-		textInput("##flowgraphRename", runtime.renameText, sizeof(runtime.renameText), TextInputFlags::AutoSelectAll);
+		textInput(renameInputId, runtime.renameText, sizeof(runtime.renameText), TextInputFlags::AutoSelectAll);
 
-		bool focused = widgetIsFocused();
+		bool focused = widgetIsFocused() && !widgetIsChangeEnded();
 
 		widgetPopPosition();
 		ctx->position = savedPosition;
@@ -2651,12 +2653,12 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 		if (!slotTip.empty())
 		{
-			char tooltipId[64];
+			char tooltipId[96];
 			i32 tipNode = hoverInputNode >= 0 ? hoverInputNode : hoverOutputNode;
 			i32 tipSlot = hoverInputNode >= 0 ? hoverInputSlot : hoverOutputSlot;
 
-			snprintf(tooltipId, sizeof(tooltipId), "##flowGraphSlotTip_%d_%d_%d",
-				tipNode, tipSlot, hoverInputNode >= 0 ? 0 : 1);
+			snprintf(tooltipId, sizeof(tooltipId), "##flowGraphSlotTip_%llu_%d_%d_%d",
+				(unsigned long long)flowGraphId, tipNode, tipSlot, hoverInputNode >= 0 ? 0 : 1);
 
 			WidgetId savedId = ctx->id;
 			WidgetId savedHoveredId = ctx->widget.hoveredId;
@@ -2725,20 +2727,27 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 			i32 chosenTemplate = -1;
 
-			popupBegin("##flowGraphCreateMenu", 280.0f,
+			char createMenuId[64];
+			char createFilterId[64];
+			char createScrollId[64];
+			snprintf(createMenuId, sizeof(createMenuId), "##flowGraphCreateMenu_%llu", (unsigned long long)flowGraphId);
+			snprintf(createFilterId, sizeof(createFilterId), "##flowGraphCreateFilter_%llu", (unsigned long long)flowGraphId);
+			snprintf(createScrollId, sizeof(createScrollId), "##flowGraphCreateScroll_%llu", (unsigned long long)flowGraphId);
+
+			popupBegin(createMenuId, 280.0f,
 				PopupFlags::CustomPosition | PopupFlags::TopMost, runtime.createMenuPosition);
 
 			if (runtime.createMenuJustOpened)
 			{
-				textInputStartEdit("##flowGraphCreateFilter");
+				textInputStartEdit(createFilterId);
 				runtime.createMenuJustOpened = false;
 			}
 
-			textInput("##flowGraphCreateFilter", runtime.createMenuFilter, sizeof(runtime.createMenuFilter),
+			textInput(createFilterId, runtime.createMenuFilter, sizeof(runtime.createMenuFilter),
 				TextInputFlags::None, "Filter nodes...");
 			line();
 
-			scrollViewBegin("##flowGraphCreateScroll", 220.0f, runtime.createMenuScroll.y, 0.0f,
+			scrollViewBegin(createScrollId, 220.0f, runtime.createMenuScroll.y, 0.0f,
 				ScrollViewFlags::NoHorizontalScroll | ScrollViewFlags::NoBorder | ScrollViewFlags::NoPadding);
 
 			std::vector<std::string> categories;

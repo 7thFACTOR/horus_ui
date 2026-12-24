@@ -241,7 +241,6 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		ctx->settings.services.utf8To32(ev.text.text, txt);
 		formatValue(txt);
 		insertTextAtCaret(txt);
-		textChanged = true;
 	}
 	else if (ev.type == InputEvent::Type::TextEditing)
 	{
@@ -565,11 +564,6 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 	}
 	else if (ev.key.code == KeyCode::V && !!(ev.key.modifiers & KeyModifiers::Control))
 	{
-		if (selectionActive)
-		{
-			deleteSelection();
-		}
-
 		static const u32 maxTextSize = 2048;
 		char tmpStr[maxTextSize] = {};
 		Utf32String utf32Str;
@@ -580,14 +574,32 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 
 			if (ctx->settings.services.utf8To32(tmpStr, utf32Str))
 			{
-				if (utf32Str.size() + text.size() < maxTextLength)
-				{
-					int offs = std::max(0, std::min(caretPosition, (i32)text.size()));
+				formatValue(utf32Str);
 
-					formatValue(utf32Str);
-					text.insert(text.begin() + offs, utf32Str.begin(), utf32Str.end());
-					caretPosition += utf32Str.size();
-					textChanged = true;
+				if (!utf32Str.empty())
+				{
+					size_t selectedCount = 0;
+
+					if (selectionActive)
+					{
+						i32 textSize = (i32)text.size();
+						i32 startSel = std::max(0, std::min(std::min(selectionBegin, selectionEnd), textSize));
+						i32 endSel = std::max(0, std::min(std::max(selectionBegin, selectionEnd), textSize));
+						selectedCount = (size_t)(endSel - startSel);
+					}
+
+					size_t remaining = text.size() - std::min(selectedCount, text.size());
+
+					if (remaining + utf32Str.size() < maxTextLength)
+					{
+						if (selectionActive)
+							deleteSelection();
+
+						i32 offs = std::max(0, std::min(caretPosition, (i32)text.size()));
+						text.insert(text.begin() + offs, utf32Str.begin(), utf32Str.end());
+						caretPosition = offs + (i32)utf32Str.size();
+						textChanged = true;
+					}
 				}
 			}
 		}
@@ -631,13 +643,13 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 
 void TextInputState::insertTextAtCaret(const Utf32String& newText)
 {
-	if (selectionActive)
-		deleteSelection();
-
 	if (newText.empty())
 	{
 		return;
 	}
+
+	if (selectionActive)
+		deleteSelection();
 
 	i32 offs = std::max(0, std::min(caretPosition, (i32)text.size()));
 
@@ -771,6 +783,15 @@ void TextInputState::computeScrollAmount()
 
 void TextInputState::formatValue(Utf32String& value)
 {
+	// single-line fields never keep line break characters from pasted or composed text
+	for (auto iter = value.begin(); iter != value.end();)
+	{
+		if (*iter == '\r' || *iter == '\n')
+			iter = value.erase(iter);
+		else
+			iter++;
+	}
+
 	if (has(flags, TextInputFlags::NumericOnly))
 	{
 		std::vector<u32>::iterator iter = value.begin();

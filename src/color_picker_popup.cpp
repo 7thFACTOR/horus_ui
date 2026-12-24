@@ -129,7 +129,7 @@ static Rect colorPreviewSampleRect(const Rect& rc, const char* text)
 	};
 }
 
-static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const char* text)
+static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const char* text, bool showAlpha = true)
 {
 	auto& colorPickerState = ctx->theme->getElement(WidgetElementId::ColorPickerBody).normalState();
 	auto& colorPickerCheckersState = ctx->theme->getElement(WidgetElementId::ColorPickerCheckers).normalState();
@@ -162,14 +162,22 @@ static void drawColorPreviewSwatch(const Rect& rc, const Color& color, const cha
 	rcSampleWithAlpha.width = rcSample.width / 2.0f;
 	rcSampleWithAlpha.x = rcSampleNoAlpha.right();
 
-	ctx->renderer.cmdSetColor(Color::white);
-	ctx->renderer.cmdDrawImageTiled(
-		colorPickerCheckersState.image,
-		rcSample, Point(), ctx->scale * 0.25f);
-	ctx->renderer.cmdSetColor(Color{ color.r, color.g, color.b, 1 });
-	ctx->renderer.cmdDrawFilledRectangle(rcSampleNoAlpha);
-	ctx->renderer.cmdSetColor(color);
-	ctx->renderer.cmdDrawFilledRectangle(rcSampleWithAlpha);
+	if (showAlpha)
+	{
+		ctx->renderer.cmdSetColor(Color::white);
+		ctx->renderer.cmdDrawImageTiled(
+			colorPickerCheckersState.image,
+			rcSample, Point(), ctx->scale * 0.25f);
+		ctx->renderer.cmdSetColor(Color{ color.r, color.g, color.b, 1 });
+		ctx->renderer.cmdDrawFilledRectangle(rcSampleNoAlpha);
+		ctx->renderer.cmdSetColor(color);
+		ctx->renderer.cmdDrawFilledRectangle(rcSampleWithAlpha);
+	}
+	else
+	{
+		ctx->renderer.cmdSetColor(color);
+		ctx->renderer.cmdDrawFilledRectangle(rcSample);
+	}
 }
 
 static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFlags flags, const Color* oldColor, Color* customColors, u32* customColorCount, u32 maxCustomColors, Rect* outButtonsArea)
@@ -191,6 +199,12 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	ctx->id = genId(id);
 	
 	auto pickerId = ctx->id;
+	bool showAlpha = !has(flags, ColorPickerFlags::NoAlpha);
+
+	std::string& hexColor = ctx->colorPickerState.hexColors[pickerId];
+
+	if (hexColor.size() != ColorPickerState::maxHexColorSize)
+		hexColor.resize(ColorPickerState::maxHexColorSize, '\0');
 
 	idPush(id);
 	addWidget(height, false);
@@ -224,11 +238,11 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 
 	WidgetId hexInputId = genId("colorPicker_hexColorEdit");
 	
-	if (!ctx->textInput.id)
+	if (ctx->textInput.id != hexInputId)
 	{
 		std::string hexColorStr;
 		hexColorStr = colorToHex(crtColor);
-		std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
+		std::snprintf(hexColor.data(), ColorPickerState::maxHexColorSize, hexColorStr.c_str());
 	}
 
 	auto rcSV = ctx->widget.rect;
@@ -247,7 +261,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	auto rcAlpha = rcH;
 
 	rcAlpha.x = rcH.right() + 10.0f * ctx->scale;
-	rcAlpha.width = 32.0f * ctx->scale;
+	rcAlpha.width = showAlpha ? 32.0f * ctx->scale : 0.0f;
 
 	auto clippedRcSV = rcSV.clipInside(ctx->renderer.getClipRect());
 	auto clippedRcHue = rcH.clipInside(ctx->renderer.getClipRect());
@@ -290,18 +304,22 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	auto setPickedColor = [&](const Color& color)
 	{
 		crtColor = color;
+
+		if (!showAlpha)
+			crtColor.a = hsv.a;
+
 		hsv = colorRgbToHsv(crtColor);
+		crtIntA = colorPickerChannelToInt(crtColor.a);
 
 		if (!has(flags, ColorPickerFlags::Float))
 		{
 			crtIntR = colorPickerChannelToInt(crtColor.r);
 			crtIntG = colorPickerChannelToInt(crtColor.g);
 			crtIntB = colorPickerChannelToInt(crtColor.b);
-			crtIntA = colorPickerChannelToInt(crtColor.a);
 		}
 
 		std::string hexColorStr = colorToHex(crtColor);
-		std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
+		std::snprintf(hexColor.data(), ColorPickerState::maxHexColorSize, hexColorStr.c_str());
 		ctx->colorPickerState.currentHsv = hsv;
 		ctx->colorPickerState.currentRgb = crtColor;
 		ctx->colorPickerState.currentEditingId = pickerId;
@@ -330,7 +348,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			ctx->widget.captureId = ctx->id;
 			windowSetCapture();
 		}
-		else if (clippedRcAlpha.contains(ctx->mousePosition))
+		else if (showAlpha && clippedRcAlpha.contains(ctx->mousePosition))
 		{
 			ctx->colorPickerState.currentEditingId = ctx->id;
 			ctx->colorPickerState.draggingElementId = 2;
@@ -389,7 +407,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			clampValue(hsv.r, 0.0f, 1.0f);
 			hueChanged = true;
 		}
-		else if (ctx->colorPickerState.draggingElementId == 2)
+		else if (showAlpha && ctx->colorPickerState.draggingElementId == 2)
 		{
 			hsv.a = 1.0f - (ctx->mousePosition.y - rcAlpha.y) / (rcAlpha.height > 0.0f ? rcAlpha.height : 1.0f);
 			clampValue(hsv.a, 0.0f, 1.0f);
@@ -409,7 +427,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			}
 
 			std::string hexColorStr = colorToHex(crtColor);
-			std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
+			std::snprintf(hexColor.data(), ColorPickerState::maxHexColorSize, hexColorStr.c_str());
 		}
 	}
 
@@ -469,15 +487,18 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	auto& colorPickerCheckersImg = colorPickerCheckersElem.normalState().image;
 	Color colorForAlphaBar = colorHsvToRgb({ clampedHsv.r, clampedHsv.g, clampedHsv.b, 1 });
 
-	ctx->renderer.cmdSetColor(Color::white);
-	ctx->renderer.cmdDrawImageTiled(
-		colorPickerCheckersImg,
-		rcAlpha, Point(), ctx->scale * 0.25f);
-	ctx->renderer.cmdDrawRectangle4Colors(rcAlpha,
-		colorForAlphaBar,
-		colorForAlphaBar,
-		Color::transparent,
-		Color::transparent);
+	if (showAlpha)
+	{
+		ctx->renderer.cmdSetColor(Color::white);
+		ctx->renderer.cmdDrawImageTiled(
+			colorPickerCheckersImg,
+			rcAlpha, Point(), ctx->scale * 0.25f);
+		ctx->renderer.cmdDrawRectangle4Colors(rcAlpha,
+			colorForAlphaBar,
+			colorForAlphaBar,
+			Color::transparent,
+			Color::transparent);
+	}
 
 	// draw white triangles for hue (rcH) and alpha (rcAlpha).
 	// triangles are slightly larger; parameters tuned and scaled by ctx->scale.
@@ -490,9 +511,12 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 		// hue indicators: use displayHue (preserved while dragging)
 		drawEdgeTrianglesAt(rcH, clampedHsv.r, triW, triH, exterior, Color::white, Color::black, outlineW, true, true);
 
-		// alpha indicator: use current color alpha normalized (0..1)
-		f32 alphaNorm = 1.0f - (f32)clampedHsv.a;
-		drawEdgeTrianglesAt(rcAlpha, alphaNorm, triW, triH, exterior, Color::white, Color::black, outlineW, true, true);
+		if (showAlpha)
+		{
+			// alpha indicator: use current color alpha normalized (0..1)
+			f32 alphaNorm = 1.0f - (f32)clampedHsv.a;
+			drawEdgeTrianglesAt(rcAlpha, alphaNorm, triW, triH, exterior, Color::white, Color::black, outlineW, true, true);
+		}
 	}
 
 	drawColorPreviewSwatch(
@@ -503,7 +527,8 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			64
 		},
 		colorHsvToRgb(clampedHsv),
-		"Preview");
+		"Preview",
+		showAlpha);
 
 	if (oldColor)
 	{
@@ -515,7 +540,8 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				64
 			},
 			*oldColor,
-			"Old");
+			"Old",
+			showAlpha);
 	}
 
 	Rect rcCurrentSVIndicator = rcSV;
@@ -588,7 +614,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 		}
 
 		hexColorStr = colorToHex(crtColor);
-		std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
+		std::snprintf(hexColor.data(), ColorPickerState::maxHexColorSize, hexColorStr.c_str());
 	}
 
 	bool rgbaChanged = false;
@@ -601,7 +627,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	{
 		if (has(flags, ColorPickerFlags::Hdr))
 		{
-			hui::sameLineGroupBegin(4);
+			hui::sameLineGroupBegin(showAlpha ? 4 : 3);
 
 			if (hui::comboSliderFloat(&crtColor.r, 0.001f, 0.001f, "R: %.4f"))
 			{
@@ -622,18 +648,21 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				rgbaChanged = true;
 			}
 
-			hui::sameLineGroupNext();
-
-			if (hui::comboSliderFloat(&crtColor.a, 0.001f, 0.001f, "A: %.4f"))
+			if (showAlpha)
 			{
-				rgbaChanged = true;
+				hui::sameLineGroupNext();
+
+				if (hui::comboSliderFloat(&crtColor.a, 0.001f, 0.001f, "A: %.4f"))
+				{
+					rgbaChanged = true;
+				}
 			}
 
 			hui::sameLineGroupEnd();
 		}
 		else
 		{
-			hui::sameLineGroupBegin(4);
+			hui::sameLineGroupBegin(showAlpha ? 4 : 3);
 
 			if (hui::comboSliderFloatRanged(&crtColor.r, 0, 1, 0.001f, 0.001f, "R: %.4f"))
 			{
@@ -654,11 +683,14 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				rgbaChanged = true;
 			}
 
-			hui::sameLineGroupNext();
-
-			if (hui::comboSliderFloatRanged(&crtColor.a, 0, 1, 0.001f, 0.001f, "A: %.4f"))
+			if (showAlpha)
 			{
-				rgbaChanged = true;
+				hui::sameLineGroupNext();
+
+				if (hui::comboSliderFloatRanged(&crtColor.a, 0, 1, 0.001f, 0.001f, "A: %.4f"))
+				{
+					rgbaChanged = true;
+				}
 			}
 
 			hui::sameLineGroupEnd();
@@ -668,7 +700,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	{
 		if (has(flags, ColorPickerFlags::Hdr))
 		{
-			hui::sameLineGroupBegin(4);
+			hui::sameLineGroupBegin(showAlpha ? 4 : 3);
 
 			if (hui::comboSliderInt(&crtIntR, 0.1f, 1, "R: %.0f"))
 			{
@@ -689,18 +721,21 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				rgbaChanged = true;
 			}
 
-			hui::sameLineGroupNext();
-
-			if (hui::comboSliderInt(&crtIntA, 0.1f, 1, "A: %.0f"))
+			if (showAlpha)
 			{
-				rgbaChanged = true;
+				hui::sameLineGroupNext();
+
+				if (hui::comboSliderInt(&crtIntA, 0.1f, 1, "A: %.0f"))
+				{
+					rgbaChanged = true;
+				}
 			}
 
 			hui::sameLineGroupEnd();
 		}
 		else
 		{
-			hui::sameLineGroupBegin(4);
+			hui::sameLineGroupBegin(showAlpha ? 4 : 3);
 
 			if (hui::comboSliderIntRanged(&crtIntR, 0, 255, 0.1f, 1, "R: %.0f"))
 			{
@@ -721,11 +756,14 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				rgbaChanged = true;
 			}
 
-			hui::sameLineGroupNext();
-
-			if (hui::comboSliderIntRanged(&crtIntA, 0, 255, 0.1f, 1, "A: %.0f"))
+			if (showAlpha)
 			{
-				rgbaChanged = true;
+				hui::sameLineGroupNext();
+
+				if (hui::comboSliderIntRanged(&crtIntA, 0, 255, 0.1f, 1, "A: %.0f"))
+				{
+					rgbaChanged = true;
+				}
 			}
 
 			hui::sameLineGroupEnd();
@@ -750,7 +788,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			if (crtIntB != prevIntB)
 				crtColor.b = colorPickerIntToChannel(crtIntB);
 
-			if (crtIntA != prevIntA)
+			if (showAlpha && crtIntA != prevIntA)
 				crtColor.a = colorPickerIntToChannel(crtIntA);
 		}
 
@@ -759,15 +797,20 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 		std::string hexColorStr;
 
 		hexColorStr = colorToHex(crtColor);
-		std::snprintf(ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, hexColorStr.c_str());
+		std::snprintf(hexColor.data(), ColorPickerState::maxHexColorSize, hexColorStr.c_str());
 	}
 
-	if (hui::textInput("colorPicker_hexColorEdit", ctx->colorPickerState.hexColor, ColorPickerState::maxHexColorSize, TextInputFlags::HexOnly))
+	if (hui::textInput("colorPicker_hexColorEdit", hexColor.data(), ColorPickerState::maxHexColorSize, TextInputFlags::HexOnly))
 	{
-		size_t hexLen = std::strlen(ctx->colorPickerState.hexColor);
+		size_t hexLen = std::strlen(hexColor.c_str());
 		if (hexLen >= 1 && hexLen <= 8)
 		{
-			crtColor = colorFromHex(ctx->colorPickerState.hexColor);
+			f32 previousAlpha = crtColor.a;
+			crtColor = colorFromHex(hexColor.c_str());
+
+			if (!showAlpha)
+				crtColor.a = previousAlpha;
+
 			ctx->colorPickerState.currentHsv = hsv = colorRgbToHsv(crtColor);
 
 			if (!has(flags, ColorPickerFlags::Float))
@@ -972,6 +1015,7 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ColorPickerButtonBody);
 	auto& colorPickerCheckersState = ctx->theme->getElement(WidgetElementId::ColorPickerCheckers).normalState();
+	bool showAlpha = !has(flags, ColorPickerFlags::NoAlpha);
 	f32 swatchHeight = colorPickerButtonHeight();
 
 	ctx->widget.customWidth = swatchHeight * 3.0f;
@@ -997,14 +1041,22 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 		rcWithAlpha.width = colorRect.width / 2.0f;
 		rcWithAlpha.x = rcNoAlpha.right();
 
-		ctx->renderer.cmdSetColor(Color::white);
-		ctx->renderer.cmdDrawImageTiled(
-			colorPickerCheckersState.image,
-			colorRect, Point(), ctx->scale * 0.25f);
-		ctx->renderer.cmdSetColor(Color{ inOutColor->r, inOutColor->g, inOutColor->b, 1 });
-		ctx->renderer.cmdDrawFilledRectangle(rcNoAlpha);
-		ctx->renderer.cmdSetColor(*inOutColor);
-		ctx->renderer.cmdDrawFilledRectangle(rcWithAlpha);
+		if (showAlpha)
+		{
+			ctx->renderer.cmdSetColor(Color::white);
+			ctx->renderer.cmdDrawImageTiled(
+				colorPickerCheckersState.image,
+				colorRect, Point(), ctx->scale * 0.25f);
+			ctx->renderer.cmdSetColor(Color{ inOutColor->r, inOutColor->g, inOutColor->b, 1 });
+			ctx->renderer.cmdDrawFilledRectangle(rcNoAlpha);
+			ctx->renderer.cmdSetColor(*inOutColor);
+			ctx->renderer.cmdDrawFilledRectangle(rcWithAlpha);
+		}
+		else
+		{
+			ctx->renderer.cmdSetColor(*inOutColor);
+			ctx->renderer.cmdDrawFilledRectangle(colorRect);
+		}
 
 		// draw the frame on top so the rounded border stays intact over the swatch
 		if (btnBodyElem.normalState().image)

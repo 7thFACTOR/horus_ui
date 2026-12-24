@@ -108,6 +108,22 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 			: (i == 2) ? has(flags, VectorEditorFlags::IndeterminateZ)
 			: has(flags, VectorEditorFlags::IndeterminateW);
 		bool editingIndeterminate = (editIndeterminate.editingIndeterminateEditor == editorId) && editIndeterminate.editingIndeterminate[i];
+
+		if (!indeterminateAxis && editingIndeterminate)
+		{
+			editIndeterminate.editingIndeterminate[i] = false;
+
+			if (editIndeterminate.editingIndeterminateEditor == editorId)
+			{
+				for (auto& flag : editIndeterminate.editingIndeterminate)
+					flag = false;
+
+				editIndeterminate.editingIndeterminateEditor = 0;
+			}
+
+			editingIndeterminate = false;
+		}
+
 		const char* hint = (indeterminateAxis && !editingIndeterminate) ? (indeterminateStr ? indeterminateStr : "Indeterminate") : nullptr;
 
 		if (indeterminateAxis && !editingIndeterminate)
