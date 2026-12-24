@@ -31,8 +31,9 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 	}
 
 	auto arrowElemState = expanded ? expandedArrowState : collapsedArrowState;
+	bool nodeDisabled = widgetGetDisabled();
 
-	if (widgetGetDisabled())
+	if (nodeDisabled)
 	{
 		arrowElemState = expanded ? &expandedArrow.disabledState() : &collapsedArrow.disabledState();
 	}
@@ -78,7 +79,13 @@ bool treeNode(const char* label, bool* expandedVar, SelectableFlags stateFlags, 
 	}
 
 	sameLine();
+	if (nodeDisabled)
+		widgetPushDisabled(true);
+
 	bool labelClicked = selectable(label, stateFlags);
+
+	if (nodeDisabled)
+		widgetPopDisabled();
 	bool keyboardActivated = labelClicked && ctx->event.type == InputEvent::Type::Key;
 	bool labelDoubleClicked = labelClicked
 		&& ctx->event.type != InputEvent::Type::Key
@@ -198,9 +205,11 @@ void treeNodeEnd()
 	// otherwise the Y stays at the top of the sameLine row
 	if (!ctx->sameLine.enabled && ctx->sameLine.wasEnabled)
 	{
-		ctx->position.y += ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
+		ctx->position.x = ctx->sameLine.currentPosition.x;
+		ctx->position.y = ctx->sameLine.currentPosition.y + ctx->sameLine.maxHeight + ctx->spacing * ctx->scale;
 		ctx->sameLine.wasEnabled = false;
 		ctx->sameLine.maxHeight = 0;
+		ctx->sameLine.lastLineWidth = 0;
 	}
 
 	Point pos = ctx->position;

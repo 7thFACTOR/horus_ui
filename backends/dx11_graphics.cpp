@@ -121,9 +121,9 @@ void Dx11Texture::resize(u32 newWidth, u32 newHeight)
 	desc.ArraySize = 1;
 	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 	desc.SampleDesc.Count = 1;
-	desc.Usage = D3D11_USAGE_DYNAMIC;
+	desc.Usage = D3D11_USAGE_DEFAULT;
 	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	desc.CPUAccessFlags = 0;
 
 	if (FAILED(dx11Device->CreateTexture2D(&desc, nullptr, &handle)))
 	{
@@ -147,19 +147,7 @@ void Dx11Texture::updateData(Rgba32* pixels)
 {
 	if (!dx11DeviceContext || !handle || !pixels) return;
 
-	D3D11_MAPPED_SUBRESOURCE mappedResource;
-	if (SUCCEEDED(dx11DeviceContext->Map(handle, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)))
-	{
-		u8* dest = (u8*)mappedResource.pData;
-		u8* src = (u8*)pixels;
-		for (u32 y = 0; y < height; ++y)
-		{
-			memcpy(dest, src, width * sizeof(Rgba32));
-			dest += mappedResource.RowPitch;
-			src += width * sizeof(Rgba32);
-		}
-		dx11DeviceContext->Unmap(handle, 0);
-	}
+	dx11DeviceContext->UpdateSubresource(handle, 0, nullptr, pixels, width * sizeof(Rgba32), 0);
 }
 
 void Dx11Texture::updateRectData(const Rect& rect, Rgba32* pixels)
@@ -190,19 +178,15 @@ void Dx11Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 
 	const size_t srcStride = (size_t)rect.width * sizeof(Rgba32);
 
-	D3D11_MAPPED_SUBRESOURCE mappedResource;
-	if (SUCCEEDED(dx11DeviceContext->Map(handle, 0, D3D11_MAP_WRITE, 0, &mappedResource)))
-	{
-		u8* dest = (u8*)mappedResource.pData + (size_t)y * mappedResource.RowPitch + (size_t)x * sizeof(Rgba32);
-		u8* src = (u8*)pixels;
-		for (u32 row = 0; row < h; ++row)
-		{
-			memcpy(dest, src, w * sizeof(Rgba32));
-			dest += mappedResource.RowPitch;
-			src += srcStride;
-		}
-		dx11DeviceContext->Unmap(handle, 0);
-	}
+	D3D11_BOX box{};
+	box.left = x;
+	box.top = y;
+	box.right = x + w;
+	box.bottom = y + h;
+	box.front = 0;
+	box.back = 1;
+
+	dx11DeviceContext->UpdateSubresource(handle, 0, &box, pixels, (UINT)srcStride, 0);
 }
 
 void Dx11Texture::destroy()

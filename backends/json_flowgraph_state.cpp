@@ -311,21 +311,30 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 		if (!parsed || !root.isObject())
 			return false;
 
-		std::vector<FlowGraphNode> nodes;
-		const auto& jsonNodes = root["nodes"];
+		FlowGraphState loaded = state;
+		std::vector<FlowGraphNode> nodes = loaded.nodes;
 
-		if (jsonNodes.isArray())
+		if (root.isMember("nodes"))
 		{
-			for (const auto& node : jsonNodes)
+			if (!root["nodes"].isArray())
+				return false;
+
+			nodes.clear();
+
+			for (const auto& node : root["nodes"])
 				nodes.push_back(nodeFromJson(node));
 		}
 
-		std::vector<FlowGraphLink> links;
-		const auto& jsonLinks = root["links"];
+		std::vector<FlowGraphLink> links = loaded.links;
 
-		if (jsonLinks.isArray())
+		if (root.isMember("links"))
 		{
-			for (const auto& linkValue : jsonLinks)
+			if (!root["links"].isArray())
+				return false;
+
+			links.clear();
+
+			for (const auto& linkValue : root["links"])
 			{
 				FlowGraphLink link = linkFromJson(linkValue);
 
@@ -343,8 +352,6 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 				links.push_back(link);
 			}
 		}
-
-		FlowGraphState loaded = state;
 
 		loaded.pan = pointFromJson(root["pan"], loaded.pan);
 		loaded.zoom = (std::max)(0.001f, root.get("zoom", loaded.zoom).asFloat());

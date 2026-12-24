@@ -2176,6 +2176,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		}
 
 		insertTextAtCaret(txt);
+		ensureCaretVisible();
 	}
 	else if (ev.type == InputEvent::Type::TextEditing)
 	{
@@ -2745,12 +2746,21 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 	else if (ev.key.code == KeyCode::Backspace)
 	{
 		bool didEdit = false;
+		bool hasSelectedRange = selectionActive
+			&& (selectionStartLine != selectionEndLine || selectionStartColumn != selectionEndColumn);
 
-		if (selectionActive)
+		if (hasSelectedRange)
 		{
 			didEdit = deleteSelection();
 		}
-		else if (caretColumn > 0)
+		else if (selectionActive)
+		{
+			selectionActive = false;
+		}
+
+		if (!didEdit && !hasSelectedRange)
+		{
+			if (caretColumn > 0)
 		{
 			lines[currentLine].erase(lines[currentLine].begin() + caretColumn - 1);
 			caretColumn--;
@@ -2787,6 +2797,7 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			firstDirtyLine = 0;
 			forceLayoutUpdate = true;
 		}
+		}
 
 		if (didEdit)
 		{
@@ -2807,12 +2818,21 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 	else if (ev.key.code == KeyCode::Delete)
 	{
 		bool didEdit = false;
+		bool hasSelectedRange = selectionActive
+			&& (selectionStartLine != selectionEndLine || selectionStartColumn != selectionEndColumn);
 
-		if (selectionActive)
+		if (hasSelectedRange)
 		{
 			didEdit = deleteSelection();
 		}
-		else if (caretColumn < lines[currentLine].size())
+		else if (selectionActive)
+		{
+			selectionActive = false;
+		}
+
+		if (!didEdit && !hasSelectedRange)
+		{
+			if (caretColumn < lines[currentLine].size())
 		{
 			lines[currentLine].erase(lines[currentLine].begin() + caretColumn);
 
@@ -2845,6 +2865,7 @@ void MultilineTextInputState::processKeyEvent(const InputEvent& ev)
 			caretVisualLineIndex = (size_t)-1;
 			firstDirtyLine = 0;
 			forceLayoutUpdate = true;
+		}
 		}
 
 		if (didEdit)

@@ -204,7 +204,7 @@ bool beginMenuInternal(const char* label, SelectableFlags stateFlags, bool conte
 			flags = flags | SelectableFlags::Selected;
 
 		ctx->isSubMenu = true;
-		menuItem(ctx->widgetLabel.c_str(), "", 0, flags);
+		menuItem(label, "", 0, flags);
 		ctx->isSubMenu = false;
 		WidgetId submenuId = ctx->id;
 

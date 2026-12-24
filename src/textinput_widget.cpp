@@ -27,6 +27,9 @@ static void buildMaskedString(char* out, size_t outSize, const char* passwordCha
 	if (outSize == 0)
 		return;
 
+	if (!passwordChar)
+		passwordChar = "*";
+
 	size_t charLen = strlen(passwordChar);
 	size_t pos = 0;
 
@@ -183,6 +186,9 @@ bool textInput(
 
 	if (password)
 	{
+		if (!passwordChar)
+			passwordChar = "*";
+
 		ctx->settings.services.utf8To32(passwordChar, pwdStr);
 	}
 
@@ -204,6 +210,14 @@ bool textInput(
 			}
 			else
 			{
+				// commit the formatted edit text before closing the editor; the normal
+				// writeback below only runs while isEditingThis remains true
+				if (text && maxLength > 0)
+				{
+					memset((char*)text, 0, maxLength);
+					ctx->settings.services.utf32To8NoAlloc(ctx->textInput.text.data(), (u32)ctx->textInput.text.size(), text, maxLength);
+				}
+
 				ctx->textInput.id = 0;
 				ctx->textInput.editNow = false;
 				ctx->textInput.composing = false;

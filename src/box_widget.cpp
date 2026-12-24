@@ -22,6 +22,8 @@ static void beginBoxLayoutInternal(const char* id, const Color& color, ThemeElem
 	boxState.themeWidgetElementState = state;
 	boxState.themeElementColorTint = color;
 	boxState.width = parentWidth;
+	boxState.disabled = widgetGetDisabled();
+	ctx->widget.nextDisabled = false;
 	ctx->position.x += (state->border + padding.x) * ctx->scale;
 	boxState.customHeight = customHeight;
 
@@ -110,6 +112,7 @@ bool boxEnd()
 		height
 	};
 
+	ctx->widget.disabled = boxState.disabled || (ctx->disabledNesting > 0);
 	buttonBehavior();
 	ctx->boxDrawCmdSplitter[ctx->id].setLayer(0);
 	ctx->renderer.cmdSetColor(boxElemState->color * boxState.themeElementColorTint);

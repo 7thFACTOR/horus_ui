@@ -652,6 +652,12 @@ void deferredDeleteObjects()
 
 		ctx->renderer.windowContextRemove(wnd);
 		ctx->settings.services.destroyWindow(wnd);
+
+		if (ctx->lastHoveredNativeWindow == wnd)
+			ctx->lastHoveredNativeWindow = nullptr;
+
+		if (ctx->docking.dragIndicatorNativeWindow == wnd)
+			ctx->docking.dragIndicatorNativeWindow = nullptr;
 	}
 
 	ctx->docking.dockNodesToDelete.clear();

@@ -79,6 +79,7 @@ static void* g_currentWindow = nullptr;
 static std::map<void*, SwapchainContext> g_swapchains; // keyed by SDL_Window*
 static std::map<VkFormat, SharedSwapchainResources> g_sharedResources;
 static VulkanTexture* g_defaultWhiteTexture = nullptr;
+static bool g_defaultWhiteTextureOwned = false;
 // pending deferred destroys to avoid racing the OS/driver
 static std::vector<void*> g_pendingSwapchainDestroys;
 
@@ -604,11 +605,27 @@ void VulkanVertexBuffer::destroy()
 static std::vector<char> readFileBytes(const std::string& filename)
 {
 	std::ifstream file(filename, std::ios::ate | std::ios::binary);
-	if (!file.is_open()) return {};
-	size_t fileSize = (size_t)file.tellg();
+
+	if (!file.is_open())
+		return {};
+
+	std::streampos endPos = file.tellg();
+
+	if (endPos <= 0)
+		return {};
+
+	size_t fileSize = (size_t)endPos;
+
+	if (fileSize > 64u * 1024u * 1024u)
+		return {};
+
 	std::vector<char> buffer(fileSize);
 	file.seekg(0);
 	file.read(buffer.data(), fileSize);
+
+	if (!file)
+		return {};
+
 	file.close();
 	return buffer;
 }
@@ -1987,7 +2004,11 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 // set default white texture handle (optional)
 void setDefaultWhiteTextureVk(VulkanTexture* tex)
 {
+	if (g_defaultWhiteTexture && g_defaultWhiteTextureOwned && g_defaultWhiteTexture != tex)
+		delete g_defaultWhiteTexture;
+
 	g_defaultWhiteTexture = tex;
+	g_defaultWhiteTextureOwned = false;
 }
 
 bool initVulkan(Services& services)
@@ -2225,6 +2246,7 @@ bool initVulkan(Services& services)
 	// create default white texture for batches without a texture
 	Rgba32 white = 0xFFFFFFFF;
 	g_defaultWhiteTexture = new VulkanTexture(1, 1, &white);
+	g_defaultWhiteTextureOwned = true;
 
 	printf("Vulkan Backend initialized successfully.\n");
 	return true;
@@ -2259,10 +2281,11 @@ void shutdownVulkan(Services& services)
 		// free format-shared objects only after every swapchain is gone
 		destroySharedResources();
 
-		if (g_defaultWhiteTexture)
+		if (g_defaultWhiteTexture && g_defaultWhiteTextureOwned)
 		{
 			delete g_defaultWhiteTexture;
 			g_defaultWhiteTexture = nullptr;
+			g_defaultWhiteTextureOwned = false;
 		}
 
 		if (commandPool != VK_NULL_HANDLE) {

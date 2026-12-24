@@ -484,6 +484,14 @@ static void plotDrawScatterSeries(
 
 		ctx->renderer.cmdDrawFilledRectangle({ p.x - half, p.y - half, markerSize, markerSize });
 	}
+
+	if (series.count > 0 && (series.count - 1) % step != 0)
+	{
+		u32 last = series.count - 1;
+		Point p = { transform.x(series.xs[last]), transform.y(series.ys[last]) };
+
+		ctx->renderer.cmdDrawFilledRectangle({ p.x - half, p.y - half, markerSize, markerSize });
+	}
 }
 
 static void plotDrawStairsSeries(

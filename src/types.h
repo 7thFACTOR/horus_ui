@@ -595,6 +595,7 @@ struct BoxState
 	Color themeElementColorTint;
 	Point savedPadding;
 	f32 customHeight = 0.0f;
+	bool disabled = false;
 };
 
 struct TableState

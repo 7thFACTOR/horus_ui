@@ -1462,6 +1462,7 @@ FontTextSize Renderer::computeSizeOrDrawText(
 
 			pos.x = round(pos.x);
 			pos.y = round(pos.y);
+			const f32 lineStartX = pos.x;
 
 			// draw the fitted glyphs
 			GlyphCode lastDrawChr = 0;
@@ -1514,6 +1515,22 @@ FontTextSize Renderer::computeSizeOrDrawText(
 						pos.x += gDot->advanceX;
 						lastDrawChr = (GlyphCode)'.';
 					}
+				}
+			}
+
+			if (currentTextStyle.underline)
+			{
+				auto image = ctx->theme->whiteImage;
+
+				if (image)
+				{
+					Rect underlineRect(
+						lineStartX,
+						pos.y - fnt->getMetrics().underlinePosition,
+						displayedWidth,
+						fnt->getMetrics().underlineThickness);
+
+					drawAtlasRegion(image->rotated, underlineRect, image->uvRect);
 				}
 			}
 		}
@@ -1891,27 +1908,23 @@ FontTextSize Renderer::computeSizeOrDrawText(
 		{
 			auto image = ctx->theme->whiteImage;
 
-			// underline spans the whole measured width (max line width)
-			Rect underlineRect(
-				rect.x,
-				underlineBaselineY - fnt->getMetrics().underlinePosition,
-				fsize.width,
-				fnt->getMetrics().underlineThickness);
+			if (image)
+			{
+				f32 underlineX = rect.x;
 
-			if (!image->rotated)
-			{
-				drawQuad(underlineRect, image->uvRect);
-			}
-			else
-			{
-				drawQuadRot90(
-					{
-						rect.x,
-						underlineBaselineY - fnt->getMetrics().underlinePosition,
-						fsize.width,
-						fnt->getMetrics().underlineThickness
-					},
-					image->uvRect);
+				if (horizAlign == HAlignType::Right)
+					underlineX = rect.right() - fsize.width;
+				else if (horizAlign == HAlignType::Center)
+					underlineX = rect.x + (rect.width - fsize.width) * 0.5f;
+
+				// underline spans the whole measured width (max line width)
+				Rect underlineRect(
+					underlineX,
+					underlineBaselineY - fnt->getMetrics().underlinePosition,
+					fsize.width,
+					fnt->getMetrics().underlineThickness);
+
+				drawAtlasRegion(image->rotated, underlineRect, image->uvRect);
 			}
 		}
 	}

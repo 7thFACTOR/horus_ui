@@ -343,6 +343,19 @@ static void setErrorText(char* errorTextBuffer, size_t errorTextBufferSize, cons
 	errorTextBuffer[size] = 0;
 }
 
+static i32 readThemeIntMember(const Json::Value& object, const char* key, i32 fallback, i32 maxValue = 100000)
+{
+	if (!object.isObject() || !key || !object.isMember(key) || !object[key].isInt())
+		return fallback;
+
+	i32 value = object[key].asInt();
+
+	if (value < 0 || value > maxValue)
+		return fallback;
+
+	return value;
+}
+
 static HImage getFallbackImage(HTheme theme)
 {
 	return themeGetImage(theme, "__WHITEIMAGE__");
@@ -387,8 +400,7 @@ static WidgetElementInfo getElementInfoFromState(
 		elemInfo.image = getFallbackImage(theme);
 	}
 
-	if (state.isMember("border") && state["border"].isInt())
-		elemInfo.border = state["border"].asInt();
+	elemInfo.border = (u32)readThemeIntMember(state, "border", (i32)elemInfo.border, 1000);
 
 	if (state.isMember("color") && state["color"].isString())
 		elemInfo.color = colorFromText(state["color"].asString().c_str());
@@ -399,11 +411,8 @@ static WidgetElementInfo getElementInfoFromState(
 	if (state.isMember("font") && state["font"].isString())
 		elemInfo.font = themeFontGetFromTheme(theme, state["font"].asString().c_str());
 
-	if (state.isMember("width") && state["width"].isInt())
-		elemInfo.width = state["width"].asInt();
-
-	if (state.isMember("height") && state["height"].isInt())
-		elemInfo.height = state["height"].asInt();
+	elemInfo.width = readThemeIntMember(state, "width", (i32)elemInfo.width);
+	elemInfo.height = readThemeIntMember(state, "height", (i32)elemInfo.height);
 
 	// parse textShadow object if present
 	if (state.isMember("textShadow") && state["textShadow"].isObject())
@@ -603,8 +612,8 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 				if (!elem.isObject())
 					continue;
 
-				auto width = elem.isMember("width") && elem["width"].isInt() ? elem["width"].asInt() : 0;
-				auto height = elem.isMember("height") && elem["height"].isInt() ? elem["height"].asInt() : 0;
+				auto width = readThemeIntMember(elem, "width", 0);
+				auto height = readThemeIntMember(elem, "height", 0);
 				auto elemStates = elem.getMemberNames();
 				WidgetElementInfo defaultInfo;
 				defaultInfo.color = Color::white;
@@ -674,8 +683,8 @@ HTheme loadThemeFromJson(const char* filename, char* errorTextBuffer, size_t err
 				if (!elem.isObject())
 					continue;
 
-				auto width = elem.isMember("width") && elem["width"].isInt() ? elem["width"].asInt() : 0;
-				auto height = elem.isMember("height") && elem["height"].isInt() ? elem["height"].asInt() : 0;
+				auto width = readThemeIntMember(elem, "width", 0);
+				auto height = readThemeIntMember(elem, "height", 0);
 				auto elemStates = elem.getMemberNames();
 				WidgetElementInfo defaultInfo;
 				defaultInfo.color = Color::white;

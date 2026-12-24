@@ -241,6 +241,7 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		ctx->settings.services.utf8To32(ev.text.text, txt);
 		formatValue(txt);
 		insertTextAtCaret(txt);
+		computeScrollAmount();
 	}
 	else if (ev.type == InputEvent::Type::TextEditing)
 	{
@@ -447,12 +448,14 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 	}
 	else if (ev.key.code == KeyCode::Delete)
 	{
-		if (selectionActive)
+		if (selectionActive && selectionBegin != selectionEnd)
 		{
 			deleteSelection();
 		}
 		else
 		{
+			selectionActive = false;
+
 			if (!text.empty() && text.size() > caretPosition)
 			{
 				text.erase(text.begin() + caretPosition);
@@ -462,12 +465,14 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 	}
 	else if (ev.key.code == KeyCode::Backspace)
 	{
-		if (selectionActive)
+		if (selectionActive && selectionBegin != selectionEnd)
 		{
 			deleteSelection();
 		}
 		else
 		{
+			selectionActive = false;
+
 			if (!text.empty())
 			{
 				if (caretPosition > 0)
@@ -543,9 +548,7 @@ void TextInputState::processKeyEvent(const InputEvent& ev)
 	}
 	else if (ev.key.code == KeyCode::A && !!(ev.key.modifiers & KeyModifiers::Control))
 	{
-		selectionActive = true;
-		selectionBegin = 0;
-		selectionEnd = text.size();
+		selectAll();
 	}
 	else if (!password && ev.key.code == KeyCode::C && !!(ev.key.modifiers & KeyModifiers::Control))
 	{
@@ -680,7 +683,7 @@ i32 TextInputState::getCharIndexAtX(f32 xPos)
 	}
 
 	//TODO: optimize, slow on long text
-	for (size_t i = 0; i < text.size(); ++i)
+	for (size_t i = 0; i <= text.size(); ++i)
 	{
 		subStr = Utf32String(text.begin(), text.begin() + i);
 

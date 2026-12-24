@@ -679,6 +679,30 @@ static bool sequencerApplyPushDelta(
 		}
 	}
 
+	// snap the dragged segment's start to the frame grid in push mode as well
+	if (state.snapToFrames && state.frameRate > 0.0f)
+	{
+		for (const auto& item : dragItems)
+		{
+			if (item.track < 0 || item.track >= (i32)state.tracks.size())
+				continue;
+
+			const SequencerTrack& track = state.tracks[item.track];
+
+			if (item.segment < 0 || item.segment >= (i32)track.segments.size())
+				continue;
+
+			f32 currentStart = track.segments[item.segment].start;
+			f32 desiredStart = currentStart + delta;
+			f32 snappedStart = state.extendEndTime
+				? sequencerSnapTimeNoMax(state, desiredStart)
+				: sequencerSnapTime(state, desiredStart);
+
+			delta += snappedStart - desiredStart;
+			break;
+		}
+	}
+
 	// clamp the delta so the pushed segments stay in the track time range;
 	// extending the end only relaxes the upper bound
 	if (delta != 0.0f)
@@ -1124,9 +1148,11 @@ static SequencerSegmentHit sequencerFindSegmentUnderMouse(
 		result.track = trackIndex;
 		result.segment = i;
 
-		if (mouse.x - x1 <= edgeHitWidth)
+		f32 edgeWidth = std::min(edgeHitWidth, segmentRect.width * 0.25f);
+
+		if (mouse.x - x1 <= edgeWidth)
 			result.edge = -1;
-		else if (x2 - mouse.x <= edgeHitWidth)
+		else if (x2 - mouse.x <= edgeWidth)
 			result.edge = 1;
 		else
 			result.edge = 0;
@@ -1673,6 +1699,9 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 						}
 						else
 						{
+							if (state->selectedTrack != hit.track)
+								changed = true;
+
 							state->selectedTrack = hit.track;
 						}
 
@@ -2654,6 +2683,15 @@ bool sequencerAction(SequencerState* state, SequencerAction action, f32 viewWidt
 {
 	if (!state)
 		return false;
+
+	if (action == SequencerAction::AddSegment || action == SequencerAction::DeleteSelected)
+	{
+		for (const auto& [id, runtime] : ctx->sequencerStates)
+		{
+			if (runtime.dragType != SequencerWidgetState::DragType::None)
+				return false;
+		}
+	}
 
 	SequencerSettings settings = ctx->settings.sequencer;
 

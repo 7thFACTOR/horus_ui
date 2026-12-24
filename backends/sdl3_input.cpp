@@ -352,7 +352,12 @@ static void startTextInput(HNativeWindow window, const Rect& imeRect, i32 cursor
 
 	if (window)
 	{
-		sdl3InputContext->textInputWindow = ((SdlWindowProxy*)window)->sdlWindow;
+		SDL_Window* newTextInputWindow = ((SdlWindowProxy*)window)->sdlWindow;
+
+		if (sdl3InputContext->textInputWindow && sdl3InputContext->textInputWindow != newTextInputWindow)
+			SDL_StopTextInput(sdl3InputContext->textInputWindow);
+
+		sdl3InputContext->textInputWindow = newTextInputWindow;
 		SDL_SetTextInputArea(sdl3InputContext->textInputWindow, &rc, cursorOffset);
 		SDL_StartTextInput(sdl3InputContext->textInputWindow);
 	}
@@ -733,7 +738,12 @@ f32 getSdl3DeltaTime()
 
 static void setCursor(MouseCursorType type)
 {
-	SDL_SetCursor(sdl3InputContext->cursors[(int)type]);
+	int cursorIndex = (int)type;
+
+	if (cursorIndex < 0 || cursorIndex >= SDL_SYSTEM_CURSOR_COUNT)
+		return;
+
+	SDL_SetCursor(sdl3InputContext->cursors[cursorIndex]);
 }
 
 static HMouseCursor createCustomCursor(Rgba32* pixels, u32 width, u32 height, u32 hotX, u32 hotY)

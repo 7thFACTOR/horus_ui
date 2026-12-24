@@ -550,6 +550,13 @@ static void drawToolbarDropdownPopup(OverlayToolbar* toolbar, OverlayToolbarElem
 	paddingPop(PaddingType::ScrollView);
 
 	bool closed = selectedNewItem || popupMustClose();
+	Rect dropdownRect;
+
+	if (!closed && ctx->popupIndex > 0)
+	{
+		auto& popup = ctx->popupStack[ctx->popupIndex - 1];
+		dropdownRect = { popup.position.x, popup.position.y, popup.width, popup.height };
+	}
 
 	if (closed)
 	{
@@ -560,13 +567,7 @@ static void drawToolbarDropdownPopup(OverlayToolbar* toolbar, OverlayToolbarElem
 	popupEnd();
 
 	// remember the popup rect so the viewport underneath can ignore input over it
-	if (!closed && ctx->popupStack[ctx->popupIndex].active)
-	{
-		auto& popup = ctx->popupStack[ctx->popupIndex];
-		toolbar->openDropdownRect = { popup.position.x, popup.position.y, popup.width, popup.height };
-	}
-	else
-		toolbar->openDropdownRect = Rect();
+	toolbar->openDropdownRect = dropdownRect;
 
 	if (selectedNewItem && onSelect)
 		onSelect(newSelectedIndex);

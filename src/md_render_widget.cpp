@@ -1545,6 +1545,23 @@ static void markdownLayoutBlock(
 				continue;
 			}
 
+			if (hasPendingSpace
+				&& (token.begin != pendingEnd || token.font != pendingFont
+					|| token.style != pendingStyle || token.linkIndex != pendingLink))
+			{
+				MarkdownToken spaceToken;
+				spaceToken.begin = pendingBegin;
+				spaceToken.end = pendingEnd;
+				spaceToken.font = pendingFont;
+				spaceToken.style = pendingStyle;
+				spaceToken.linkIndex = pendingLink;
+				spaceToken.space = true;
+				markdownAddRun(line, spaceToken, x, pendingWidth);
+				x += pendingWidth;
+				hasPendingSpace = false;
+				pendingWidth = 0;
+			}
+
 			if (!hasPendingSpace)
 			{
 				pendingBegin = token.begin;
@@ -2272,10 +2289,33 @@ static void markdownScrollToOffset(const MarkdownWidgetState& state, u32 offset,
 
 	for (auto& line : state.lines)
 	{
-		if (offset >= line.blockBegin && offset <= line.blockEnd)
+		bool lineContainsOffset = false;
+
+		for (auto& run : line.runs)
+		{
+			if (offset >= run.srcBegin && offset < run.srcEnd)
+			{
+				lineContainsOffset = true;
+				break;
+			}
+		}
+
+		if (lineContainsOffset)
 		{
 			lineY = line.y;
 			break;
+		}
+	}
+
+	if (lineY < 0.0f)
+	{
+		for (auto& line : state.lines)
+		{
+			if (offset >= line.blockBegin && offset <= line.blockEnd)
+			{
+				lineY = line.y;
+				break;
+			}
 		}
 	}
 

@@ -16,8 +16,7 @@ bool tooltip(const char* text)
 		ctx->tooltip.timer = 0;
 	}
 
-	if ((ctx->id == ctx->widget.hoveredId && ctx->tooltip.id
-		&& ctx->tooltip.show) || (ctx->tooltip.ctrlDown && ctx->tooltip.show && ctx->tooltip.id == ctx->id))
+	if ((ctx->id == ctx->widget.hoveredId && ctx->tooltip.id == ctx->id && ctx->tooltip.show) || (ctx->tooltip.ctrlDown && ctx->tooltip.show && ctx->tooltip.id == ctx->id))
 	{
 		ctx->tooltip.wasShown = true;
 		auto& bodyElemState = ctx->theme->getElement(WidgetElementId::TooltipBody).normalState();
@@ -91,7 +90,7 @@ bool customTooltipBegin(f32 width)
 	if (ctx->tooltip.closeTooltipPopup && !ctx->tooltip.customPopupOpen)
 		ctx->tooltip.closeTooltipPopup = false;
 
-	bool shouldShow = (ctx->id == ctx->widget.hoveredId && ctx->tooltip.id && ctx->tooltip.show)
+	bool shouldShow = (ctx->id == ctx->widget.hoveredId && ctx->tooltip.id == ctx->id && ctx->tooltip.show)
 		|| (ctx->tooltip.ctrlDown && ctx->tooltip.show && ctx->tooltip.id == ctx->id);
 	bool shouldClose = ctx->tooltip.closeTooltipPopup && ctx->tooltip.customPopupOpen;
 	Point popupPos = {

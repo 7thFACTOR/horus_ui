@@ -808,6 +808,13 @@ Point scrollViewEnd()
 	ctx->widget.hasNextWidth = false;
 	ctx->widget.hasCustomWidth = true;
 	ctx->widget.customWidth = ctx->scale > 0.0f ? scrollViewState.rect.width / ctx->scale : scrollViewState.rect.width;
+
+	if (ctx->scale > 0.0f)
+	{
+		ctx->widget.nextHeight = height / ctx->scale;
+		ctx->widget.hasNextHeight = true;
+	}
+
 	addWidget(height/ctx->scale, false);
 	layoutPop();
 

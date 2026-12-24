@@ -253,11 +253,11 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 
 				info.id = closedValue["id"].asString();
 				info.rect = rectFromJson(closedValue["rect"]);
-				info.parentIndex = closedValue["parent"].asInt();
-				info.slotParentIndex = closedValue["slotParent"].asInt();
-				info.slotIndex = closedValue["slotIndex"].asInt();
-				info.slotVertical = closedValue["slotVertical"].asBool();
-				info.slotFraction = closedValue["slotFraction"].asFloat();
+				info.parentIndex = closedValue.get("parent", info.parentIndex).asInt();
+				info.slotParentIndex = closedValue.get("slotParent", info.slotParentIndex).asInt();
+				info.slotIndex = closedValue.get("slotIndex", info.slotIndex).asInt();
+				info.slotVertical = closedValue.get("slotVertical", info.slotVertical).asBool();
+				info.slotFraction = closedValue.get("slotFraction", info.slotFraction).asFloat();
 				loaded.closedWindows.push_back(info);
 			}
 		}

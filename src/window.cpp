@@ -294,6 +294,10 @@ void windowSetVisible(const char* windowId, bool visible)
 {
 	if (!visible)
 	{
+		// hiding is idempotent while the window waits for deferred deletion
+		if (ctx->docking.hiddenWindows.count(windowId))
+			return;
+
 		auto iter = ctx->docking.windows.find(windowId);
 
 		if (iter == ctx->docking.windows.end())

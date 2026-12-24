@@ -37,6 +37,7 @@ static u32 inspectorValueSize(InspectorPropertyType type)
 	case InspectorPropertyType::ColorFloat: return sizeof(Color);
 	case InspectorPropertyType::ColorByte: return 4;
 	case InspectorPropertyType::Enum: return 4;
+	case InspectorPropertyType::Ref: return sizeof(void*);
 	default: return 0;
 	}
 }
@@ -816,6 +817,10 @@ void inspector(const InspectorParams& params)
 
 								snprintf((char*)prop.value, prop.textSize, "%s", resetText);
 							}
+						}
+						else if (prop.type == InspectorPropertyType::Ref && prop.defaultValue)
+						{
+							*(void**)prop.value = *(void* const*)prop.defaultValue;
 						}
 						else if (prop.defaultValue)
 						{

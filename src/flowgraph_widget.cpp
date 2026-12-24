@@ -1690,10 +1690,12 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 				{
 					f32 gridSpacing = settings.gridSpacing * uiScale;
 					const Point& position = state->nodes[runtime.resizeNode].position;
+					f32 snappedRight = flowGraphSnapValue(position.x + size.x * uiScale, gridSpacing);
+					f32 snappedBottom = flowGraphSnapValue(position.y + size.y * uiScale, gridSpacing);
 
 					size = {
-						flowGraphSnapValue(position.x + size.x, gridSpacing) - position.x,
-						flowGraphSnapValue(position.y + size.y, gridSpacing) - position.y
+						(snappedRight - position.x) / uiScale,
+						(snappedBottom - position.y) / uiScale
 					};
 				}
 

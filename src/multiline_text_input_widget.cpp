@@ -840,8 +840,6 @@ bool textInputMultiline(
 			{
 				// explicitly selecting to end of line
 				selectingNewline = false;
-				
-				if (startLine != endLine) selectingNewline = true;
 			}
 
 			if (selStartOnLine >= selEndOnLine && !selectingNewline)

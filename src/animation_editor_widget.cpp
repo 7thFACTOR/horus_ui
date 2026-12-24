@@ -1548,6 +1548,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 		bool hadActiveState = runtime.dragType != AnimationEditorWidgetState::DragType::None
 			|| ctx->widget.captureId == animationEditorId;
 
+		if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys
+			|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentIn
+			|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentOut)
+		{
+			ctx->widget.changeEnded = true;
+		}
+
 		runtime.dragType = AnimationEditorWidgetState::DragType::None;
 		runtime.dragChannel = -1;
 		runtime.dragKey = -1;
@@ -1608,6 +1615,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 				changed = true;
 			}
+		}
+
+		if (runtime.dragType == AnimationEditorWidgetState::DragType::Keys
+			|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentIn
+			|| runtime.dragType == AnimationEditorWidgetState::DragType::TangentOut)
+		{
+			ctx->widget.changeEnded = true;
 		}
 
 		runtime.dragType = AnimationEditorWidgetState::DragType::None;
@@ -2400,7 +2414,6 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 				{
 					animationEditorReorderDraggedKeys(runtime, state->channels);
 					changed = true;
-					ctx->widget.changeEnded = true;
 				}
 
 				consumed = true;

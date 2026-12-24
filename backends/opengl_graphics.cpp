@@ -652,6 +652,7 @@ bool initOpenGL(Services& services)
 	services.setViewport = setViewport;
 	services.clearBackbuffer = clearBackbuffer;
 	services.draw = draw;
+	services.getGfxApiName = []() -> const char* { return "OpenGL"; };
 
 	return true;
 }
@@ -690,6 +691,7 @@ void shutdownOpenGL(Services& services)
 	services.setViewport = nullptr;
 	services.clearBackbuffer = nullptr;
 	services.draw = nullptr;
+	services.getGfxApiName = nullptr;
 }
 
 }

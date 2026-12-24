@@ -420,7 +420,8 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 				mouseCursorSetType(MouseCursorType::SizeWE);
 		}
 
-		if (middleButton.clicked && !ctx->comboSlider.dragging)
+		if (middleButton.clicked && !ctx->comboSlider.dragging
+			&& (!ctx->comboSlider.editingText || ctx->comboSlider.id == comboId))
 		{
 			ctx->comboSlider.editingText = true;
 			ctx->comboSlider.id = ctx->id;
@@ -439,7 +440,9 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 
 			// start editing on the next frame so the text input is laid out in its own slot;
 			// drawing it in the same frame adds a second widget after the combo slider
+			idPush(comboId);
 			WidgetId editId = genId(comboSliderEditInputId);
+			idPop();
 			ctx->textInput.id = editId;
 			ctx->textInput.rect = ctx->widget.rect;
 			ctx->textInput.editNow = true;
@@ -470,7 +473,9 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 		// check the text before it is clamped on commit, so an out of range value
 		// can be flagged while the user types; the live text is used when this
 		// text input is active, otherwise the buffer synced on the last frame
+		idPush(comboId);
 		WidgetId editId = genId(comboSliderEditInputId);
+		idPop();
 		char typedText[ComboSliderState::maxTextSize] = { 0 };
 
 		if (ctx->textInput.id == editId)
@@ -500,9 +505,11 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 
 		ctx->textInputCenterText = true;
 
+		idPush(comboId);
 		textInput(comboSliderEditInputId, ctx->comboSlider.text, ComboSliderState::maxTextSize,
 			TextInputFlags::NumericOnly | TextInputFlags::AutoSelectAll,
 			nullptr, 0, false, "*", outOfRange ? &outOfRangeColor : nullptr);
+		idPop();
 
 		if (wasClickedToEdit)
 		{

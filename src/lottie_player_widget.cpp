@@ -235,6 +235,7 @@ struct LottieShapeItem
 	LottieProperty trimEnd;
 	LottieProperty trimOffset;
 	std::vector<LottieProperty> dashValues;
+	LottieProperty dashOffset;
 	LottieGradient gradient;
 
 	i32 fillRule = 1;
@@ -875,6 +876,15 @@ static LottieShapeItem parseShapeItem(const Json::Value& node)
 		{
 			for (Json::ArrayIndex i = 0; i < dash.size(); ++i)
 			{
+				if (dash[i].isObject() && dash[i].isMember("n") && dash[i]["n"].isString()
+					&& dash[i]["n"].asString() == "o")
+				{
+					if (dash[i].isMember("v"))
+						item.dashOffset = parseProperty(dash[i]["v"], { 0.0f });
+
+					continue;
+				}
+
 				if (dash[i].isObject() && dash[i].isMember("v"))
 					item.dashValues.push_back(parseProperty(dash[i]["v"], { 0.0f }));
 				else
@@ -903,6 +913,15 @@ static LottieShapeItem parseShapeItem(const Json::Value& node)
 		{
 			for (Json::ArrayIndex i = 0; i < dash.size(); ++i)
 			{
+				if (dash[i].isObject() && dash[i].isMember("n") && dash[i]["n"].isString()
+					&& dash[i]["n"].asString() == "o")
+				{
+					if (dash[i].isMember("v"))
+						item.dashOffset = parseProperty(dash[i]["v"], { 0.0f });
+
+					continue;
+				}
+
 				if (dash[i].isObject() && dash[i].isMember("v"))
 					item.dashValues.push_back(parseProperty(dash[i]["v"], { 0.0f }));
 				else
@@ -2795,6 +2814,8 @@ static void renderPaint(
 			? 1.0f
 			: (item.miterLimit > 0.0f ? item.miterLimit : 4.0f);
 		lineStyle.useAntiAliasing = true;
+
+		lineStyle.stipplePhase = evaluateNumber(item.dashOffset, frame, 0.0f) * matrixScale;
 
 		if (!item.dashValues.empty())
 		{

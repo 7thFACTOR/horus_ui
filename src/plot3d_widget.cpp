@@ -486,8 +486,8 @@ static void plot3dCollectSeriesPrimitives(
 				const Point3& base = series.points[i];
 				f32 height = series.heights[i];
 				f32 half = series.barSize * 0.5f;
-				f32 y0 = base.y;
-				f32 y1 = base.y + height;
+				f32 y0 = std::min(base.y, base.y + height);
+				f32 y1 = std::max(base.y, base.y + height);
 
 				Point3 b0 = { base.x - half, y0, base.z - half };
 				Point3 b1 = { base.x + half, y0, base.z - half };

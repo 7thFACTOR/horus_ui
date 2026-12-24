@@ -836,7 +836,14 @@ void DockNode::moveWindowTabAt(const Point& mousePos, Window* window)
 
 			windows[wndIndex] = windows[dockingTabSpaceIndex];
 			windows[dockingTabSpaceIndex] = tmp;
-			selectedTabIndex = ~0;
+
+			if (selectedTabIndex == wndIndex)
+				selectedTabIndex = dockingTabSpaceIndex;
+			else if (selectedTabIndex == dockingTabSpaceIndex)
+				selectedTabIndex = wndIndex;
+
+			if (selectedTabIndex >= windows.size())
+				selectedTabIndex = 0;
 
 			return;
 		}
@@ -1203,6 +1210,9 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 
 	// the layout is replaced, drop the transient interaction state that may point
 	// to the deleted nodes
+	if (ctx->docking.dragWindow)
+		cancelDockingDragForWindow(ctx->docking.dragWindow);
+
 	ctx->docking.focusedWindow = nullptr;
 	ctx->docking.currentDockNode = nullptr;
 	ctx->docking.dragWindow = nullptr;
@@ -1786,6 +1796,16 @@ void cancelDockingDragForWindow(Window* wnd)
 		ds.dragIndicatorNativeWindow = nullptr;
 	}
 
+	if (ds.dockToNode)
+		ds.dockToNode->removeTabSpace();
+
+	if (ds.hoveredNode && ds.hoveredNode != ds.dockToNode)
+		ds.hoveredNode->removeTabSpace();
+
+	if (ds.lastHoveredNode && ds.lastHoveredNode != ds.dockToNode && ds.lastHoveredNode != ds.hoveredNode)
+		ds.lastHoveredNode->removeTabSpace();
+
+	wnd->dockingNow = false;
 	ds.dragWindow = nullptr;
 	ds.dragStarted = false;
 	ds.dragRect = Rect();
@@ -3351,7 +3371,7 @@ void handleDockingMouseUp()
 
 				if (ds.dockToNode->selectedTabIndex == ~0 && ds.dockToNode->windows.size())
 				{
-					ds.dragWindow->dockNode->selectedTabIndex = ds.dockToNode->windows.size() - 1;
+					ds.dockToNode->selectedTabIndex = ds.dockToNode->windows.size() - 1;
 				}
 			}
 		}
@@ -3489,11 +3509,15 @@ void handleDockNodeResize(DockNode* node)
 				// resize node height after the resizing one
 				{
 					auto iterNext = ds.resizingNode->parent->findNextSiblingOf(ds.resizingNode);
-					auto oldBottom = (*iterNext)->rect.bottom();
 
-					(*iterNext)->rect.y = ds.resizingNode->rect.bottom() + ctx->settings.dockNodeSpacing;
-					(*iterNext)->rect.height = oldBottom - (*iterNext)->rect.y;
-					(*iterNext)->computeRect();
+					if (iterNext != ds.resizingNode->parent->children.end())
+					{
+						auto oldBottom = (*iterNext)->rect.bottom();
+
+						(*iterNext)->rect.y = ds.resizingNode->rect.bottom() + ctx->settings.dockNodeSpacing;
+						(*iterNext)->rect.height = oldBottom - (*iterNext)->rect.y;
+						(*iterNext)->computeRect();
+					}
 				}
 			}
 
@@ -3637,11 +3661,15 @@ void handleDockNodeResize(DockNode* node)
 				// resize node width after the resizing one
 				{
 					auto iterNext = ds.resizingNode->parent->findNextSiblingOf(ds.resizingNode);
-					auto oldRight = (*iterNext)->rect.right();
 
-					(*iterNext)->rect.x = ds.resizingNode->rect.right() + ctx->settings.dockNodeSpacing;
-					(*iterNext)->rect.width = oldRight - (*iterNext)->rect.x;
-					(*iterNext)->computeRect();
+					if (iterNext != ds.resizingNode->parent->children.end())
+					{
+						auto oldRight = (*iterNext)->rect.right();
+
+						(*iterNext)->rect.x = ds.resizingNode->rect.right() + ctx->settings.dockNodeSpacing;
+						(*iterNext)->rect.width = oldRight - (*iterNext)->rect.x;
+						(*iterNext)->computeRect();
+					}
 				}
 			}
 
@@ -4474,9 +4502,10 @@ void updateDockingSystem()
 	// if we release the mouse button, wherever it is, over a window or not
 	// then force a mouse up button, because we dont do capturing so we cant detect it when not in a window
 	// Wayland delivers the release to the grabbed window, so there we rely on the real event
-	bool syntheticRelease = ctx->settings.platformDesktopCoordinates
-		&& !ctx->settings.services.isMouseButtonDownNow(MouseButton::Left)
-		&& (ds.dragWindow || ds.resizingNode);
+	bool syntheticRelease = (ds.dragWindow || ds.resizingNode)
+		&& ctx->settings.platformDesktopCoordinates
+		&& ctx->settings.services.isMouseButtonDownNow
+		&& !ctx->settings.services.isMouseButtonDownNow(MouseButton::Left);
 
 	if (syntheticRelease && ds.dragWindow)
 		ctx->event.type = InputEvent::Type::MouseUp;
