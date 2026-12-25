@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 560 remediated findings and 0 open findings (560 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 560 remediated findings and 34 open findings from the latest audit pass (594 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
       <span><strong>Date:</strong> December 24, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
-      <span><strong>Method:</strong> static review + source verification + follow-up audits + remediation pass (no build or executable run)</span>
+      <span><strong>Method:</strong> static review + source verification + follow-up audits + remediation pass + latest open-issue audit (no build or executable run)</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>560 issues fixed</strong> and <strong>0 open issues</strong> reported so far (560 total).</span>
+      <span><strong>560 issues fixed</strong> and <strong>34 open issues</strong> reported so far (594 total).</span>
     </div>
   </header>
 
@@ -5364,6 +5364,278 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "Cancellation paths for color picker SV/hue/alpha drags and combo slider drags call <code>windowReleaseCapture()</code> without clearing <code>ctx-&gt;widget.captureId</code> (and the picker does not clear the matching capture owner when it equals its id). The stale capture id makes the next frame treat the widget as still pressed and blocks other widgets with foreign capture.",
     code: "if (captureId == id || captureId == 0) windowReleaseCapture(); // captureId not zeroed",
     fix: "Clear <code>ctx-&gt;widget.captureId</code> when releasing capture owned by the cancelled drag (matching the combo slider final release path)."
+  },
+  {
+    id: "HOR-562", sev: "high", cat: "Docking & windows",
+    title: "WindowClose with a null or untracked native window queues a null handle for deferred deletion",
+    file: "src/docking.cpp, src/horus.cpp, backends/sdl3_input.cpp", lines: "4588-4603; 646-663; 1177-1180",
+    desc: "A <code>WindowClose</code> event unconditionally inserts <code>ctx-&gt;event.window</code> into <code>nativeWindowsToDelete</code> even when the handle is null or not found in <code>rootNativeWindowDockNodes</code>. <code>deferredDeleteObjects()</code> later passes it to <code>services.destroyWindow()</code>, and the SDL3 backend immediately dereferences the proxy pointer.",
+    code: "if (ctx-&gt;event.type == WindowClose) { ... ctx-&gt;docking.nativeWindowsToDelete.insert(ctx-&gt;event.window); }\n// deferredDeleteObjects: ctx-&gt;settings.services.destroyWindow(wnd);\n// sdl3: auto proxy = (SdlWindowProxy*)window; SDL_Window* sdlWindow = proxy-&gt;sdlWindow;",
+    fix: "Only queue a non-null, validated handle for deletion and skip null handles defensively in the deferred native-window deletion loop."
+  },
+  {
+    id: "HOR-563", sev: "high", cat: "Core & utilities",
+    title: "mouseCursorDestroy leaves a destroyed custom cursor in dragDrop.dropAllowedCursor",
+    file: "src/horus.cpp", lines: "764-792, 971-988, 2450-2487",
+    desc: "The HOR-533 fix clears <code>ctx-&gt;customMouseCursor</code>, but the same custom cursor handle can also be stored in <code>ctx-&gt;dragDrop.dropAllowedCursor</code> while a drag is active. After the cursor is destroyed, <code>frameEnd()</code> still feeds the freed handle to <code>mouseCursorSet()</code> / <code>setCustomCursor()</code>; <code>dragDropEnd()</code> also does not clear the stored cursor.",
+    code: "if (ctx-&gt;dragDrop.begunDragging &amp;&amp; ctx-&gt;dragDrop.foundDropTarget) {\n    if (ctx-&gt;dragDrop.dropAllowedCursor)\n        mouseCursorSet(ctx-&gt;dragDrop.dropAllowedCursor);\n}",
+    fix: "Clear <code>dragDrop.dropAllowedCursor</code> when it matches the destroyed handle (and in <code>dragDropEnd()</code>), then restore the backend cursor if the destroyed cursor was active."
+  },
+  {
+    id: "HOR-564", sev: "medium", cat: "Docking & windows",
+    title: "Deferred window hide leaves the hidden window in the live dock tree for the rest of the frame",
+    file: "src/window.cpp, src/docking.cpp", lines: "293-385; 227-232, 2821-2847, 1453-1457",
+    desc: "The HOR-536 deferral moved detach/delete to <code>windowApplyPendingHides()</code>, but <code>windowSetVisible(false)</code> still only marks the ID hidden while leaving the <code>Window*</code> in its dock node until <code>present()</code>. For the rest of the frame other tabs can fail the selected-tab check because <code>selectedTabIndex</code> still points at the hidden window, <code>dockNodeTabs()</code> still draws/click-tests its tab, and saving docking state records the same window both as open and as a closed window.",
+    code: "windowHideInternal(wnd);\nctx-&gt;docking.pendingHideWindows.insert(wnd);\n// node-&gt;windows and selectedTabIndex are untouched until deferredDeleteObjects()",
+    fix: "Exclude hidden/pending-hide windows from tab rendering, selected-tab checks and state serialization immediately, or perform the logical detach immediately while deferring only object deletion."
+  },
+  {
+    id: "HOR-565", sev: "high", cat: "Tables & overlay",
+    title: "Table scrolled row-boundary hit testing double-applies the scroll offset after HOR-532",
+    file: "src/table_widget.cpp", lines: "858-890, 1099-1144, 130-158, 359",
+    desc: "HOR-532 added <code>contentMouseY = mousePosition.y + (bodyStartY - bodyContentStartY)</code>, but scroll-view layout already shifts <code>bodyContentStartY</code> and <code>rowSeparators</code> into window coordinates (<code>clipTop - scrollOffset</code>). A raw window-space mouse Y therefore already matches the separator list; adding the scroll offset again shifts the hit test by an extra scroll distance and checks the wrong merged-cell row.",
+    code: "f32 contentMouseY = ctx-&gt;mousePosition.y + (state.bodyStartY - state.bodyContentStartY);\nisRowBoundaryCovered(..., state.bodyContentStartY, contentMouseY, i + 1);",
+    fix: "Pass raw <code>ctx-&gt;mousePosition.y</code> to <code>isRowBoundaryCovered()</code>, or store row separators in true unscrolled content coordinates and translate both mouse and separators consistently."
+  },
+  {
+    id: "HOR-566", sev: "medium", cat: "Docking & windows",
+    title: "Hidden window whose saved slot parent was deleted restores into the default dock target instead of floating",
+    file: "src/window.cpp, src/docking.cpp", lines: "11-18, 133-148; 1846-1873, 4588-4603",
+    desc: "A floating multi-pane OS window saves hidden window slots with the ID of a parent split node. Closing that OS window deletes the whole root subtree, including the saved parent node. On reopen <code>windowRestoreDockSlot()</code> returns null because the parent ID no longer resolves, but <code>restoreAsFloating</code> is only set for the <code>parentNodeId == 0</code> sentinel, so the window silently falls back to <code>dockNodeGetDefaultDockTarget()</code> and loses its floating geometry.",
+    code: "if (!parentNode &amp;&amp; slotIter != hiddenWindowSlots.end()) {\n    if (slotIter-&gt;second.parentNodeId) parentNode = windowRestoreDockSlot(...); // null when deleted\n    else restoreAsFloating = true;\n}\nif (!parentNode &amp;&amp; !restoreAsFloating) parentNode = dockNodeGetDefaultDockTarget();",
+    fix: "Persist whether a hidden window belonged to a floating/root subtree and, when its saved parent no longer resolves, restore it as a floating window using the saved rect/split metadata instead of docking it into the default area."
+  },
+  {
+    id: "HOR-567", sev: "medium", cat: "Multiline editor",
+    title: "Active multiline flag/maxLength refresh does not invalidate layout or resync the model",
+    file: "src/multiline_text_input_widget.cpp, src/multiline_text_input_state.cpp", lines: "224-228, 355-404; 1198",
+    desc: "HOR-542 copies active <code>flags</code> and <code>maxTextLength</code> every frame, but no layout invalidation occurs when layout-affecting flags such as <code>WordWrap</code> change with unchanged width. <code>visualLines</code>/<code>lineVisuals</code> remain computed with the old flags. Reducing <code>maxLength</code> while focused also leaves the existing model over budget until a later edit, and the writeback truncation reload clears visual lines after layout for the current frame.",
+    code: "if (state.id == ctx-&gt;id) { state.maxTextLength = maxLength - 1; state.flags = flags; }\n// computeVisualLines only runs when textChanged, width changed, visualLines empty, or forceLayoutUpdate\n// writeback truncation: multilineInputLoadText(state, text); // after layout already ran",
+    fix: "Track previous flags/maxLength, set <code>forceLayoutUpdate</code> and clear visual caches when they change, clamp/truncate the model to the new byte budget, and recompute layout before drawing after a writeback truncation."
+  },
+  {
+    id: "HOR-568", sev: "medium", cat: "Renderer & fonts",
+    title: "Stippled closed polyline can collapse to one point and read pts[1] out of bounds",
+    file: "src/renderer.cpp", lines: "2346-2353, 2415-2421, 2503-2520",
+    desc: "Stipple generation deduplicates consecutive identical points into <code>stippleLines</code>. If a closed polyline consists of identical points, <code>stippleLines.size()</code> becomes 1; the main closed-polyline path still enters the <code>closed</code> branch at <code>p == 0</code> and dereferences <code>pts[p + 1]</code> (index 1) past the one-element stipple vector.",
+    code: "pts = stippleLines.data();\npointCount = stippleLines.size(); // may be 1\nif (p == 0 &amp;&amp; closed) { ... seg2 = Point(pts[p + 1].x - pts[p].x, ...); }",
+    fix: "Return early when the deduplicated/stippled contour has fewer than two points, and avoid collapsing closed contours to a single point."
+  },
+  {
+    id: "HOR-569", sev: "medium", cat: "Inspector & color picker",
+    title: "Inspector unsigned numeric inputs accept negative/scientific text and wrap through strtoul",
+    file: "src/inspector_widget.cpp, src/text_input_state.cpp", lines: "338-359; 819-836",
+    desc: "U32 properties now use <code>inspectorNumericTextInput()</code>, whose <code>NumericOnly</code> filter explicitly permits <code>'-'</code>, <code>'+'</code>, <code>'e'</code>, <code>'E'</code>, <code>'.'</code> and <code>','</code>. On commit the text is parsed with <code>strtoul()</code>/<code>strtoull()</code> without rejecting a leading minus or validating full consumption; input such as <code>-1</code> becomes <code>ULONG_MAX</code>/<code>ULLONG_MAX</code> instead of being rejected or clamped.",
+    code: "if (!asciiIsDigit(*iter) &amp;&amp; *iter != '.' &amp;&amp; ... &amp;&amp; *iter != '-') ... // allows signed/exponent syntax\ncase InspectorPropertyType::U32: *(u32*)prop.value = (u32)strtoul(bufferText, nullptr, 10); break;",
+    fix: "Use a digit-only filter/parser for unsigned properties, reject leading minus and non-integer/exponent text, validate that parsing consumed the buffer, and clamp overflow explicitly for U32/U64."
+  },
+  {
+    id: "HOR-570", sev: "high", cat: "Text input",
+    title: "Single-line insertTextAtCaret deletes the active selection before checking the UTF-8 byte budget",
+    file: "src/text_input_state.cpp", lines: "666-688",
+    desc: "When a Text/IME commit inserts text into a field with an active selection, <code>insertTextAtCaret()</code> calls <code>deleteSelection()</code> before verifying that the replacement fits <code>maxTextLength</code> in UTF-8 bytes. A rejected insertion permanently erases the selected text and reports no insertion. The paste path checks capacity first, but this common insertion path does not.",
+    code: "if (selectionActive) deleteSelection();\ni32 offs = ...;\nsize_t remainingBytes = utf8StringByteLength(text);\nsize_t insertBytes = utf8StringByteLength(newText);\nif (remainingBytes + insertBytes &lt; maxTextLength) { ... }",
+    fix: "Compute the projected byte length of the text after replacing the selected range before mutating, reject when over budget, and only then delete the selection and insert."
+  },
+  {
+    id: "HOR-571", sev: "medium", cat: "Text input",
+    title: "IME composition drops active single-line/multiline selection replacement semantics",
+    file: "src/text_input_state.cpp, src/multiline_text_input_state.cpp", lines: "251-276; 2183-2217",
+    desc: "Starting a composition sets <code>selectionActive = false</code> without deleting or remembering the selected range. On composition commit, <code>insertTextAtCaret()</code> sees no active selection and inserts at the old caret instead of replacing the selection. Cancelling composition with an empty <code>TextEditing</code> event also leaves the selection anchors present but inactive, losing the highlight/selection.",
+    code: "composing = !compositionText.empty();\nif (composing) selectionActive = false;\n// commit later: insertTextAtCaret(txt) checks selectionActive",
+    fix: "Preserve selection anchors separately through composition, replace the active selection on commit, and restore the prior selection state when composition is cancelled."
+  },
+  {
+    id: "HOR-572", sev: "medium", cat: "Text input",
+    title: "Single-line writeback truncation never resyncs TextInputState with the caller buffer",
+    file: "src/textinput_widget.cpp", lines: "288-305, 512-516",
+    desc: "If the caller buffer is shorter than the internal UTF-32 model (for example <code>maxLength</code> is smaller than existing text or changed), writeback uses <code>utf32To8NoAlloc(..., maxLength)</code>, which truncates the caller buffer. Unlike the multiline editor, the single-line widget never reloads or clamps <code>ctx-&gt;textInput.text</code>, so display, caret, selection and hit testing continue editing data that is no longer in the caller buffer.",
+    code: "memset((char*)text, 0, maxLength);\nctx-&gt;settings.services.utf32To8NoAlloc(ctx-&gt;textInput.text.data(), ctx-&gt;textInput.text.size(), text, maxLength);",
+    fix: "Detect truncation by comparing the model encoded byte length with <code>maxLength - 1</code> and reload/clamp <code>ctx-&gt;textInput.text</code>, caret and selection from the actual caller buffer."
+  },
+  {
+    id: "HOR-573", sev: "low", cat: "Multiline editor",
+    title: "Multiline widget reports textChanged on initial load and external buffer synchronization",
+    file: "src/multiline_text_input_widget.cpp", lines: "230-239, 1261-1268",
+    desc: "The load path sets <code>state.textChanged = true</code> when synchronizing from the caller buffer, and the widget returns that same flag as its public text-modified result. The first frame of any non-empty multiline field (and any external text update) therefore returns <code>true</code> even though the application supplied the text rather than the user editing it.",
+    code: "if (currentTextHash != state.lastTextHash || state.lines.empty()) {\n    multilineInputLoadText(state, text);\n    state.textChanged = true;\n}\n... bool changed = state.textChanged; state.textChanged = false; return changed;",
+    fix: "Separate layout-dirty state from the user-edit result, or use <code>forceLayoutUpdate</code> for external synchronization and clear the returned change flag."
+  },
+  {
+    id: "HOR-574", sev: "medium", cat: "Multiline editor",
+    title: "Multiline Text event containing any newline drops the entire event",
+    file: "src/multiline_text_input_state.cpp", lines: "2183-2206",
+    desc: "The <code>Text</code> event handler scans the decoded UTF-32 string and returns immediately if any character is <code>'\\n'</code>/<code>'\\r'</code>. A single event such as <code>abc\\ndef</code> from an OS text commit, clipboard bridge or IME therefore drops the valid text before it as well as after it, even though <code>insertTextAtCaret()</code> already supports newline splitting and skips carriage returns.",
+    code: "for (u32 ch : txt) {\n    if (ch == '\\n' || ch == '\\r')\n        return true; // ignore this event completely\n}\ninsertTextAtCaret(txt);",
+    fix: "Let <code>insertTextAtCaret(txt)</code> handle the whole string (it already splits newlines), or strip only the newline characters instead of discarding the entire event."
+  },
+  {
+    id: "HOR-575", sev: "low", cat: "Inspector & color picker",
+    title: "Inspector Paste on an unsupported Ref property reports a change without modifying the value",
+    file: "src/inspector_widget.cpp", lines: "133-226, 793-802, 819-832",
+    desc: "<code>inspectorValueFromString()</code> has no <code>InspectorPropertyType::Ref</code> case and falls through to <code>default: break;</code>. Choosing Paste on a Ref property leaves the pointer unchanged but unconditionally sets <code>prop.changed = true</code>, producing a false modification notification and causing history/undo consumers to record a change.",
+    code: "inspectorValueFromString(prop, pasteText);\nprop.changed = true;\nforceRepaint();",
+    fix: "Return whether parsing actually handled/modified the property and only set <code>prop.changed</code> on success; implement Ref parsing or disable Paste for Ref properties."
+  },
+  {
+    id: "HOR-576", sev: "medium", cat: "Popups",
+    title: "Color picker popup open flag survives frames where the widget is not rendered",
+    file: "src/color_picker_popup.cpp, src/horus.cpp", lines: "1081-1097; 686-698",
+    desc: "The color picker stores <code>popupOpen</code> in persistent <code>ctx-&gt;widgetBools[pickerId].value</code> and writes <code>lastUsedFrame</code> but never checks it. If the containing panel/tab is hidden so the widget is not drawn for a frame, <code>frameEnd()</code> closes the actual popup but the stored flag remains true; when the widget is shown again it immediately begins the popup without a click.",
+    code: "auto&amp; wbs = ctx-&gt;widgetBools[pickerId];\nwbs.lastUsedFrame = ctx-&gt;frameCount;\nbool&amp; popupOpen = wbs.value;\n// no expiration check; popupBegin runs whenever popupOpen is true",
+    fix: "Track the last frame the picker was rendered and reset <code>popupOpen</code>/apply state when the widget has not been drawn for a frame (or derive open state from the live popup stack)."
+  },
+  {
+    id: "HOR-577", sev: "medium", cat: "Encoding",
+    title: "utf8To32 leaves a partial UTF-32 prefix in the output after a conversion error",
+    file: "backends/utfcpp.cpp", lines: "8-29",
+    desc: "<code>utf8To32()</code> clears the output only before conversion. <code>utf8::utf8to32</code> appends valid code points before throwing on an invalid byte sequence; the catch returns false without clearing the output again. Most widget callers ignore the return value and continue using the partial prefix, so malformed trailing bytes silently truncate input/editing state.",
+    code: "try { utf8::utf8to32(..., std::back_inserter(outUtf32Str)); }\ncatch (const utf8::exception&amp;) { return false; } // outUtf32Str still holds the prefix",
+    fix: "Clear/restore <code>outUtf32Str</code> on conversion failure before returning false, and have callers handle failure explicitly when partial conversion is not desired."
+  },
+  {
+    id: "HOR-578", sev: "medium", cat: "Tables & overlay",
+    title: "Table resize freeze is undone for non-dragged columns by the next tableColumnSetup call",
+    file: "src/table_widget.cpp", lines: "224-240, 574-599, 1412-1458",
+    desc: "Starting a resize freezes every column's specified width/fill flags, but only the dragged column and absorber get <code>userResized = true</code>. On the next frame the caller's normal <code>tableColumnSetup()</code> loop rewrites <code>specifiedSize</code>, <code>isFillRemaining</code> and <code>isStretchable</code> for every other column because they are not user-resized, causing fill/stretch columns to resize during the drag and moving the boundary unexpectedly.",
+    code: "for (auto&amp; column : persistent.columns) { column.specifiedSize = column.width / scale; column.isFillRemaining = false; column.isStretchable = false; }\nif (columnIndex &lt; ...) columns[columnIndex].userResized = true;\nif (absorbIndex &lt; ...) columns[absorbIndex].userResized = true;\n// next frame: if (!column.userResized) { column.specifiedSize = size; ... }",
+    fix: "Add a transient resize-frozen state checked by <code>tableColumnSetup()</code> during <code>persistent.resizingColumn</code>, while setting persistent <code>userResized</code> only on columns whose width was actually changed."
+  },
+  {
+    id: "HOR-579", sev: "medium", cat: "Widgets",
+    title: "Markdown non-selectable links activate on MouseUp regardless of where the press began",
+    file: "src/md_render_widget.cpp", lines: "2614-2623",
+    desc: "For non-selectable markdown the link-click path checks only <code>MouseUp</code>, hovered link and widget hover. Pressing on background/another widget and releasing over a link activates that link even though the press did not start on it and the markdown widget did not own mouse capture.",
+    code: "if (!selectable &amp;&amp; ... &amp;&amp; ctx-&gt;event.type == MouseUp &amp;&amp; ctx-&gt;event.mouse.button == Left &amp;&amp; ctx-&gt;widget.hovered &amp;&amp; state.hoveredLink != markdownNoLink) state.clickedLink = state.links[state.hoveredLink];",
+    fix: "Track the link hovered on left MouseDown (or require owned click/capture) and emit <code>clickedLink</code> only when MouseUp occurs for the same press on the same link."
+  },
+  {
+    id: "HOR-580", sev: "medium", cat: "Tables & overlay",
+    title: "Overlay toolbar not begun this frame keeps drag/capture and dock-preview state",
+    file: "src/overlay_toolbar_widget.cpp", lines: "1011-1041, 1478-1520, 1527-1640",
+    desc: "HOR-549 clears only <code>openDropdownId</code>/<code>openDropdownRect</code> for a toolbar with <code>lastBegunFrame != frameCount</code>. If a visible toolbar is conditionally not drawn for a frame during an active or pending drag, <code>dragging</code>, <code>showDockPreview</code>, <code>pendingDrag</code>, <code>activeToolbarId</code> and the drag capture remain set, blocking other widgets and potentially drawing the dock preview for the skipped toolbar.",
+    code: "for (auto&amp; toolbar : overlayToolbars.toolbars) {\n    if (toolbar.lastBegunFrame != ctx-&gt;frameCount) {\n        toolbar.openDropdownId.clear();\n        toolbar.openDropdownRect = Rect();\n    }\n}",
+    fix: "For not-begun toolbars, also cancel pending/active drag state, clear dragging/showDockPreview, release owned drag capture, and skip dock-preview drawing when the toolbar was not begun this frame."
+  },
+  {
+    id: "HOR-581", sev: "medium", cat: "Widgets",
+    title: "Dropdown loses changeEnded when the clicked item is not the final popup row",
+    file: "src/dropdown_widget.cpp", lines: "251-288",
+    desc: "When a new menu item is selected the dropdown sets <code>ctx-&gt;widget.changeEnded = true</code> inside the item loop. Every subsequent <code>selectable()</code> row calls <code>addWidget()</code>, which resets <code>ctx-&gt;widget.changeEnded = false</code>. The change notification therefore survives only when the user clicks the last visible row.",
+    code: "if (selectable(items[i], selectedFlag)) {\n    if ((i32)i != selectedIndex) { selectedIndex = i; selectedNewItem = true; ctx-&gt;widget.changeEnded = true; }\n}\n// later selectable rows call addWidget() and clear changeEnded",
+    fix: "Track <code>selectedNewItem</code> locally and assign <code>ctx-&gt;widget.changeEnded</code> once after the item loop and popup closing."
+  },
+  {
+    id: "HOR-582", sev: "medium", cat: "Scroll view",
+    title: "ScrollView focused-widget auto-scroll compares the child focus id with the scroll-view id",
+    file: "src/scrollview_widget.cpp", lines: "348, 522-529",
+    desc: "In <code>scrollViewEnd()</code>, <code>ctx-&gt;id</code> is restored to the internal scroll-view id while <code>ctx-&gt;widget.focusedId</code> is a child widget id. The auto-scroll condition <code>ctx-&gt;widget.focusedId == ctx-&gt;id</code> therefore normally never matches, and even if it did the formula places the focused widget's top at the viewport bottom using the scrolled rect without accounting for its height or the header offset.",
+    code: "if (ctx-&gt;focusChanged &amp;&amp; ctx-&gt;widget.focusedId == ctx-&gt;id) {\n    if (ctx-&gt;widget.focusedWidgetRect.y &gt; rectNoBorders.bottom()) {\n        scrollOffset.y = (ctx-&gt;widget.focusedWidgetRect.y + scrollOffset.y) - rectNoBorders.y;\n    }\n}",
+    fix: "Base focus scrolling on <code>focusedWidgetRect</code> being a child of this scroll view (do not compare it to the scroll-view id) and clamp against the viewport top/bottom using the widget's top and bottom edges."
+  },
+  {
+    id: "HOR-583", sev: "medium", cat: "Scroll view",
+    title: "ScrollView begin reserves horizontal scrollbar height using outer width while end uses inner width",
+    file: "src/scrollview_widget.cpp", lines: "267-294, 425-445",
+    desc: "<code>scrollViewBegin()</code> predicts <code>willHaveHBar</code> from <code>virtualSize.x &gt; rect.width</code>, but <code>scrollViewEnd()</code> determines <code>hasHorizontalScrollbar</code> from <code>virtualSize.x &gt; availableWidth</code>, where <code>availableWidth</code> already excludes borders, padding and the vertical scrollbar. For widths between those values, begin does not reserve horizontal bar height, so content is laid out/clipped under the horizontal scrollbar, and the <code>wasVisible</code> fallback is disabled whenever <code>virtualSize.x</code> is nonzero.",
+    code: "bool willHaveHBar = ... (virtualSize.x &gt; rect.width || (virtualSize.x == 0 &amp;&amp; horizontal.wasVisible)); // begin\nbool hasHorizontalScrollbar = ... (virtualSize.x &gt; 0 &amp;&amp; virtualSize.x &gt; availableWidth) || scrollContentH &gt; availableWidth; // end",
+    fix: "Compute the begin-of-frame horizontal scrollbar reservation with the same inner available width and vertical-scrollbar criteria used by <code>scrollViewEnd()</code>."
+  },
+  {
+    id: "HOR-584", sev: "high", cat: "Backends",
+    title: "DX12 reuses one command list across frames without waiting for the previous submission",
+    file: "backends/dx12_graphics.cpp", lines: "24, 30-53, 700-736",
+    desc: "The backend has a single global <code>dx12CommandList</code> but three frame allocators. <code>submitAndAdvance()</code> submits that list and advances <code>currentFrameIndex</code>; the next <code>beginRecordingIfNeeded()</code> waits only on the new frame slot's fence (zero on first cycle), then calls <code>dx12CommandList-&gt;Reset()</code> while the just-submitted list may still be executing on the GPU. D3D12 forbids resetting an executing command list.",
+    code: "static ID3D12GraphicsCommandList* dx12CommandList = nullptr;\n// submit: ExecuteCommandLists(1, { dx12CommandList }); currentFrameIndex = (currentFrameIndex+1)%3;\n// next frame: wait frames[currentFrameIndex].fenceValue;\n dx12CommandList-&gt;Reset(frames[currentFrameIndex].commandAllocator, pipelineState);",
+    fix: "Create one command list per in-flight frame slot and reset it with that slot's allocator, or wait for the fence of the frame that last used the shared list before resetting it."
+  },
+  {
+    id: "HOR-585", sev: "high", cat: "Backends",
+    title: "DX12 texture destroy releases resources while a command list is still recording them",
+    file: "backends/dx12_graphics.cpp", lines: "401-424, 683-698",
+    desc: "<code>Dx12Texture::destroy()</code> calls <code>flushDX12Queue()</code>, which only signals/waits on already-submitted queue work; it does not close/submit the currently recording <code>dx12CommandList</code>. If a texture is used by recorded draws and then destroyed/resized before <code>submitAndAdvance()</code>, its resource is released and its SRV heap slot is recycled while the pending command list still references them.",
+    code: "if ((uploadBuffer || handle) &amp;&amp; dx12CommandQueue) flushDX12Queue();\nif (srvHeapIndex != 0) { freeSrvHeapIndices.push_back(srvHeapIndex); srvHeapIndex = 0; }\nif (handle) { handle-&gt;Release(); handle = nullptr; }",
+    fix: "Submit and wait for the active command list (or defer resource/descriptor release until the frame fence completes) before releasing the texture or returning its SRV slot to the free list."
+  },
+  {
+    id: "HOR-586", sev: "high", cat: "Rendering",
+    title: "Lottie track mattes are still ignored for solid and precomp target layers",
+    file: "src/lottie_player_widget.cpp", lines: "3176-3239",
+    desc: "The track-matte collection is still inside <code>case 4</code> (shape layers). A solid layer (<code>type == 1</code>) with a non-zero <code>trackMatteType</code> goes straight to <code>drawSolidLayer()</code>, and a precomp target (<code>type == 0</code>) recurses directly into its asset layers, so neither target is masked by its preceding matte source.",
+    code: "switch (layer.type) {\ncase 4: { if (layer.trackMatteType != 0) { ... clipContours = &amp;matteContours; } renderScope(..., clipContours, 0); break; }\ncase 1: drawSolidLayer(layer, matrix, alpha); break;\ncase 0: ... renderLayers(animation, asset.layers, childFrame, matrix, alpha, depth + 1, activeAssets); break;\n}",
+    fix: "Compute matte contours for every target layer type before the switch and apply clipping to solid fills/strokes and precomp-rendered content (e.g. by clipping geometry or rendering through an offscreen matte pass)."
+  },
+  {
+    id: "HOR-587", sev: "medium", cat: "Rendering",
+    title: "Lottie precomp matte contour collection ignores nested track mattes",
+    file: "src/lottie_player_widget.cpp", lines: "3028-3061, 3064-3116",
+    desc: "When a precomp layer is used as a matte source, <code>collectLayerListContours()</code> skips child layers with <code>isMatteSource</code> and collects all other layers' full geometry, but never evaluates <code>trackMatteType</code> between child layers. A precomp matte that contains its own matte pair therefore includes the unmasked target geometry of the inner matte.",
+    code: "for (size_t i = layers.size(); i-- &gt; 0;) {\n    const LottieLayer&amp; layer = layers[i];\n    if (layer.hidden || layer.isMatteSource) continue;\n    ... collectLayerContentContours(animation, layer, frame, matrix, out, activeAssets, depth);\n}",
+    fix: "Apply nested track-matte relationships while collecting matte contours, clipping each child matte target's contours with its preceding matte source in the same way as the main renderer."
+  },
+  {
+    id: "HOR-588", sev: "medium", cat: "Rendering",
+    title: "Lottie shape track-matte contours ignore trim path modifiers",
+    file: "src/lottie_player_widget.cpp", lines: "3076-3079, 2921-2944",
+    desc: "The new matte contour collector handles shape layers with a direct <code>collectGeometry(layer.shapes, ...)</code> call. <code>collectGeometry()</code> extracts raw paths and does not gather <code>Trim</code> items or call <code>applyTrims()</code>, unlike <code>renderScope()</code>. An animated trim on a shape matte source is therefore ignored and the target is masked by the full untrimmed path.",
+    code: "if (layer.type == 4) { collectGeometry(layer.shapes, matrix, frame, out, 0); }\n// renderScope() instead collects local Trim items and calls applyTrims(contours, localTrims, frame)",
+    fix: "Reuse the same geometry-plus-trim pipeline as <code>renderScope()</code>: collect inherited/local trim items, collect geometry, then apply trims before returning matte contours."
+  },
+  {
+    id: "HOR-589", sev: "medium", cat: "Rendering",
+    title: "Lottie gradient strokes ignore parsed dash arrays and dash offset",
+    file: "src/lottie_player_widget.cpp", lines: "895-930, 2628-2749, 2800-2918",
+    desc: "<code>parseShapeItem()</code> parses <code>dashValues</code>/<code>dashOffset</code> for gradient strokes (<code>type == 'gs'</code>), but <code>renderPaint()</code> only builds a dashed <code>LineStyle</code> in the solid stroke branch. The gradient stroke branch immediately calls <code>setupGradientRuntime()</code> and draws every contour continuously, so dashed gradient strokes render as solid strokes.",
+    code: "// parse: case GradientStroke gathers dashValues/dashOffset\n// render: else if (item.type == GradientStroke) { ... drawGradientStrokeContour(contour, width, lineCap, ...); }",
+    fix: "Split gradient stroke contours according to evaluated dash patterns and <code>dashOffset</code>, render each dash segment with the gradient stroke routine, and handle dash caps consistently with solid dashed strokes."
+  },
+  {
+    id: "HOR-590", sev: "medium", cat: "Backends",
+    title: "DX11 backend draws TriangleFan render batches as triangle lists",
+    file: "backends/dx11_graphics.cpp", lines: "349-364",
+    desc: "The shared <code>RenderBatch::PrimitiveType::TriangleFan</code> is supported by the renderer/OpenGL path, but DX11 maps only <code>TriangleStrip</code> to a non-list topology, leaving every other primitive type as <code>D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST</code>. A fan batch is therefore interpreted as independent triangles and produces incorrect geometry.",
+    code: "D3D11_PRIMITIVE_TOPOLOGY top = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;\nif (batch.primitiveType == RenderBatch::PrimitiveType::TriangleStrip) top = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP;\ndx11DeviceContext-&gt;IASetPrimitiveTopology(top);",
+    fix: "Expand TriangleFan batches into triangle-list vertices before upload or draw (as DX12/Vulkan do for unsupported topologies), or otherwise provide fan-compatible handling."
+  },
+  {
+    id: "HOR-591", sev: "medium", cat: "Theme & atlas",
+    title: "Runtime font creation and glyph precaching never dirty the atlas or allocate glyph images",
+    file: "src/theme.cpp, src/horus.cpp, src/renderer.cpp", lines: "143-197, 282-333; 1971-2007; 1472-1485, 1878-1896",
+    desc: "<code>Theme::createFont()</code>/<code>createFontFromMemory()</code> and <code>fontPrecacheText()</code> rasterize/cache glyph buffers but do not set <code>Theme::atlasDirty</code> and do not allocate glyph <code>Image</code> records. <code>themeRebuildAtlas()</code> returns immediately when <code>atlasDirty</code> is false, and the renderer skips glyphs whose <code>image</code> is null, so runtime-created fonts or newly precached code points render blank until a manual full <code>themeBuild()</code>.",
+    code: "Font* Theme::createFontFromMemory(...) { ... newFont-&gt;font.precacheLatinAlphabetGlyphs(); fonts.push_back(newFont); return &amp;newFont-&gt;font; } // no atlasDirty\nvoid fontPrecacheText(...) { ... ((Font*)font)-&gt;precacheGlyphs(glyphCodes); } // no dirty\nbool themeRebuildAtlas(HTheme theme) { if (!themePtr-&gt;atlasDirty) return false; ... }",
+    fix: "Mark the owning theme's <code>atlasDirty</code> flag when fonts/glyphs are added and ensure glyph images are created or lazily allocated before rendering."
+  },
+  {
+    id: "HOR-592", sev: "medium", cat: "Theme & atlas",
+    title: "scaleSet/themeSet rescale font glyphs in place without rebuilding or dirtying the atlas",
+    file: "src/horus.cpp, src/theme.cpp", lines: "1736-1747, 2277-2285; 282-293, 356-363",
+    desc: "<code>scaleSet()</code> and <code>themeSet()</code> only call <code>rescaleFonts()</code>, which re-rasterizes every glyph via <code>resetFaceSize()</code>. The theme atlas is not repacked/dirtied and glyph image rect/UV data is not updated, so rendering uses new glyph dimensions/metrics with the old atlas pixels and rects until the caller manually invokes <code>themeBuild()</code>, despite the documented behavior that <code>scaleSet()</code> regenerates the font atlas.",
+    code: "void scaleSet(f32 scale) { ctx-&gt;scale = scale; if (ctx-&gt;theme) ctx-&gt;theme-&gt;rescaleFonts(scale); }\n// rescaleFonts: fontVar-&gt;font.resetFaceSize(targetSize); // no atlas rebuild or atlasDirty",
+    fix: "Mark the theme atlas dirty and rebuild/repack it (and update glyph rects/textures) when fonts are rescaled, or expose the rebuild through the normal atlas-rebuild path."
+  },
+  {
+    id: "HOR-593", sev: "medium", cat: "Backends",
+    title: "Vulkan failed present leaves cached g_drawSubmissions entry for a later replay",
+    file: "backends/vulkan_graphics.cpp", lines: "1702-1742, 1756-1765, 1973-1988",
+    desc: "<code>draw()</code> stores the frame's vertices/batches in <code>g_drawSubmissions[sdlWindow]</code>, but <code>presentSwapchainForWindowVk()</code> consumes/erases that entry only after a successful image acquire. Early returns for a missing/out-of-date swapchain or <code>vkAcquireNextImageKHR</code> failure leave the cached submission in the map; a later present with no new draw can submit that stale geometry, especially after swapchain recreation.",
+    code: "VkResult res = vkAcquireNextImageKHR(...);\nif (res == VK_ERROR_OUT_OF_DATE_KHR) { ... createSwapchainForWindowVk(...); return false; } // g_drawSubmissions untouched\n...\nauto dit = g_drawSubmissions.find(key); if (dit != end) { submission = move(...); erase(dit); }",
+    fix: "Erase/consume the per-window cached submission on all present exit paths, including acquire/swapchain failures and swapchain recreation/shutdown, so stale geometry can never be replayed."
+  },
+  {
+    id: "HOR-594", sev: "medium", cat: "Widgets",
+    title: "objectRefEditor overwrites an explicit pending width instead of reserving room inside it",
+    file: "src/object_ref_editor_widget.cpp", lines: "73-95",
+    desc: "The editor always derives its body width from <code>ctx-&gt;layout.width</code> minus consumed same-line width and button sizes, then calls <code>widgetSetNextWidth()</code> or sets <code>customWidth</code>, unconditionally replacing any width supplied by the caller through <code>widgetSetNextWidth()</code> (for example from sameLineGroup/custom layout). The explicit pending width is ignored and can be overflowed by the buttons/body combination.",
+    code: "f32 availableWidth = ctx-&gt;layout.width;\nif (ctx-&gt;sameLine.enabled) { ... availableWidth -= consumedX; }\nf32 boxWidthPx = std::max(availableWidth - btnSizePx * (*outObject ? 2 : 1), 0.0f);\nwidgetSetNextWidth(boxWidthUnscaled); // overwrites caller pending width",
+    fix: "If <code>ctx-&gt;widget.hasNextWidth</code> is set, resolve that pending width using the normal absolute/fraction rules and subtract the button widths from it rather than overwriting it."
+  },
+  {
+    id: "HOR-595", sev: "medium", cat: "Widgets",
+    title: "ButtonGroup resets same-line cursor and leaves following same-line widgets mispositioned",
+    file: "src/button_group_widget.cpp", lines: "103-113, 149, 234-238",
+    desc: "When a button group starts inside an existing same-line row, it computes placement from the current line but unconditionally finishes by setting <code>position.x</code> back to <code>sameLine.currentPosition.x</code> and <code>lastLineWidth</code> to only the group width. A following widget placed with <code>sameLine()</code>/<code>addWidget()</code> then starts at the wrong X (it loses the preceding consumed width or overlaps the group), and the line cursor/height state does not match the widgets actually placed in the row.",
+    code: "ctx-&gt;position.x = ctx-&gt;sameLine.currentPosition.x;\nctx-&gt;position.y = ctx-&gt;sameLine.currentPosition.y + std::max(ctx-&gt;sameLine.maxHeight, elemHeight) + ctx-&gt;spacing * ctx-&gt;scale;\nctx-&gt;sameLine.maxHeight = std::max(ctx-&gt;sameLine.maxHeight, elemHeight);\nctx-&gt;sameLine.lastLineWidth = groupWidth;",
+    fix: "When <code>startedInSameLine</code> is true, keep the horizontal cursor at the group's right edge plus spacing and carry the full consumed line width/state; when starting a normal row, reset the next-row position as intended but keep consistent match with addWidget's same-line state machine."
   }
 ];
 
