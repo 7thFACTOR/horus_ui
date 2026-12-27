@@ -335,6 +335,7 @@ void widgetSetFocusable()
 	if (ctx->widget.focusedId == ctx->id)
 	{
 		ctx->widget.focusedWidgetRect = ctx->widget.rect;
+		ctx->widget.focusedScrollViewId = ctx->layout.type == LayoutType::ScrollView ? ctx->layout.id : 0;
 	}
 
 	ctx->focusableWidgets.push_back(ctx->id);
@@ -527,6 +528,7 @@ void frameBegin()
 	ctx->widget.nextFocusable = false;
 	ctx->widget.hasNextFocusable = false;
 	ctx->widget.nextFocused = false;
+	ctx->widget.focusedScrollViewId = 0;
 	ctx->widget.nextWidth = 0.0f;
 	ctx->widget.nextHeight = 0.0f;
 	ctx->widget.customWidth = 0.0f;
@@ -575,6 +577,13 @@ void frameBegin()
 	}
 
 	ctx->alreadyClickedOnSomething = false;
+
+	if ((ctx->event.type == InputEvent::Type::MouseDown && ctx->event.mouse.button == MouseButton::Right)
+		|| ctx->event.type == InputEvent::Type::WindowLostFocus)
+	{
+		ctx->contextMenuPressWidgetId = 0;
+	}
+
 	mouseCursorSetType(MouseCursorType::Arrow);
 	updateDockingSystem();
 }
@@ -645,6 +654,9 @@ void deferredDeleteObjects()
 
 	for (auto& wnd : ctx->docking.nativeWindowsToDelete)
 	{
+		if (!wnd)
+			continue;
+
 		auto iter = ctx->docking.rootNativeWindowDockNodes.find(wnd);
 
 		if (iter != ctx->docking.rootNativeWindowDockNodes.end())
@@ -791,6 +803,8 @@ void frameEnd()
 	{
 		ctx->settings.services.setCustomCursor(ctx->customMouseCursor);
 	}
+
+	overlayToolbarsCleanupStale();
 
 	ctx->event.type = ctx->savedEventType;
 	ctx->positionStack.clear();
@@ -973,12 +987,18 @@ void mouseCursorDestroy(HMouseCursor cursor)
 {
 	ctx->settings.services.deleteCustomCursor(cursor);
 
+	if (ctx->dragDrop.dropAllowedCursor == cursor)
+		ctx->dragDrop.dropAllowedCursor = 0;
+
 	if (ctx->customMouseCursor == cursor)
 	{
 		ctx->customMouseCursor = nullptr;
 
 		if (ctx->mouseCursor == MouseCursorType::Custom)
+		{
 			ctx->mouseCursor = MouseCursorType::Arrow;
+			ctx->settings.services.setCursor(ctx->mouseCursor);
+		}
 	}
 }
 
@@ -2003,7 +2023,27 @@ void fontPrecacheText(HFont font, const char* text)
 	Utf32String glyphCodes;
 
 	if (ctx->settings.services.utf8To32(text, glyphCodes))
-		((Font*)font)->precacheGlyphs(glyphCodes);
+	{
+		Font* fnt = (Font*)font;
+
+		if (fnt->precacheGlyphs(glyphCodes))
+		{
+			for (auto* theme : ctx->themes)
+			{
+				if (!theme)
+					continue;
+
+				for (auto& fontVar : theme->fonts)
+				{
+					if (&fontVar->font == fnt)
+					{
+						theme->atlasDirty = true;
+						break;
+					}
+				}
+			}
+		}
+	}
 }
 
 Point fontGetTextSize(HFont font, const char* text)
@@ -2482,6 +2522,7 @@ void dragDropEnd()
 	ctx->dragDrop.allowDrop = false;
 	ctx->dragDrop.dragObject = nullptr;
 	ctx->dragDrop.dragObjectType = 0;
+	ctx->dragDrop.dropAllowedCursor = 0;
 }
 
 void dragDropAllow()

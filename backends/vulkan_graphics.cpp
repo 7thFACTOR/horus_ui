@@ -37,19 +37,22 @@ struct SwapchainContext
 	VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	VkDescriptorSetLayout descriptorSetLayout = VK_NULL_HANDLE;
-	VkDescriptorPool descriptorPools[HUI_VK_MAX_FRAMES_IN_FLIGHT];
+	VkDescriptorPool descriptorPools[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};
+	u32 descriptorPoolCapacities[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};
 	VkSampler sampler = VK_NULL_HANDLE;
 	// per-frame and per-image synchronization
 	std::vector<VkSemaphore> imageAvailableSemaphores;     // per-image (acquire)
 	std::vector<VkSemaphore> renderFinishedSemaphores;     // per-image (signal + present wait)
-	VkFence inFlightFences[HUI_VK_MAX_FRAMES_IN_FLIGHT];          // per-frame in-flight fence
+	std::vector<VkSemaphore> retiredAcquireSemaphores;     // acquire semaphores replaced after failed submits
+	VkFence inFlightFences[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};          // per-frame in-flight fence
 	std::vector<VkFence> imagesInFlight;                   // per-image fence tracking (stores fence used when that image was submitted)
 	uint32_t currentFrame = 0;
 	uint32_t acquireSemIndex = 0;
-	VkCommandBuffer commandBuffers[HUI_VK_MAX_FRAMES_IN_FLIGHT];
-	VkBuffer vertexBuffers[HUI_VK_MAX_FRAMES_IN_FLIGHT];
-	VkDeviceMemory vertexBufferMemories[HUI_VK_MAX_FRAMES_IN_FLIGHT];
-	u32 vertexBufferCounts[HUI_VK_MAX_FRAMES_IN_FLIGHT];
+	VkCommandBuffer commandBuffers[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};
+	u32 commandBufferCount = 0;
+	VkBuffer vertexBuffers[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};
+	VkDeviceMemory vertexBufferMemories[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};
+	u32 vertexBufferCounts[HUI_VK_MAX_FRAMES_IN_FLIGHT] = {};
 	bool vSync = true;
 };
 
@@ -1126,14 +1129,22 @@ static void destroySwapchainResources(SwapchainContext& ctx)
 	for (int i = 0; i < HUI_VK_MAX_FRAMES_IN_FLIGHT; i++)
 	{
 		if (ctx.descriptorPools[i] != VK_NULL_HANDLE) { vkDestroyDescriptorPool(device, ctx.descriptorPools[i], nullptr); ctx.descriptorPools[i] = VK_NULL_HANDLE; }
+		ctx.descriptorPoolCapacities[i] = 0;
 	}
 
-	if (commandPool != VK_NULL_HANDLE) {
-		vkFreeCommandBuffers(device, commandPool, HUI_VK_MAX_FRAMES_IN_FLIGHT, ctx.commandBuffers);
+	if (commandPool != VK_NULL_HANDLE && ctx.commandBufferCount > 0) {
+		vkFreeCommandBuffers(device, commandPool, ctx.commandBufferCount, ctx.commandBuffers);
 	}
 
+	ctx.commandBufferCount = 0;
+
+	for (int i = 0; i < HUI_VK_MAX_FRAMES_IN_FLIGHT; i++)
+		ctx.commandBuffers[i] = VK_NULL_HANDLE;
+
+	for (auto s : ctx.retiredAcquireSemaphores) if (s != VK_NULL_HANDLE) vkDestroySemaphore(device, s, nullptr);
 	for (auto s : ctx.imageAvailableSemaphores) if (s != VK_NULL_HANDLE) vkDestroySemaphore(device, s, nullptr);
 	for (auto s : ctx.renderFinishedSemaphores) if (s != VK_NULL_HANDLE) vkDestroySemaphore(device, s, nullptr);
+	ctx.retiredAcquireSemaphores.clear();
 	ctx.imageAvailableSemaphores.clear();
 	ctx.renderFinishedSemaphores.clear();
 
@@ -1406,9 +1417,7 @@ static bool createSwapchainResources(SwapchainContext& ctx, VkSurfaceKHR surface
 		if (r != VK_SUCCESS)
 		{
 			printf("vkCreateImageView failed for index %zu: %d\n", i, r);
-			// cleanup partial
-			for (size_t j = 0; j < i; ++j) vkDestroyImageView(device, ctx.imageViews[j], nullptr);
-			vkDestroySwapchainKHR(device, ctx.swapchain, nullptr);
+			destroySwapchainResources(ctx);
 			return false;
 		}
 	}
@@ -1424,8 +1433,7 @@ static bool createSwapchainResources(SwapchainContext& ctx, VkSurfaceKHR surface
 	// create framebuffers
 	if (!createFramebuffersForSwapchain(ctx))
 	{
-		for (auto iv : ctx.imageViews) vkDestroyImageView(device, iv, nullptr);
-		vkDestroySwapchainKHR(device, ctx.swapchain, nullptr);
+		destroySwapchainResources(ctx);
 		return false;
 	}
 
@@ -1435,31 +1443,76 @@ static bool createSwapchainResources(SwapchainContext& ctx, VkSurfaceKHR surface
 	cbai.commandPool = commandPool;
 	cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
 	cbai.commandBufferCount = HUI_VK_MAX_FRAMES_IN_FLIGHT;
-	vkAllocateCommandBuffers(device, &cbai, ctx.commandBuffers);
+	r = vkAllocateCommandBuffers(device, &cbai, ctx.commandBuffers);
+	if (r != VK_SUCCESS)
+	{
+		printf("vkAllocateCommandBuffers failed: %d\n", r);
+		destroySwapchainResources(ctx);
+		return false;
+	}
+	ctx.commandBufferCount = HUI_VK_MAX_FRAMES_IN_FLIGHT;
 
 	// create sync objects
 	VkSemaphoreCreateInfo sciInfo{}; sciInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 	VkFenceCreateInfo fciInfo{}; fciInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; fciInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
-	ctx.imageAvailableSemaphores.resize(ctx.images.size());
-	for (size_t i = 0; i < ctx.images.size(); i++) vkCreateSemaphore(device, &sciInfo, nullptr, &ctx.imageAvailableSemaphores[i]);
+	ctx.imageAvailableSemaphores.resize(ctx.images.size(), VK_NULL_HANDLE);
+	for (size_t i = 0; i < ctx.images.size(); i++)
+	{
+		r = vkCreateSemaphore(device, &sciInfo, nullptr, &ctx.imageAvailableSemaphores[i]);
+		if (r != VK_SUCCESS)
+		{
+			printf("vkCreateSemaphore failed for acquire semaphore %zu: %d\n", i, r);
+			destroySwapchainResources(ctx);
+			return false;
+		}
+	}
 
-	ctx.renderFinishedSemaphores.resize(ctx.images.size());
-	for (size_t i = 0; i < ctx.images.size(); ++i) vkCreateSemaphore(device, &sciInfo, nullptr, &ctx.renderFinishedSemaphores[i]);
+	ctx.renderFinishedSemaphores.resize(ctx.images.size(), VK_NULL_HANDLE);
+	for (size_t i = 0; i < ctx.images.size(); ++i)
+	{
+		r = vkCreateSemaphore(device, &sciInfo, nullptr, &ctx.renderFinishedSemaphores[i]);
+		if (r != VK_SUCCESS)
+		{
+			printf("vkCreateSemaphore failed for render finished semaphore %zu: %d\n", i, r);
+			destroySwapchainResources(ctx);
+			return false;
+		}
+	}
 
-	for (int i = 0; i < HUI_VK_MAX_FRAMES_IN_FLIGHT; i++) vkCreateFence(device, &fciInfo, nullptr, &ctx.inFlightFences[i]);
+	for (int i = 0; i < HUI_VK_MAX_FRAMES_IN_FLIGHT; i++)
+	{
+		r = vkCreateFence(device, &fciInfo, nullptr, &ctx.inFlightFences[i]);
+		if (r != VK_SUCCESS)
+		{
+			printf("vkCreateFence failed for in-flight fence %d: %d\n", i, r);
+			destroySwapchainResources(ctx);
+			return false;
+		}
+	}
 
 	ctx.imagesInFlight.assign(ctx.images.size(), VK_NULL_HANDLE);
 	ctx.currentFrame = 0;
 
 	// descriptor pools
-	VkDescriptorPoolSize poolSizes[] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 } };
+	const u32 descriptorPoolCapacity = 1024;
+	VkDescriptorPoolSize poolSizes[] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorPoolCapacity } };
 	VkDescriptorPoolCreateInfo poolInfo{};
 	poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	poolInfo.poolSizeCount = 1;
 	poolInfo.pPoolSizes = poolSizes;
-	poolInfo.maxSets = 1000;
-	for (int i = 0; i < HUI_VK_MAX_FRAMES_IN_FLIGHT; i++) vkCreateDescriptorPool(device, &poolInfo, nullptr, &ctx.descriptorPools[i]);
+	poolInfo.maxSets = descriptorPoolCapacity;
+	for (int i = 0; i < HUI_VK_MAX_FRAMES_IN_FLIGHT; i++)
+	{
+		r = vkCreateDescriptorPool(device, &poolInfo, nullptr, &ctx.descriptorPools[i]);
+		if (r != VK_SUCCESS)
+		{
+			printf("vkCreateDescriptorPool failed for frame %d: %d\n", i, r);
+			destroySwapchainResources(ctx);
+			return false;
+		}
+		ctx.descriptorPoolCapacities[i] = descriptorPoolCapacity;
+	}
 
 	// render pass / pipeline are shared per format (see getOrCreateSharedResources);
 	// if the pipeline is missing rendering stays disabled until shaders become available
@@ -1674,11 +1727,64 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 	}
 }
 
+static bool ensureDescriptorPoolCapacity(SwapchainContext& ctx, u32 frameIndex, u32 requiredSets)
+{
+	u32 capacity = ctx.descriptorPoolCapacities[frameIndex];
+	u32 targetCapacity = (std::max)(1024u, requiredSets);
+
+	if (ctx.descriptorPools[frameIndex] != VK_NULL_HANDLE && capacity >= targetCapacity)
+		return vkResetDescriptorPool(device, ctx.descriptorPools[frameIndex], 0) == VK_SUCCESS;
+
+	if (capacity > 0 && capacity <= (std::numeric_limits<u32>::max)() / 2)
+		targetCapacity = (std::max)(targetCapacity, capacity * 2);
+
+	VkDescriptorPoolSize poolSize{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, targetCapacity };
+	VkDescriptorPoolCreateInfo poolInfo{};
+	poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	poolInfo.poolSizeCount = 1;
+	poolInfo.pPoolSizes = &poolSize;
+	poolInfo.maxSets = targetCapacity;
+
+	VkDescriptorPool newPool = VK_NULL_HANDLE;
+	VkResult result = vkCreateDescriptorPool(device, &poolInfo, nullptr, &newPool);
+
+	if (result != VK_SUCCESS)
+	{
+		printf("Vulkan: Failed to grow descriptor pool to %u sets: %d\n", targetCapacity, result);
+
+		if (ctx.descriptorPools[frameIndex] != VK_NULL_HANDLE)
+		{
+			return vkResetDescriptorPool(device, ctx.descriptorPools[frameIndex], 0) == VK_SUCCESS;
+		}
+
+		return false;
+	}
+
+	if (ctx.descriptorPools[frameIndex] != VK_NULL_HANDLE)
+		vkDestroyDescriptorPool(device, ctx.descriptorPools[frameIndex], nullptr);
+
+	ctx.descriptorPools[frameIndex] = newPool;
+	ctx.descriptorPoolCapacities[frameIndex] = targetCapacity;
+
+	return true;
+}
+
 // present implementation
 bool presentSwapchainForWindowVk(void* sdlWindow)
 {
 	// flush any pending destroys at a safe point before creating/presenting swapchains.
 	flushPendingSwapchainDestroys();
+
+	// consume this frame's cached draw submission up front so failed acquires/recreations
+	// cannot replay stale geometry during a later present
+	DrawSubmission submission;
+	auto submissionIter = g_drawSubmissions.find(sdlWindow);
+
+	if (submissionIter != g_drawSubmissions.end())
+	{
+		submission = std::move(submissionIter->second);
+		g_drawSubmissions.erase(submissionIter);
+	}
 
 	auto it = g_swapchains.find(sdlWindow);
 	if (it == g_swapchains.end())
@@ -1704,6 +1810,19 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 	if (!ctx.swapchain || ctx.extent.width == 0 || ctx.extent.height == 0) return false;
 
 	// 1. wait for the host to finish using the synchronization objects for this frame index
+	if (ctx.inFlightFences[ctx.currentFrame] == VK_NULL_HANDLE)
+	{
+		VkFenceCreateInfo fenceInfo{};
+		fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+		fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+
+		if (vkCreateFence(device, &fenceInfo, nullptr, &ctx.inFlightFences[ctx.currentFrame]) != VK_SUCCESS)
+		{
+			printf("Vulkan: Failed to recreate in-flight fence for window %p\n", sdlWindow);
+			return false;
+		}
+	}
+
 	vkWaitForFences(device, 1, &ctx.inFlightFences[ctx.currentFrame], VK_TRUE, UINT64_MAX);
 
 	// 2. acquire an image from the swapchain
@@ -1716,6 +1835,19 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 	{
 		// ensure acquire index is in-range
 		ctx.acquireSemIndex = ctx.acquireSemIndex % static_cast<uint32_t>(semCount);
+
+		if (ctx.imageAvailableSemaphores[ctx.acquireSemIndex] == VK_NULL_HANDLE)
+		{
+			VkSemaphoreCreateInfo sciInfo{};
+			sciInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+
+			if (vkCreateSemaphore(device, &sciInfo, nullptr, &ctx.imageAvailableSemaphores[ctx.acquireSemIndex]) != VK_SUCCESS)
+			{
+				printf("Vulkan: Failed to recreate acquire semaphore for window %p\n", sdlWindow);
+				return false;
+			}
+		}
+
 		acquireSemaphore = ctx.imageAvailableSemaphores[ctx.acquireSemIndex];
 	}
 
@@ -1749,21 +1881,10 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 	// mark this image as now being in-flight with the current frame's fence
 	ctx.imagesInFlight[imageIndex] = ctx.inFlightFences[ctx.currentFrame];
 
-	// reset descriptor pool for this frame
-	if (ctx.descriptorPools[ctx.currentFrame] != VK_NULL_HANDLE)
-		vkResetDescriptorPool(device, ctx.descriptorPools[ctx.currentFrame], 0);
-
-	void* key = sdlWindow;
-	DrawSubmission submission;
-	auto dit = g_drawSubmissions.find(key);
-
-	if (dit != g_drawSubmissions.end())
-	{
-		submission = std::move(dit->second);
-		g_drawSubmissions.erase(dit);
-	}
-
+	// reset or grow the descriptor pool for the batches in this frame
 	DrawSubmission* sub = &submission;
+	u32 requiredDescriptorSets = sub ? (u32)sub->batches.size() : 0;
+	bool descriptorPoolReady = ensureDescriptorPoolCapacity(ctx, ctx.currentFrame, requiredDescriptorSets);
 
 	bool vertexDataReady = false;
 
@@ -1836,7 +1957,7 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 			RenderBatch& rb = sub->batches[b];
 			if (rb.vertexCount == 0) continue;
 			VkDescriptorSet descSet = VK_NULL_HANDLE;
-			if (ctx.descriptorPools[ctx.currentFrame] != VK_NULL_HANDLE && ctx.descriptorSetLayout != VK_NULL_HANDLE)
+			if (descriptorPoolReady && ctx.descriptorPools[ctx.currentFrame] != VK_NULL_HANDLE && ctx.descriptorSetLayout != VK_NULL_HANDLE)
 			{
 				VkDescriptorSetAllocateInfo dsai{};
 				dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -1936,8 +2057,33 @@ bool presentSwapchainForWindowVk(void* sdlWindow)
 
 		if (vkCreateFence(device, &fenceInfo, nullptr, &replacementFence) == VK_SUCCESS)
 		{
-			vkDestroyFence(device, brokenFence, nullptr);
 			ctx.inFlightFences[ctx.currentFrame] = replacementFence;
+			if (brokenFence != VK_NULL_HANDLE)
+				vkDestroyFence(device, brokenFence, nullptr);
+		}
+		else
+		{
+			// clear the broken slot; the next present recreates the fence
+			ctx.inFlightFences[ctx.currentFrame] = VK_NULL_HANDLE;
+			if (brokenFence != VK_NULL_HANDLE)
+				vkDestroyFence(device, brokenFence, nullptr);
+		}
+
+		// the acquired semaphore was not consumed by the failed submit, so retire it
+		// instead of reusing a possibly signaled semaphore on the next acquire
+		if (acquireSemaphore != VK_NULL_HANDLE
+			&& ctx.acquireSemIndex < ctx.imageAvailableSemaphores.size())
+		{
+			VkSemaphoreCreateInfo sciInfo{};
+			sciInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+			VkSemaphore replacementSemaphore = VK_NULL_HANDLE;
+
+			ctx.retiredAcquireSemaphores.push_back(acquireSemaphore);
+
+			if (vkCreateSemaphore(device, &sciInfo, nullptr, &replacementSemaphore) == VK_SUCCESS)
+				ctx.imageAvailableSemaphores[ctx.acquireSemIndex] = replacementSemaphore;
+			else
+				ctx.imageAvailableSemaphores[ctx.acquireSemIndex] = VK_NULL_HANDLE;
 		}
 
 		for (auto& inFlightFence : ctx.imagesInFlight)

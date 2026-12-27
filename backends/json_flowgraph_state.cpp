@@ -367,12 +367,24 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 		loaded.nodes = std::move(nodes);
 		loaded.links = std::move(links);
 
-		if (root.isMember("connectionRules") && root["connectionRules"].isArray())
+		if (root.isMember("connectionRules"))
 		{
+			if (!root["connectionRules"].isArray())
+				return false;
+
 			loaded.connectionRules.clear();
 
 			for (const auto& value : root["connectionRules"])
 			{
+				if (!value.isObject())
+					return false;
+
+				if (value.isMember("outputType") && !value["outputType"].isUInt())
+					return false;
+
+				if (value.isMember("inputType") && !value["inputType"].isUInt())
+					return false;
+
 				FlowGraphConnectionRule rule;
 
 				rule.outputType = value.get("outputType", 0u).asUInt();
@@ -381,12 +393,35 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 			}
 		}
 
-		if (root.isMember("slotTypeColors") && root["slotTypeColors"].isArray())
+		if (root.isMember("slotTypeColors"))
 		{
+			if (!root["slotTypeColors"].isArray())
+				return false;
+
 			loaded.slotTypeColors.clear();
 
 			for (const auto& value : root["slotTypeColors"])
 			{
+				if (!value.isObject())
+					return false;
+
+				if (value.isMember("type") && !value["type"].isUInt())
+					return false;
+
+				if (value.isMember("color"))
+				{
+					const auto& color = value["color"];
+
+					if (!color.isArray() || color.size() != 4)
+						return false;
+
+					for (Json::ArrayIndex i = 0; i < color.size(); i++)
+					{
+						if (!color[i].isNumeric())
+							return false;
+					}
+				}
+
 				FlowGraphSlotTypeColor slotTypeColor;
 
 				slotTypeColor.type = value.get("type", 0u).asUInt();

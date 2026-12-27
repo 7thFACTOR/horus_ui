@@ -231,10 +231,27 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		groupWidth += segPixelWidth;
 	}
 
-	ctx->position.x = ctx->sameLine.currentPosition.x;
-	ctx->position.y = ctx->sameLine.currentPosition.y + std::max(ctx->sameLine.maxHeight, elemHeight) + ctx->spacing * ctx->scale;
-	ctx->sameLine.maxHeight = std::max(ctx->sameLine.maxHeight, elemHeight);
-	ctx->sameLine.lastLineWidth = groupWidth;
+	if (startedInSameLine)
+	{
+		// finish placing the group as a composite same-line widget
+		ctx->sameLine.wasEnabled = true;
+		ctx->sameLine.maxHeight = std::max(ctx->sameLine.maxHeight, elemHeight);
+		ctx->sameLine.lastLineWidth = (startX - ctx->sameLine.currentPosition.x) + groupWidth;
+		ctx->position.x = startX + groupWidth + ctx->sameLine.nextSpacing * ctx->scale;
+		ctx->position.y = ctx->sameLine.currentPosition.y;
+		ctx->sameLine.enabled = false;
+	}
+	else
+	{
+		// placed on a new row, advance below the group and keep the normal row state
+		ctx->position.x = ctx->sameLine.currentPosition.x;
+		ctx->position.y = ctx->sameLine.currentPosition.y + std::max(ctx->sameLine.maxHeight, elemHeight) + ctx->spacing * ctx->scale;
+		ctx->sameLine.maxHeight = 0;
+		ctx->sameLine.lastLineWidth = (startX - ctx->sameLine.currentPosition.x) + groupWidth;
+		ctx->sameLine.wasEnabled = false;
+		ctx->sameLine.enabled = false;
+	}
+
 	ctx->widget.changeEnded = changed;
 
 	if (ctx->layout.type == LayoutType::ScrollView)

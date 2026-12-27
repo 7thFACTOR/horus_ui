@@ -22,6 +22,7 @@ static bool utf8To32(const char* utf8Str, Utf32String& outUtf32Str)
 
 	catch (const utf8::exception&)
 	{
+		outUtf32Str.clear();
 		return false;
 	}
 

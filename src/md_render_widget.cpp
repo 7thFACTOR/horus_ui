@@ -123,6 +123,7 @@ struct MarkdownWidgetState
 	bool dragging = false;
 	Point dragStartMouse;
 	u32 hoveredLink = ~0u;
+	u32 pressedLink = ~0u;
 	std::string clickedLink;
 
 	// find
@@ -2611,15 +2612,26 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 	if (state.hoveredLink != markdownNoLink && state.hoveredLink < state.links.size())
 		tooltip(state.links[state.hoveredLink].c_str());
 
-	// without text selection the widget still reports link clicks
-	if (!selectable && !ctx->widget.disabled && ctx->widget.visible
-		&& ctx->event.type == InputEvent::Type::MouseUp
-		&& ctx->event.mouse.button == MouseButton::Left
-		&& ctx->widget.hovered
-		&& state.hoveredLink != markdownNoLink
-		&& state.hoveredLink < state.links.size())
+	// without text selection the widget still reports link clicks started on the same link
+	if (!selectable && !ctx->widget.disabled && ctx->widget.visible && ctx->isActiveLayer())
 	{
-		state.clickedLink = state.links[state.hoveredLink];
+		if (ctx->event.type == InputEvent::Type::MouseDown
+			&& ctx->event.mouse.button == MouseButton::Left)
+		{
+			state.pressedLink = ctx->widget.hovered ? state.hoveredLink : markdownNoLink;
+		}
+		else if (ctx->event.type == InputEvent::Type::MouseUp
+			&& ctx->event.mouse.button == MouseButton::Left)
+		{
+			if (state.pressedLink != markdownNoLink
+				&& state.pressedLink == state.hoveredLink
+				&& state.pressedLink < state.links.size())
+			{
+				state.clickedLink = state.links[state.pressedLink];
+			}
+
+			state.pressedLink = markdownNoLink;
+		}
 	}
 
 	if (ctx->event.type == InputEvent::Type::WindowLostFocus
@@ -2627,6 +2639,7 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		|| !ctx->isActiveLayer())
 	{
 		state.dragging = false;
+		state.pressedLink = markdownNoLink;
 		state.codeCopyArmed = -1;
 
 		if (ctx->widget.captureId == markdownId)

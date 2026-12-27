@@ -100,6 +100,10 @@ void MultilineTextInputState::applyUndoSnapshot(const TextUndoStack::State& s)
 		total += (lines.size() - 1);
 	
 	totalTextLength = total;
+
+	if (totalTextLength > maxTextLength)
+		truncateToMaxTextLength();
+
 	forceRepaint();
 }
 
@@ -139,6 +143,77 @@ void MultilineTextInputState::clampCaretAndSelection()
 	selectionEndLine = std::max(0, std::min(selectionEndLine, lastLine));
 	selectionStartColumn = std::max(0, std::min(selectionStartColumn, (i32)lines[selectionStartLine].size()));
 	selectionEndColumn = std::max(0, std::min(selectionEndColumn, (i32)lines[selectionEndLine].size()));
+}
+
+bool MultilineTextInputState::truncateToMaxTextLength()
+{
+	if (totalTextLength <= maxTextLength)
+		return false;
+
+	size_t used = 0;
+	bool truncated = false;
+
+	for (size_t li = 0; li < lines.size(); ++li)
+	{
+		auto& line = lines[li];
+		size_t keep = 0;
+
+		for (size_t ci = 0; ci < line.size(); ++ci)
+		{
+			u32 charBytes = utf8GlyphByteLength(line[ci]);
+
+			if (used + charBytes > maxTextLength)
+			{
+				truncated = true;
+				break;
+			}
+
+			used += charBytes;
+			keep++;
+		}
+
+		if (keep < line.size())
+			line.erase(line.begin() + keep, line.end());
+
+		if (truncated)
+		{
+			if (lines.size() > li + 1)
+				lines.resize(li + 1);
+
+			break;
+		}
+
+		if (li + 1 < lines.size())
+		{
+			if (used + 1 > maxTextLength)
+			{
+				lines.resize(li + 1);
+				truncated = true;
+				break;
+			}
+
+			used += 1; // newline separator
+		}
+	}
+
+	if (!truncated)
+		return false;
+
+	totalTextLength = used;
+	clampCaretAndSelection();
+	undoTypingActive = false;
+	undoTypingLine = -1;
+	undoTypingNextColumn = -1;
+	visualLines.clear();
+	lineVisuals.resize(lines.size());
+
+	if (lineStates.size() != lines.size())
+		lineStates.resize(lines.size(), -1);
+
+	caretVisualLineIndex = (size_t)-1;
+	firstDirtyLine = 0;
+	forceLayoutUpdate = true;
+	return true;
 }
 
 bool MultilineTextInputState::deleteSelection()
@@ -310,6 +385,48 @@ void MultilineTextInputState::clearText()
 void MultilineTextInputState::insertTextAtCaret(const Utf32String& newText)
 {
 	if (newText.empty())
+		return;
+
+	size_t availableBytes = totalTextLength;
+
+	if (selectionActive)
+	{
+		Utf32String selected = getSelection();
+
+		if (!selected.empty())
+		{
+			size_t selectedBytes = utf8StringByteLength(selected);
+			availableBytes = availableBytes > selectedBytes ? availableBytes - selectedBytes : 0;
+		}
+	}
+
+	u32 firstRequiredBytes = 0;
+
+	for (u32 ch : newText)
+	{
+		if (ch == '\r')
+			continue;
+
+		if (ch == '\n')
+		{
+			firstRequiredBytes = 1;
+			break;
+		}
+
+		if (ch == '\t')
+		{
+			if (has(flags, MultilineTextInputFlags::SpacesOnTab) && ctx->settings.tabSize == 0)
+				continue;
+
+			firstRequiredBytes = 1;
+			break;
+		}
+
+		firstRequiredBytes = utf8GlyphByteLength(ch);
+		break;
+	}
+
+	if (firstRequiredBytes == 0 || availableBytes + firstRequiredBytes > maxTextLength)
 		return;
 
 	bool hadSelection = selectionActive;
@@ -2191,14 +2308,7 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		compositionText.clear();
 		ctx->settings.services.utf8To32(ev.text.text, txt);
 
-		// strictly filter out newlines - if any newline char is present,
-		// assume it is handled by Key event and do nothing here.
-		for (u32 ch : txt)
-		{
-			if (ch == '\n' || ch == '\r')
-				return true; // ignore this event completely
-		}
-
+		// insertTextAtCaret already splits embedded newlines and ignores carriage returns
 		insertTextAtCaret(txt);
 		ensureCaretVisible();
 	}
@@ -2210,10 +2320,6 @@ bool MultilineTextInputState::processEvent(const InputEvent& ev)
 		compositionCursorChars = utf8ByteOffsetToCharIndex(ev.text.text, ev.text.start);
 		compositionSelectChars = utf8ByteOffsetToCharIndex(ev.text.text, ev.text.start + ev.text.length) - compositionCursorChars;
 		composing = !compositionText.empty();
-
-		// an empty editing event means the composition was canceled or committed
-		if (composing)
-			selectionActive = false;
 	}
 	else if (ev.type == InputEvent::Type::Key)
 	{

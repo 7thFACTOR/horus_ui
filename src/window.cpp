@@ -136,7 +136,12 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 		if (!parentNode && slotIter != ctx->docking.hiddenWindowSlots.end())
 		{
 			if (slotIter->second.parentNodeId)
+			{
 				parentNode = windowRestoreDockSlot(slotIter->second);
+
+				if (!parentNode && slotIter->second.floating)
+					restoreAsFloating = true;
+			}
 			else
 				restoreAsFloating = true;
 		}
@@ -310,9 +315,30 @@ void windowSetVisible(const char* windowId, bool visible)
 
 		windowHideInternal(wnd);
 
-		// detach and delete only in the deferred deletion phase so showing the
-		// window again in the same frame can cancel the hide without losing state
-		ctx->docking.pendingHideWindows.insert(wnd);
+		// remove the window from the live dock tree immediately so tabs, selected-tab
+		// checks and state serialization exclude it, while deletion itself stays deferred
+		// and showing the window again in the same frame restores its exact slot
+		DockingState::PendingHiddenWindow pending;
+		DockNode* node = wnd->dockNode;
+
+		if (node)
+		{
+			auto& order = ctx->docking.pendingHideOrders[node];
+
+			if (order.empty())
+				order = node->windows;
+
+			size_t tabIndex = node->getWindowIndex(wnd);
+
+			if (tabIndex != (size_t)-1)
+				pending.tabIndex = (u32)tabIndex;
+
+			pending.selectedTabIndex = node->selectedTabIndex;
+			pending.node = node;
+			node->removeWindow(wnd);
+		}
+
+		ctx->docking.pendingHideWindows[wnd] = pending;
 	}
 	else
 	{
@@ -326,7 +352,70 @@ void windowSetVisible(const char* windowId, bool visible)
 		auto wndIter = ctx->docking.windows.find(windowId);
 
 		if (wndIter != ctx->docking.windows.end())
-			ctx->docking.pendingHideWindows.erase(wndIter->second);
+		{
+			auto pendingIter = ctx->docking.pendingHideWindows.find(wndIter->second);
+
+			if (pendingIter != ctx->docking.pendingHideWindows.end())
+			{
+				const auto pending = pendingIter->second;
+				Window* wnd = wndIter->second;
+
+				if (pending.node)
+				{
+					size_t insertIndex = std::min<size_t>(pending.tabIndex, pending.node->windows.size());
+					auto orderIter = ctx->docking.pendingHideOrders.find(pending.node);
+
+					if (orderIter != ctx->docking.pendingHideOrders.end())
+					{
+						const auto& order = orderIter->second;
+						auto positionIter = std::find(order.begin(), order.end(), wnd);
+
+						if (positionIter != order.end())
+						{
+							size_t position = (size_t)std::distance(order.begin(), positionIter);
+							insertIndex = 0;
+
+							for (Window* existing : pending.node->windows)
+							{
+								auto existingIter = std::find(order.begin(), order.end(), existing);
+
+								if (existingIter != order.end() && (size_t)std::distance(order.begin(), existingIter) < position)
+									insertIndex++;
+							}
+						}
+					}
+
+					pending.node->windows.insert(
+						pending.node->windows.begin() + std::min(insertIndex, pending.node->windows.size()),
+						wnd);
+					wnd->dockNode = pending.node;
+					pending.node->selectedTabIndex = std::min(
+						pending.selectedTabIndex,
+						pending.node->windows.empty() ? (size_t)0 : pending.node->windows.size() - 1);
+				}
+
+				ctx->docking.pendingHideWindows.erase(pendingIter);
+				ctx->docking.hiddenWindowSlots.erase(windowId);
+				ctx->docking.closedWindowsRects.erase(windowId);
+
+				if (pending.node)
+				{
+					bool hasPendingForNode = false;
+
+					for (const auto& entry : ctx->docking.pendingHideWindows)
+					{
+						if (entry.second.node == pending.node)
+						{
+							hasPendingForNode = true;
+							break;
+						}
+					}
+
+					if (!hasPendingForNode)
+						ctx->docking.pendingHideOrders.erase(pending.node);
+				}
+			}
+		}
 	}
 }
 
@@ -335,11 +424,17 @@ void windowApplyPendingHides()
 	if (ctx->docking.pendingHideWindows.empty())
 		return;
 
-	std::vector<Window*> pending(ctx->docking.pendingHideWindows.begin(), ctx->docking.pendingHideWindows.end());
+	std::vector<std::pair<Window*, DockingState::PendingHiddenWindow>> pending(
+		ctx->docking.pendingHideWindows.begin(), ctx->docking.pendingHideWindows.end());
 	ctx->docking.pendingHideWindows.clear();
 
-	for (Window* wnd : pending)
+	std::unordered_set<DockNode*> processedNodes;
+
+	for (auto& entry : pending)
 	{
+		Window* wnd = entry.first;
+		const auto& info = entry.second;
+
 		if (!wnd)
 			continue;
 
@@ -352,14 +447,12 @@ void windowApplyPendingHides()
 			continue;
 		}
 
-		DockNode* node = wnd->dockNode;
+		DockNode* node = info.node;
 
-		if (node)
+		if (node && processedNodes.insert(node).second)
 		{
-			// detach the window from the docking tree before it is deleted, otherwise
+			// detach empty nodes from the tree before they are deleted, otherwise
 			// dockNodeTabs would later dereference a freed window
-			node->removeWindow(wnd);
-
 			if (node->windows.empty() && node->id != ctx->docking.dockAreaNodeId)
 			{
 				if (!node->parent && node->createdByDockingSystem)
@@ -374,14 +467,16 @@ void windowApplyPendingHides()
 				}
 			}
 
-			if (ctx->docking.focusedWindow == wnd)
-				ctx->docking.focusedWindow = nullptr;
-
 			dockNodeLayoutRecalculate();
 		}
 
+		if (ctx->docking.focusedWindow == wnd)
+			ctx->docking.focusedWindow = nullptr;
+
 		ctx->docking.windowsToDelete.insert(wnd);
 	}
+
+	ctx->docking.pendingHideOrders.clear();
 }
 
 bool windowIsVisible(const char* windowId)

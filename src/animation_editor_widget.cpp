@@ -2229,8 +2229,15 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 					// requested delta so pushed keys and endTime can be restored
 					f32 requestedDelta = timeDelta;
 
-					if (state->snapToFrames && state->frameRate > 0.0f)
-						requestedDelta = roundf(requestedDelta * state->frameRate) / state->frameRate;
+					if (state->snapToFrames && state->frameRate > 0.0f && !runtime.dragStartItems.empty())
+					{
+						const auto& referenceItem = runtime.dragStartItems.front();
+						f32 desiredTime = referenceItem.time + timeDelta;
+						f32 snappedTime = state->extendEndTime
+							? animationEditorSnapTimeNoMax(*state, desiredTime)
+							: animationEditorSnapTime(*state, desiredTime);
+						requestedDelta = snappedTime - referenceItem.time;
+					}
 
 					if (requestedDelta != runtime.dragLastRawDelta)
 					{
@@ -2434,6 +2441,7 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 			&& event.type == InputEvent::Type::Key
 			&& event.key.down
 			&& !ctx->textInput.id
+			&& !ctx->activeMultilineInputId
 			&& (ctx->widget.focusedId == animationEditorId
 				|| (event.key.code == KeyCode::Space && mouseInAnimationEditor)))
 		{

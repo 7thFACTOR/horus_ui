@@ -92,6 +92,7 @@ void tabGroupBegin(TabIndex selectedIndex)
 
 	ctx->selectedTabIndex = selectedIndex;
 	ctx->currentTabIndex = 0;
+	ctx->tabGroupTabClicked = false;
 }
 
 TabIndex tabGroupEnd()
@@ -108,11 +109,14 @@ TabIndex tabGroupEnd()
 	widgetPopDisabled();
 
 	if (ctx->event.type == InputEvent::Type::MouseDown
+		&& ctx->event.mouse.button == MouseButton::Left
+		&& ctx->tabGroupTabClicked
+		&& ctx->isActiveLayer()
+		&& ctx->hoveringThisWindow
 		&& ctx->docking.drawingWindowTabs
 		&& ctx->docking.currentDockNode)
 	{
-		if (ctx->tabGroupWidgetRect.contains(ctx->mousePosition)
-			&& ctx->selectedTabIndex < ctx->docking.currentDockNode->windows.size()
+		if (ctx->selectedTabIndex < ctx->docking.currentDockNode->windows.size()
 			&& ctx->docking.currentDockNode->windows[ctx->selectedTabIndex])
 		{
 			windowSetFocus(ctx->docking.currentDockNode->windows[ctx->selectedTabIndex]->id.c_str());
@@ -210,6 +214,7 @@ void tab(const char* label, HImage img)
 	if (ctx->widget.clicked)
 	{
 		ctx->selectedTabIndex = ctx->currentTabIndex;
+		ctx->tabGroupTabClicked = true;
 	}
 
 	bool isActive = ctx->selectedTabIndex == ctx->currentTabIndex;

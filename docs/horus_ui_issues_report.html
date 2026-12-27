@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 560 remediated findings and 34 open findings from the latest audit pass (594 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 636 remediated findings and 0 open findings from the latest audit pass (636 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
-      <span><strong>Date:</strong> December 24, 2026</span>
+      <span><strong>Date:</strong> December 26, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
       <span><strong>Method:</strong> static review + source verification + follow-up audits + remediation pass + latest open-issue audit (no build or executable run)</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>560 issues fixed</strong> and <strong>34 open issues</strong> reported so far (594 total).</span>
+      <span><strong>636 issues fixed</strong> and <strong>0 open issues</strong> reported so far (636 total).</span>
     </div>
   </header>
 
@@ -5636,6 +5636,342 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "When a button group starts inside an existing same-line row, it computes placement from the current line but unconditionally finishes by setting <code>position.x</code> back to <code>sameLine.currentPosition.x</code> and <code>lastLineWidth</code> to only the group width. A following widget placed with <code>sameLine()</code>/<code>addWidget()</code> then starts at the wrong X (it loses the preceding consumed width or overlaps the group), and the line cursor/height state does not match the widgets actually placed in the row.",
     code: "ctx-&gt;position.x = ctx-&gt;sameLine.currentPosition.x;\nctx-&gt;position.y = ctx-&gt;sameLine.currentPosition.y + std::max(ctx-&gt;sameLine.maxHeight, elemHeight) + ctx-&gt;spacing * ctx-&gt;scale;\nctx-&gt;sameLine.maxHeight = std::max(ctx-&gt;sameLine.maxHeight, elemHeight);\nctx-&gt;sameLine.lastLineWidth = groupWidth;",
     fix: "When <code>startedInSameLine</code> is true, keep the horizontal cursor at the group's right edge plus spacing and carry the full consumed line width/state; when starting a normal row, reset the next-row position as intended but keep consistent match with addWidget's same-line state machine."
+  },
+  {
+    id: "HOR-596", sev: "medium", cat: "Scroll view",
+    title: "ScrollView begin/end scrollbar reservation still disagrees for measured content and horizontal-bar height",
+    file: "src/scrollview_widget.cpp", lines: "264-295, 425-445",
+    desc: "The begin-of-frame prediction still checks only <code>virtualSize.x > availableWidth</code>, while the end-of-frame code also shows the horizontal bar when measured <code>scrollContentH > availableWidth</code>. A nonzero but small virtual width with wider children therefore never reserves the horizontal bar. Begin also predicts the vertical bar from <code>virtualSize.y > fullHeight</code>, whereas end tests <code>contentSizeForClamp > scrollAreaV</code> after subtracting horizontal-bar height.",
+    code: "bool willHaveHBar = ... ((virtualSize.x > 0 &amp;&amp; virtualSize.x > availableWidth) || (virtualSize.x == 0 &amp;&amp; horizontal.wasVisible));\nif (virtualSize.y > fullHeight) reserveVBar = true;\n// end: hasHorizontalScrollbar = ... || scrollContentH > availableWidth; scrollAreaV -= hbarHeight; hasVerticalScrollbar = contentSizeForClamp > scrollAreaV;",
+    fix: "Use a shared scrollbar prediction helper for begin/end: retain <code>wasVisible</code> reservations unless known sizes prove a bar absent, and account for horizontal-bar height before predicting the vertical bar."
+  },
+  {
+    id: "HOR-597", sev: "medium", cat: "Scroll view",
+    title: "ScrollView focused auto-scroll also scrolls unrelated overlapping, outer and other-window scroll views",
+    file: "src/scrollview_widget.cpp", lines: "522-551",
+    desc: "The HOR-582 replacement checks only <code>focusChanged</code>, vertical scrollbar presence, and horizontal overlap with <code>focusedWidgetRect</code>. It has no evidence that the focused child belongs to this scroll view or native window. Stacked scroll views with overlapping X ranges, nested scroll views, and other windows rendered later in the frame can all adjust their own offsets using the same focused rect.",
+    code: "if (ctx-&gt;focusChanged &amp;&amp; hasVerticalScrollbar) {\n    const Rect&amp; focusedRect = ctx-&gt;widget.focusedWidgetRect;\n    if (!focusedRect.isZero() &amp;&amp; focusedRect.right() &gt; rectNoBorders.x &amp;&amp; focusedRect.x &lt; rectNoBorders.right()) { ... change scroll offset ... }\n}",
+    fix: "Record the owning scroll-view id/stack when a focusable child is registered and auto-scroll only that owner, consuming the pending focus-scroll request once."
+  },
+  {
+    id: "HOR-598", sev: "medium", cat: "Widgets",
+    title: "ButtonGroup centered normal-row placement omits the centering offset from lastLineWidth",
+    file: "src/button_group_widget.cpp", lines: "97-131, 244-253",
+    desc: "A non-full-width group is shifted right by <code>centeringOffset</code> in <code>startX</code>, but the normal-row completion path sets <code>sameLine.lastLineWidth = groupWidth</code>. The first widget placed with <code>sameLine()</code> after the group starts <code>centeringOffset</code> pixels too far left and overlaps the group.",
+    code: "f32 startX = ctx-&gt;position.x + centeringOffset * ctx-&gt;scale;\n...\nelse {\n    ctx-&gt;position.x = ctx-&gt;sameLine.currentPosition.x;\n    ctx-&gt;sameLine.lastLineWidth = groupWidth;\n}",
+    fix: "Record the actual occupied right edge for normal-row placement, e.g. <code>(startX - currentPosition.x) + groupWidth</code>, matching the started-in-same-line branch."
+  },
+  {
+    id: "HOR-599", sev: "medium", cat: "Docking & windows",
+    title: "Same-frame hide/show of multiple tab windows restores stale tab indices and leaves hide metadata",
+    file: "src/window.cpp", lines: "314-370",
+    desc: "Each hide records <code>tabIndex</code> after earlier windows were already removed from the node. Hiding A and B from [A, B, C] and showing both in the same frame reinserts B at index 0 and produces [B, A, C]. The same-frame show path also cancels only <code>pendingHideWindows</code> and leaves <code>hiddenWindowSlots</code>, <code>closedWindowsRects</code> and related metadata recorded by <code>windowHideInternal()</code>.",
+    code: "size_t tabIndex = node-&gt;getWindowIndex(wnd);\npending.tabIndex = (u32)tabIndex;\nnode-&gt;removeWindow(wnd); // later hides see shifted indices\n...\nif (selectionActive) ...\nctx-&gt;docking.pendingHideWindows.erase(pendingIter); // hiddenWindowSlots/rects remain",
+    fix: "Capture original tab order/indices before mutating the node (or keep hides logical until the deferred phase), and erase/restore hide metadata when a hide is canceled by a same-frame show."
+  },
+  {
+    id: "HOR-600", sev: "low", cat: "Theme & atlas",
+    title: "fontPrecacheText dirties the theme atlas even when no glyph was newly cached",
+    file: "src/horus.cpp, src/font.cpp", lines: "2007-2039; 133-139, 163-219",
+    desc: "<code>Font::precacheGlyphs()</code> returns void, and <code>cacheGlyph()</code> returns existing entries without indicating a cache miss. <code>fontPrecacheText()</code> therefore marks the owning theme <code>atlasDirty</code> on every call, even when every glyph was already cached or rasterization failed. Repeated precaching with a rebuild loop repacks and re-uploads the whole atlas every frame.",
+    code: "fnt-&gt;precacheGlyphs(glyphCodes); // no-op for cached glyphs\nfor (auto* theme : ctx-&gt;themes) ... theme-&gt;atlasDirty = true;",
+    fix: "Have precache/cache report whether any new glyph was added and set <code>atlasDirty</code> only on actual additions."
+  },
+  {
+    id: "HOR-601", sev: "medium", cat: "Tables & overlay",
+    title: "Overlay toolbar drag cleanup is skipped when overlay toolbars are not begun/ended for a frame",
+    file: "src/overlay_toolbar_widget.cpp", lines: "953-1030",
+    desc: "<code>overlayToolbarsEnd()</code> returns early unless <code>overlayActive</code> is true, but <code>overlayActive</code> is reset false at the end of every normal frame and set true only by <code>overlayToolbarsBegin()</code>. If the application skips overlay toolbar rendering for a frame while a drag or pending drag is active, the stale-state cleanup in HOR-580 never runs; dragging/preview/pending/capture state persists until overlay toolbars are drawn again.",
+    code: "void overlayToolbarsEnd() {\n    if (!ctx || !ctx-&gt;overlayToolbars.overlayActive) return;\n    // HOR-580 stale toolbar/drag/capture cleanup here\n    ctx-&gt;overlayToolbars.overlayActive = false;\n}",
+    fix: "Run stale-toolbar cleanup from a per-frame phase such as <code>frameEnd()</code> (using <code>lastBegunFrame != frameCount</code>) rather than gating it on <code>overlayActive</code>."
+  },
+  {
+    id: "HOR-602", sev: "high", cat: "Multiline editor",
+    title: "Multiline insertTextAtCaret deletes the selection before validating that replacement text can be inserted",
+    file: "src/multiline_text_input_state.cpp", lines: "378-430, 466-548",
+    desc: "The multiline insertion path still calls <code>deleteSelection()</code> immediately after the empty check. If the model is already at <code>maxTextLength</code>, the next replacement begins with a multibyte glyph that does not fit, or a CR-only Text event is delivered, the selection is permanently erased while <code>insertedAny</code> stays false and <code>textChanged</code> still reports a change through <code>hadSelection</code>.",
+    code: "bool hadSelection = selectionActive;\nif (selectionActive) hadSelection = deleteSelection();\nif (totalTextLength &gt;= maxTextLength) return;\n... else if (ch == '\\r') continue;\nif (totalTextLength + charBytes &gt; maxTextLength) break;",
+    fix: "Determine the valid insertable prefix (or reject no-op/CR-only input) before deleting the selection; only delete and mutate once at least one replacement glyph/newline will be inserted."
+  },
+  {
+    id: "HOR-603", sev: "medium", cat: "Text input",
+    title: "IME composition preview is anchored at the old caret instead of the active selection range",
+    file: "src/text_input_state.cpp, src/textinput_widget.cpp, src/multiline_text_input_state.cpp, src/multiline_text_input_widget.cpp", lines: "251-272; 547-644; 2251-2274; 1083-1148",
+    desc: "HOR-571 preserves <code>selectionActive</code> during composition, but <code>TextEditing</code> does not move the preview anchor to the normalized selection start. The widget draws the underlined composition at the old caret/selection-end position while selected text remains drawn; on commit the selection is deleted and text is inserted at the selection start, causing the committed text to jump to a different location than the preview.",
+    code: "composing = !compositionText.empty(); // selection kept, caret unchanged\n...\ni32 caret = clamp(caretPosition, 0, text.size()); // preview split at old caret\nUtf32String textBefore(begin(), begin() + caret);",
+    fix: "While composing with an active selection, render the preview from the normalized selection start and suppress the replaced selected range in the preview while retaining the original anchors for cancel/restore."
+  },
+  {
+    id: "HOR-604", sev: "medium", cat: "Multiline editor",
+    title: "Multiline truncateToMaxTextLength leaves undo snapshots and typing coalescing state inconsistent",
+    file: "src/multiline_text_input_state.cpp, src/multiline_text_input_widget.cpp", lines: "54-104, 144-210, 224-247, 398-423",
+    desc: "<code>truncateToMaxTextLength()</code> rewrites lines and <code>totalTextLength</code> but does not reset <code>undoTypingActive</code>, <code>undoTypingLine</code>/<code>undoTypingNextColumn</code>, or reconcile <code>undoStack</code>. <code>applyUndoSnapshot()</code> also restores snapshots without enforcing <code>maxTextLength</code>; after shrinking the limit, undo/redo can restore over-budget text that is truncated again on writeback, making edits appear to no-op and leaving coalescing state stale.",
+    code: "totalTextLength = used;\nclampCaretAndSelection();\n// undo stack and typing coalescing untouched\n...\nvoid applyUndoSnapshot(...) { ... } // no maxTextLength truncation/clamping",
+    fix: "Break typing coalescing on truncation, and clamp/rebuild undo snapshots to the byte budget (or clear history consistently) so undo/redo never restores over-budget state."
+  },
+  {
+    id: "HOR-605", sev: "medium", cat: "Multiline editor",
+    title: "Multiline flags are only synchronized while focused, leaving initial and unfocused WordWrap layout stale",
+    file: "src/multiline_text_input_widget.cpp, src/multiline_text_input_state.cpp", lines: "224-247, 371-398; 1245-1266",
+    desc: "HOR-567 updates <code>state.flags</code> only inside <code>if (state.id == ctx-&gt;id)</code>. A multiline input rendered before it is ever focused keeps <code>state.flags = None</code>, while <code>computeVisualLines()</code> reads the member <code>flags</code> for wrapping and the widget uses the function argument for line numbers/scrollbars. A WordWrap field therefore lays out unwrapped lines until focus, and changing flags while unfocused remains stale.",
+    code: "if (state.id == ctx-&gt;id) { ... state.flags = flags; }\n// computeVisualLines uses member flags\nbool isWrapping = has(flags, MultilineTextInputFlags::WordWrap);",
+    fix: "Synchronize layout-affecting <code>state.flags</code> every render frame regardless of focus (or pass current flags directly into <code>computeVisualLines</code>) and invalidate visual caches whenever flags change."
+  },
+  {
+    id: "HOR-606", sev: "low", cat: "Multiline editor",
+    title: "Multiline writeback-truncation reload leaves content height and scrollbar metrics from the pre-truncation layout",
+    file: "src/multiline_text_input_widget.cpp", lines: "371-423, 443-478, 682-773",
+    desc: "<code>totalContentHeight</code>, <code>hasVerticalScrollbar</code>, <code>lastHasScrollbarV</code>, and the scroll area are computed before the writeback-truncation reload. Reloading the model at line 418 recomputes visual lines but not content height/scrollbar booleans; the frame then passes stale virtual content height to <code>scrollViewBegin()</code> and draws/reserves the wrong scrollbar geometry.",
+    code: "f32 totalContentHeight = state.visualLines.size() * lineHeight;\nbool hasVerticalScrollbar = totalContentHeight &gt; scrollAreaV;\nstate.lastHasScrollbarV = hasVerticalScrollbar;\n...\nif (maxLength &gt; 0 &amp;&amp; fullByteLength &gt;= maxLength) {\n    multilineInputLoadText(state, text);\n    state.computeVisualLines(...); // height/bar booleans not recomputed\n}",
+    fix: "Perform writeback/truncation before layout/scrollbar calculations, or recompute content height, scrollbar booleans, and effective width after reloading."
+  },
+  {
+    id: "HOR-607", sev: "medium", cat: "Inspector & color picker",
+    title: "Inspector Paste parser reports success for malformed signed, float, vector, color, Bool and zero-sized String input",
+    file: "src/inspector_widget.cpp", lines: "163-281, 851-910",
+    desc: "Only unsigned parse branches validate input; signed values use unchecked <code>strtol/strtoll</code>, floats use <code>strtod</code>, vectors/colors use <code>sscanf</code> without checking return counts, invalid Bool text falls through to <code>return true</code>, and String with <code>textSize &lt;= 0</code> writes nothing but returns true. Paste therefore marks <code>prop.changed</code> for rejected or partially parsed values and can overwrite fields with zeroed/missing components.",
+    code: "case Bool: if (...) ... else if (...) ... break; // invalid text falls through\ncase String: if (prop.textSize &gt; 0) snprintf(...); break;\nreturn true;",
+    fix: "Validate full consumption and range for every parser, check exact <code>sscanf</code> conversion counts, reject invalid Bool/String sizes, and return false without marking changed on any parse failure."
+  },
+  {
+    id: "HOR-608", sev: "medium", cat: "Widgets",
+    title: "objectRefEditor pending-width slot still overflows by the same-line spacing before its first button",
+    file: "src/object_ref_editor_widget.cpp, src/line_widget.cpp, src/horus.cpp", lines: "73-109, 252-256; 64-77; 305-310",
+    desc: "HOR-594 reserves the body plus button widths inside the pending slot, but the body <code>addWidget()</code> advances <code>position.x</code> by <code>pixelWidth + sameLine.nextSpacing * scale</code> before <code>sameLine(-ctx-&gt;sameLine.spacing, 0)</code> runs. That later call only zeroes next spacing for the target button; the already-applied incoming spacing remains between body and button, so the pair exceeds the slot by that spacing (and custom spacing is not matched by subtracting the default spacing).",
+    code: "addWidget(contentHeightPx / ctx-&gt;scale, false); // advances x by width + incoming nextSpacing\nsameLine(-ctx-&gt;sameLine.spacing, 0);\nif (targetImg) imageButton(targetImg, btnSize, btnSize); // starts after extra spacing",
+    fix: "Account for the body-to-button gap in the width calculation or back up <code>position.x</code> by the actual applied spacing before placing buttons; do not assume incoming spacing equals <code>sameLine.spacing</code>."
+  },
+  {
+    id: "HOR-609", sev: "medium", cat: "Popups",
+    title: "DateTimePickerPopup and CustomFileDialog keep stale open flags across skipped frames",
+    file: "src/datetime_picker_widget.cpp, src/custom_file_dialog.cpp", lines: "485-548; 345-372",
+    desc: "Both widgets persist their open flag in <code>widgetBools[pickerId].value</code>/<code>state.open</code> and write <code>lastUsedFrame</code> without checking it. If a containing panel/tab/window is not rendered for a frame, <code>frameEnd()</code> drops the live popup but the stored flag stays true; showing the widget again immediately opens the popup without a click. The color picker has the corresponding stale-frame guard, but these two do not.",
+    code: "wbs.lastUsedFrame = ctx-&gt;frameCount;\nbool&amp; popupOpen = wbs.value; // never reset when lastUsedFrame is stale\nif (popupOpen) popupBegin(...);\n// custom_file_dialog: state.lastUsedFrame = frameCount; if (state.open) popupBegin(...)",
+    fix: "Before consulting the stored open flag, reset it (and related pending/apply state) when <code>lastUsedFrame + 1 &lt; frameCount</code>, matching <code>colorPickerPopup()</code>."
+  },
+  {
+    id: "HOR-610", sev: "high", cat: "Rendering",
+    title: "Lottie track matte type is treated as a boolean, rendering inverted and luma mattes as plain alpha masks",
+    file: "src/lottie_player_widget.cpp", lines: "961, 3288-3308, 3445-3477",
+    desc: "<code>trackMatteType</code> is parsed from <code>tt</code> but every consumer checks only <code>!= 0</code>. Lottie values for inverted alpha, luma, and inverted luma are all clipped with the same geometric contour as normal alpha mattes, producing the wrong mask for black/white luma sources and inverted mattes.",
+    code: "layer.trackMatteType = node[\"tt\"].isNumeric() ? node[\"tt\"].asInt() : 0;\n... if (layer.trackMatteType != 0) { ... clipContours = &amp;matteContours; }",
+    fix: "Branch on the matte type and implement inverted coverage and luma-based masking (or at least invert coverage for inverted types) during matte collection/rendering."
+  },
+  {
+    id: "HOR-611", sev: "high", cat: "Rendering",
+    title: "Lottie matte contour collection ignores source opacity and paint type/opacity",
+    file: "src/lottie_player_widget.cpp", lines: "3152-3197, 3298-3305, 3452-3460",
+    desc: "Matte generation uses raw contours and never applies the matte source's effective layer/group/paint opacity. <code>matteOpacity</code> is evaluated only to be discarded, <code>hasPaint</code> treats fills, strokes and gradients identically, and a stroke-only matte source contributes the whole closed path interior. An opacity-0 matte source still clips the target, while a stroked matte masks the wrong shape.",
+    code: "f32 matteOpacity = 1.0f;\nMatrix2D matteLocal = getLayerChainMatrix(..., matteOpacity, 0); // opacity unused\n...}\nif (item.type == Fill || item.type == Stroke || ... ) hasPaint = true;\nif (hasPaint) { collectGeometry(...); out.insert(...); }",
+    fix: "Build matte coverage from effective layer/group/paint alpha and paint geometry (expand stroke outlines or rasterize an alpha/luma mask), and skip matte clipping when effective coverage is zero."
+  },
+  {
+    id: "HOR-612", sev: "medium", cat: "Rendering",
+    title: "Matte-clipped Lottie strokes clip only the path centerline, allowing stroke width to bleed outside the matte",
+    file: "src/lottie_player_widget.cpp", lines: "2649-2686, 3042-3097",
+    desc: "Clipped strokes use <code>clipStrokeContours()</code>, which clips centerline segments to the matte contour and then draws the full stroke width along those clipped lines. Half the stroke width can still extend beyond the matte boundary, and a stroke whose centerline stays outside the matte while its width overlaps it is dropped completely instead of showing the overlapped portion.",
+    code: "clipStrokeContours(contours, *clipContours, clippedContours);\n...\nfor (const LottieContour&amp; contour : *drawContours) cmdDrawPolyLine(contour.points.data(), ..., contour.closed); // full width",
+    fix: "Clip the stroked outline geometry itself (or rasterize the matte as a screen-space mask) rather than clipping only the path centerline."
+  },
+  {
+    id: "HOR-613", sev: "medium", cat: "Rendering",
+    title: "clipStrokeContours splits every visible stroke segment into separate contours, breaking joins and dash phase",
+    file: "src/lottie_player_widget.cpp", lines: "2649-2686, 3042-3097",
+    desc: "<code>clipStrokeContours()</code> invokes <code>clipSegmentToContours()</code> for each original segment, emitting a separate two-point contour per visible segment even when an entire stroke lies inside the matte. Each contour is drawn independently, so joins disappear at every vertex and stipple/dash phase restarts per segment instead of continuing along the contour.",
+    code: "for (size_t i = 0; i &lt; segments; ++i)\n    clipSegmentToContours(contour.points[i], contour.points[(i + 1) % count], clipContours, out);",
+    fix: "Clip whole contours into continuous inside runs by arc-length intervals, preserving joins and carrying dash/stipple phase across segments within each run."
+  },
+  {
+    id: "HOR-614", sev: "medium", cat: "Rendering",
+    title: "Solid Lottie dashed strokes draw manual endpoint caps at the original contour ends",
+    file: "src/lottie_player_widget.cpp", lines: "2925-2998, 3038-3057",
+    desc: "Solid strokes with a dash pattern rely on the renderer's stipple path, but the manual round/square cap block still runs for every open contour regardless of <code>useStipple</code>. It draws caps at the original contour endpoints even when those endpoints fall inside a gap and draws no caps at individual dash endpoints.",
+    code: "lineStyle.useStipple = true;\n...\nif (!clipped &amp;&amp; !contour.closed &amp;&amp; (item.lineCap == 2 || item.lineCap == 3)) {\n    drawFilledCircle(contour.points.front(), halfWidth, capColor);\n    drawFilledCircle(contour.points.back(), halfWidth, capColor);\n}",
+    fix: "Split solid dashed contours into dash sub-contours before drawing/capping, or suppress the old endpoint caps when stippling and emit caps per dash."
+  },
+  {
+    id: "HOR-615", sev: "medium", cat: "Rendering",
+    title: "Lottie shape matte contour collector duplicates geometry of nested painted groups",
+    file: "src/lottie_player_widget.cpp", lines: "3152-3197, 1611-1633, 2590-2637",
+    desc: "<code>collectShapeScopeContours()</code> calls <code>collectGeometry(items, ...)</code> when a scope has paint, and <code>collectGeometry()</code> already recurses into nested groups. The collector then recurses into each painted group and appends its geometry again. Duplicate matte contours cancel in even-odd tests such as <code>pointInContours()</code>, so stroke clipping can lose regions covered by duplicated groups.",
+    code: "if (hasPaint) { collectGeometry(items, matrix, frame, contours, depth); applyTrims(...); out.insert(...); }\nfor (const item : items) if (item.type == Group) collectShapeScopeContours(item.items, ...);",
+    fix: "Collect each shape scope's own geometry once (exclude nested group geometry from the parent pass, or finalize parent contours without recursing groups a second time)."
+  },
+  {
+    id: "HOR-616", sev: "medium", cat: "Rendering",
+    title: "Lottie full-range trim with nonzero offset opens and splits closed contours",
+    file: "src/lottie_player_widget.cpp", lines: "1767-1935",
+    desc: "The full-range fast path only triggers when both <code>range &gt;= 0.99999</code> and offset is near zero. A Trim Paths at 0-100% with a nonzero (even animated) offset falls through to <code>processRange()</code>, where <code>extractContourRange()</code> returns open contours and the wrapped case emits two separate pieces. Closed shapes gain seam caps and fill geometry can change.",
+    code: "if (range &gt;= 0.99999f &amp;&amp; fabsf(offset) &lt;= 0.00001f) return;\n... LottieContour rangeContour = extractContourRange(...); // closed=false",
+    fix: "Treat any clamped <code>range &gt;= 1.0</code> as the complete closed contour; if offset must rotate the seam, rotate the closed point/trim range without marking the result open."
+  },
+  {
+    id: "HOR-617", sev: "high", cat: "Theme & atlas",
+    title: "Lazily cached glyphs still never receive an Image or dirty the theme atlas",
+    file: "src/font.cpp, src/theme.cpp, src/renderer.cpp", lines: "163-229; 303-341; 1878-1895",
+    desc: "HOR-591 dirties the atlas for font creation and precaching, but the normal lazy <code>Font::cacheGlyph()</code> path still allocates a <code>FontGlyph</code> with <code>image == nullptr</code> and never marks its owning theme <code>atlasDirty</code>. Measurement can insert a glyph before drawing; <code>getGlyphImage()</code> then returns null and the renderer skips it. Text containing code points outside the precached Latin alphabet (Cyrillic, Greek, emoji, CJK) renders blank until an unrelated atlas rebuild.",
+    code: "FontGlyph* fontGlyph = new FontGlyph();\nrasterizeFontGlyph(..., *fontGlyph);\nglyphs.insert(std::make_pair(glyphCode, fontGlyph)); // image null, no atlasDirty\n...\nauto img = fnt-&gt;getGlyphImage(chr); if (img) drawTextGlyph(...);",
+    fix: "Allocate glyph Image records and mark the owning theme atlas dirty when a new glyph is cached, or precache all glyphs for queued text before drawing and rebuild the atlas."
+  },
+  {
+    id: "HOR-618", sev: "high", cat: "Theme & atlas",
+    title: "Font or theme destruction leaves renderer currentFont and queued font draw commands dangling",
+    file: "src/theme.cpp, src/horus.cpp, src/renderer.h, src/renderer.cpp", lines: "215-262; 1801-1832, 2058-2070; 141; 650-657, 887-895, 2989, 3017",
+    desc: "<code>Theme::deleteFont()</code> frees a FontVariation and its glyph images after clearing only theme style and cached editor pointers. It does not clear <code>Renderer::currentFont</code>, font stacks, or queued <code>DrawCommand</code> payloads storing raw <code>Font*</code> (SetFont/DrawText). Destroying a font or active theme before command execution can dereference freed font/glyph memory; stale <code>currentFont</code> also affects later null-font text commands.",
+    code: "delete fontVar; fonts.erase(...); // renderer currentFont/commands not cleared\n...\ncomputeSizeOrDrawText(..., cmd.data.drawText.font ? cmd.data.drawText.font : currentFont, ...);",
+    fix: "Before freeing font/theme data, clear renderer currentFont/font stacks and remove or rewrite queued commands referencing the font; mark the atlas dirty when glyph images are removed."
+  },
+  {
+    id: "HOR-619", sev: "high", cat: "Backends",
+    title: "DX12 texture destroy submits the active command list mid-frame even for resource-less textures",
+    file: "backends/dx12_graphics.cpp", lines: "402-410, 630-633, 704-742, 760-790",
+    desc: "HOR-585 changed <code>Dx12Texture::destroy()</code> to call <code>submitAndAdvance()</code> whenever <code>commandListRecording</code> is true, including default-constructed textures and the initial <code>destroy()</code> inside <code>resize()</code> before any resource exists. That closes/submits the frame command list, sets <code>commandListRecording = false</code>, and advances the frame index. Every later <code>draw()</code> in the frame returns at the recording check, and <code>dx12PreparePresent()</code> skips the backbuffer transition, potentially presenting unpresentable content.",
+    code: "void Dx12Texture::destroy() {\n    if (commandListRecording) submitAndAdvance(); // even when handle/uploadBuffer are null\n    if ((uploadBuffer || handle) &amp;&amp; dx12CommandQueue) flushDX12Queue();\n...}\n// draw(): if (!dx12CommandList || !commandListRecording) return;\n// preparePresent(): if (commandListRecording) { transition; submitAndAdvance(); }",
+    fix: "Do not submit/close the active command list for textures without GPU resources; defer real resource release to a frame-fence retirement queue or restore recording/current render-target state after submission."
+  },
+  {
+    id: "HOR-620", sev: "high", cat: "Backends",
+    title: "SDL3 external SDL_GLContext path skips MakeCurrent and gladLoadGL",
+    file: "backends/sdl3_input.cpp", lines: "801-830, 915-968",
+    desc: "When the application supplies <code>Sdl3InitParams::sdlGlContext</code>, the entire OpenGL initialization block guarded by <code>!initParams.sdlGlContext</code> is skipped, so <code>SDL_GL_MakeCurrent()</code> and <code>gladLoadGL()</code> are never called for any window. The OpenGL renderer later calls null function pointers. The documented external-context path is unusable.",
+    code: "if (gfxApi == OpenGL &amp;&amp; !initParams.sdlGlContext) {\n    ... SDL_GL_MakeCurrent(...); gladLoadGL(...);\n}\n// external context: neither MakeCurrent nor gladLoadGL runs",
+    fix: "Make the provided context current and load GLAD (once) for the external-context path before OpenGL rendering is used."
+  },
+  {
+    id: "HOR-621", sev: "medium", cat: "Backends",
+    title: "DX11 resize failure permanently loses the window render target view",
+    file: "backends/dx11_graphics.cpp", lines: "425-450",
+    desc: "<code>resizeSwapchainForSdlWindowDx11()</code> unbinds and releases <code>proxy-&gt;dx11RTV</code> before calling <code>ResizeBuffers()</code>. If resize, <code>GetBuffer()</code>, or <code>CreateRenderTargetView()</code> fails, the function returns with <code>dx11RTV == nullptr</code>; subsequent <code>setCurrentWindowDx11()</code> calls unbind render targets and the window stays blank until another successful resize.",
+    code: "if (proxy-&gt;dx11RTV) { ...Release(); proxy-&gt;dx11RTV = nullptr; }\nif (FAILED(sc-&gt;ResizeBuffers(...))) return;\nif (FAILED(sc-&gt;GetBuffer(...))) return;\n// RTV left null on failure",
+    fix: "Preserve or recreate the RTV on failure paths (and after partial GetBuffer/CreateRenderTargetView failure) rather than leaving the window with no render target."
+  },
+  {
+    id: "HOR-622", sev: "medium", cat: "Backends",
+    title: "SDL3 mouse motion overwrites focusedWindow with the hovered window",
+    file: "backends/sdl3_input.cpp", lines: "507-527, 837-840",
+    desc: "On <code>SDL_EVENT_MOUSE_MOTION</code>, the backend assigns <code>focusedWindow = outEvent.window</code>, so moving the pointer over another window changes the reported keyboard-focused window without a focus event. Text input routing compares events against <code>getFocusedWindow()</code>, and docking/window-raise code also consumes focused state; typing in window A while hovering B breaks text routing and focus state.",
+    code: "sdl3InputContext-&gt;focusedWindow = (SdlWindowProxy*)outEvent.window; // inside MOUSE_MOTION",
+    fix: "Update hovered/window-enter state on motion only; change <code>focusedWindow</code> on focus gained/lost events (or click-to-focus), not mouse movement."
+  },
+  {
+    id: "HOR-623", sev: "medium", cat: "Backends",
+    title: "Vulkan descriptor pool exhausts after 1000 per-frame batch allocations and silently drops later batches",
+    file: "backends/vulkan_graphics.cpp", lines: "1455-1462, 1763-1765, 1835-1880",
+    desc: "Each swapchain context creates descriptor pools with <code>maxSets = 1000</code> and one combined-image-sampler pool size of 1000. Every render batch allocates a new descriptor set each frame. A UI/frame with more than 1000 batches exhausts the pool; subsequent allocations fail and the loop hits <code>continue</code>, silently skipping all later geometry. Complex scenes render incomplete without error.",
+    code: "VkDescriptorPoolSize poolSizes[] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 } };\npoolInfo.maxSets = 1000;\n...\nif (descSet == VK_NULL_HANDLE) continue; // batch dropped",
+    fix: "Cache/reuse descriptor sets per texture or bound texture, or size/grow descriptor pools based on batch count and retry allocation instead of dropping batches."
+  },
+  {
+    id: "HOR-624", sev: "medium", cat: "Backends",
+    title: "Vulkan windows created before backend initialization can never get a surface or swapchain",
+    file: "backends/sdl3_input.cpp, backends/vulkan_graphics.cpp", lines: "992-1019, 1163-1174; 1694-1712",
+    desc: "<code>createWindow()</code> intentionally leaves Vulkan windows without a surface when Vulkan is not initialized yet, expecting lazy backend creation. But <code>presentWindow()</code> calls <code>presentSwapchainForWindowVk()</code> only when <code>proxy-&gt;surface != VK_NULL_HANDLE</code>. A window created before <code>initVulkan()</code> therefore never enters present, never gets a surface/swapchain, and remains blank.",
+    code: "// createWindow: if (isVulkanInitialized()) create surface... else leave null\n// presentWindow:\nif (proxy-&gt;surface != VK_NULL_HANDLE)\n    presentSwapchainForWindowVk(proxy-&gt;sdlWindow);",
+    fix: "Invoke <code>presentSwapchainForWindowVk()</code> for all Vulkan windows and let it lazily create the surface/swapchain, or attach surfaces to existing windows during Vulkan initialization."
+  },
+  {
+    id: "HOR-625", sev: "medium", cat: "Backends",
+    title: "Vulkan failed-submit recovery still deadlocks if replacement fence creation fails and reuses the acquired semaphore",
+    file: "backends/vulkan_graphics.cpp", lines: "1926-1951, 1717-1719",
+    desc: "On <code>vkQueueSubmit()</code> failure the reset fence is replaced by a newly created signaled fence. If <code>vkCreateFence()</code> fails, the reset/unsignaled <code>brokenFence</code> remains stored in <code>inFlightFences[currentFrame]</code>, and the next present waits on it with <code>UINT64_MAX</code> indefinitely. The failed submit also leaves the acquired acquire semaphore unconsumed, risking reuse as signaled on the next acquire.",
+    code: "if (vkCreateFence(...) == VK_SUCCESS) {\n    vkDestroyFence(..., brokenFence);\n    ctx.inFlightFences[currentFrame] = replacementFence;\n} // failure leaves brokenFence in place\n// next present: vkWaitForFences(... inFlightFences[currentFrame])",
+    fix: "On replacement failure mark the swapchain/device state failed and clear the in-flight slot so later presents do not wait on the broken fence, and consume/recreate the acquire semaphore after submit failure."
+  },
+  {
+    id: "HOR-626", sev: "medium", cat: "Backends",
+    title: "Vulkan swapchain resource setup ignores command buffer, semaphore, fence and descriptor pool creation failures",
+    file: "backends/vulkan_graphics.cpp", lines: "1432-1462",
+    desc: "<code>createSwapchainResources()</code> ignores return values from <code>vkAllocateCommandBuffers</code>, every <code>vkCreateSemaphore</code>, every <code>vkCreateFence</code>, and every <code>vkCreateDescriptorPool</code>, then returns true. Partial failures leave null/invalid handles that later present/draw calls wait on, submit with, or free.",
+    code: "vkAllocateCommandBuffers(device, &amp;cbai, ctx.commandBuffers);\nfor (...) vkCreateSemaphore(device, &amp;sciInfo, nullptr, &amp;ctx.imageAvailableSemaphores[i]);\nfor (...) vkCreateFence(device, &amp;fciInfo, nullptr, &amp;ctx.inFlightFences[i]);\nfor (...) vkCreateDescriptorPool(device, &amp;poolInfo, nullptr, &amp;ctx.descriptorPools[i]);\nreturn true;",
+    fix: "Check every allocation/creation result, clean up already-created swapchain resources on failure, and fail swapchain creation before any present uses partial handles."
+  },
+  {
+    id: "HOR-627", sev: "medium", cat: "Backends",
+    title: "JSON flowgraph loader preserves stale connectionRules and slotTypeColors when fields have the wrong type",
+    file: "backends/json_flowgraph_state.cpp", lines: "370-396",
+    desc: "The preset clearing/parsing branches for <code>connectionRules</code> and <code>slotTypeColors</code> run only when the member exists and is an array. If the JSON contains a present member of wrong type (object/string/number/null), it is silently ignored and the previous state's rules/colors are retained while loading reports success.",
+    code: "if (root.isMember(\"connectionRules\") &amp;&amp; root[\"connectionRules\"].isArray()) { ... }\nif (root.isMember(\"slotTypeColors\") &amp;&amp; root[\"slotTypeColors\"].isArray()) { ... }",
+    fix: "When a member is present, require it to be an array (and validate entries) or fail loading; preserve prior values only when the member is absent."
+  },
+  {
+    id: "HOR-628", sev: "low", cat: "Backends",
+    title: "DX12 texture uploads ignore Map failure and still submit stale or uninitialized upload data",
+    file: "backends/dx12_graphics.cpp", lines: "225-240, 334-351",
+    desc: "Both <code>Dx12Texture::updateData()</code> and <code>updateRectData()</code> allocate a mapped pointer as null and only copy data if <code>uploadBuffer-&gt;Map()</code> succeeds, but continue unconditionally to reset the upload allocator/command list, record <code>CopyTextureRegion</code>, submit, and set <code>isUploaded = true</code>. On Map failure the GPU copies stale/uninitialized upload-buffer contents and the caller is not told the upload failed.",
+    code: "void* mappedData = nullptr;\nif (SUCCEEDED(uploadBuffer-&gt;Map(0, &amp;readRange, &amp;mappedData))) { ... }\nuploadAllocator-&gt;Reset(); uploadCmdList-&gt;Reset(...);\n... CopyTextureRegion(...); ... isUploaded = true;",
+    fix: "Return early on Map failure before resetting/submitting commands or marking <code>isUploaded</code>; propagate or record the failure."
+  },
+  {
+    id: "HOR-629", sev: "medium", cat: "Timeline & flowgraph",
+    title: "Animation editor push-mode frame snapping rounds the mouse delta instead of absolute key time",
+    file: "src/animation_editor_widget.cpp", lines: "2228-2241",
+    desc: "Push-mode dragging snaps <code>requestedDelta</code> to a multiple of the frame interval rather than snapping the dragged key's resulting absolute time. If the key started off-grid (or multiple selected keys have differing phases), the delta is rounded but the key remains off-grid forever, unlike the non-push path and Sequencer which snap absolute target time.",
+    code: "f32 requestedDelta = timeDelta;\nif (state-&gt;snapToFrames &amp;&amp; state-&gt;frameRate &gt; 0.0f)\n    requestedDelta = roundf(requestedDelta * state-&gt;frameRate) / state-&gt;frameRate;",
+    fix: "Compute the snapped absolute target from a dragged key's desired time and derive the push delta from that target (or snap the dragged item time before applying snapshots)."
+  },
+  {
+    id: "HOR-630", sev: "high", cat: "Timeline & flowgraph",
+    title: "Sequencer push-mode right-edge resize of the last segment can extend past endTime",
+    file: "src/sequencer_widget.cpp", lines: "2039-2075",
+    desc: "In push mode with <code>extendEndTime == false</code>, overflow is computed only from segments after <code>runtime.dragSegment</code>. When resizing the last segment there are no later segments, so <code>overflow</code> stays zero and <code>newEnd</code> is not clamped to <code>state-&gt;endTime</code>; the resized segment can be written past the timeline end.",
+    code: "if (state-&gt;push) {\n    if (!state-&gt;extendEndTime) {\n        for (i32 i = runtime.dragSegment + 1; i &lt; track.segments.size(); i++) { ... overflow = max(...); }\n        newEnd = std::max(newEnd, minEnd);\n    }\n    segment.end = newEnd;",
+    fix: "Include the resized segment itself in the end-time overflow/clamp calculation (clamp <code>newEnd</code> to <code>max(minEnd, state-&gt;endTime)</code> when not extending)."
+  },
+  {
+    id: "HOR-631", sev: "medium", cat: "Widgets",
+    title: "Vector editor and date-time picker do not propagate widgetSetNextDisabled to all children",
+    file: "src/vector_editor_widget.cpp, src/datetime_picker_widget.cpp", lines: "30, 143-166; 366-405",
+    desc: "Composite widgets snapshot <code>ctx-&gt;widget.nextDisabled</code> but do not push disabled nesting, so the first child consumes the pending next-disabled flag and later children render enabled/interactive. Calling <code>widgetSetNextDisabled(true)</code> before vec3Editor/vec4Editor disables only the first axis, and before dateTimePicker disables only the first child control.",
+    code: "bool editorDisabled = ctx-&gt;widget.nextDisabled || (ctx-&gt;disabledNesting &gt; 0);\n... hui::image(...); // consumes nextDisabled\n... hui::textInput(...); // enabled again",
+    fix: "Consume nextDisabled once at composite entry and push/pop disabled nesting around all children with cleanup on every return path."
+  },
+  {
+    id: "HOR-632", sev: "high", cat: "Timeline & flowgraph",
+    title: "Sequencer and animation editor Space shortcuts toggle playback while a multiline editor is active",
+    file: "src/sequencer_widget.cpp, src/animation_editor_widget.cpp", lines: "2208-2216, 2285-2289; 2435-2441, 2483-2487",
+    desc: "Keyboard shortcut guards check only <code>!ctx-&gt;textInput.id</code> and not <code>!ctx-&gt;activeMultilineInputId</code>. With a multiline text editor focused and the mouse over a sequencer/animation editor, pressing Space both inserts a space into the editor and toggles timeline playback.",
+    code: "if (... &amp;&amp; !ctx-&gt;textInput.id\n    &amp;&amp; (ctx-&gt;widget.focusedId == sequencerId || (event.key.code == Space &amp;&amp; mouseInSequencer)))\n{ ... case Space: state-&gt;playing = !state-&gt;playing; ... }",
+    fix: "Add <code>&amp;&amp; !ctx-&gt;activeMultilineInputId</code> to both keyboard shortcut guards."
+  },
+  {
+    id: "HOR-633", sev: "medium", cat: "Popups",
+    title: "Popup dragging ends on MouseUp of any mouse button",
+    file: "src/popup_widget.cpp", lines: "269-285",
+    desc: "The popup <code>MouseUp</code> branch has no button check. If a popup is being dragged with the left button and a right or middle button is released first, the code applies a final move offset, releases capture, clears <code>startedToDrag</code>/<code>draggingPopup</code>, and consumes the event while the left button is still held; popping the left later no longer ends a drag.",
+    code: "if (ctx-&gt;event.type == InputEvent::Type::MouseUp) {\n    if (popup.draggingPopup) { popup.moveOffset += ...; ctx-&gt;event = InputEvent(); }\n    if (popup.startedToDrag || popup.draggingPopup) windowReleaseCapture();\n    popup.startedToDrag = false; popup.draggingPopup = false;\n}",
+    fix: "Only finalize/release popup dragging for the initiating/left MouseUp button (or track and compare the drag-start button)."
+  },
+  {
+    id: "HOR-634", sev: "medium", cat: "Widgets",
+    title: "Custom file dialog breadcrumbs collide when path segments repeat",
+    file: "src/custom_file_dialog.cpp, src/link_widget.cpp", lines: "144-150, 274-326; 20-29",
+    desc: "<code>crumbLink()</code> calls <code>hui::link(label)</code> using only the segment name. <code>link()</code> derives its WidgetId from the label, so paths with repeated directory names (e.g. <code>/assets/assets</code> or <code>/foo/bar/foo</code>) generate duplicate IDs in one frame. Clicking/hovering one breadcrumb then shares state/capture with the other and the navigation can be lost or mis-targeted.",
+    code: "auto crumbLink = [&amp;](const char* label) {\n    ... bool clicked = hui::link(label);\n    return clicked;\n};\nif (crumbLink(crumbs[idx].name.c_str())) { ... }",
+    fix: "Give each breadcrumb a unique explicit ID derived from its index/path (e.g. label + ##crumb index) or push a per-segment id scope before calling <code>link()</code>."
+  },
+  {
+    id: "HOR-635", sev: "medium", cat: "Widgets",
+    title: "tabGroupEnd switches dock window focus on MouseDown without active-layer, disabled, hover or consumed-event guards",
+    file: "src/tab_widget.cpp", lines: "97-120",
+    desc: "On a MouseDown while <code>drawingWindowTabs</code> is true, <code>tabGroupEnd()</code> calls <code>windowSetFocus()</code> whenever the mouse lies in <code>tabGroupWidgetRect</code>, without checking active layer, disabled state, window hover, or whether the event was already consumed. A popup covering a dock tab bar or a disabled tab group can still change the selected native window/tab underneath it.",
+    code: "if (ctx-&gt;event.type == InputEvent::Type::MouseDown &amp;&amp; ctx-&gt;docking.drawingWindowTabs &amp;&amp; ctx-&gt;docking.currentDockNode) {\n    if (ctx-&gt;tabGroupWidgetRect.contains(ctx-&gt;mousePosition) &amp;&amp; ... )\n        windowSetFocus(...);\n}",
+    fix: "Gate focus switching on active layer, enabled tab group, hovering this window, and an accepted/clicked tab event rather than raw MouseDown containment."
+  },
+  {
+    id: "HOR-636", sev: "medium", cat: "Popups",
+    title: "contextMenuBegin opens on right MouseUp regardless of where the right press began",
+    file: "src/menu_widget.cpp", lines: "368-395",
+    desc: "The context-menu gesture checks only that the current event is a right MouseUp inside the widget rect and no other menu is active. Pressing right elsewhere (background/another widget) and releasing over a widget with <code>contextMenuBegin()</code> opens that widget's menu even though the press did not begin on it; no press origin/capture ownership is tracked.",
+    code: "if (... &amp;&amp; ctx-&gt;event.type == MouseUp\n    &amp;&amp; ctx-&gt;event.mouse.button == Right\n    &amp;&amp; ctx-&gt;widget.rect.contains(ctx-&gt;mousePosition) ... )\n{ ctx-&gt;contextMenuClicked = true; ctx-&gt;contextMenuWidgetId = id; }",
+    fix: "Record the widget that received the right MouseDown (or require widget capture/press ownership) and only open on MouseUp over the same widget."
+  },
+  {
+    id: "HOR-637", sev: "medium", cat: "Widgets",
+    title: "dateTimePickerDay and boxEnd call buttonBehavior with default allowFocus for unregistered widgets",
+    file: "src/datetime_picker_widget.cpp, src/box_widget.cpp", lines: "199-253; 100-125",
+    desc: "The calendar day cell and box composite call <code>buttonBehavior()</code> with the default <code>allowFocus = true</code> even though their IDs are never registered with <code>widgetSetFocusable()</code>. Clicking a day cell or box sets <code>focusedId</code> to an unregistered child ID, steals focus from the actual focusable widget, and ignores <code>widgetSetNextFocusable(false)</code>; keyboard/Tab focus restoration is broken.",
+    code: "addWidget(height);\nbuttonBehavior(); // default allowFocus=true, no widgetSetFocusable registration",
+    fix: "Pass <code>ctx-&gt;widget.focusable</code> to <code>buttonBehavior(false, ctx-&gt;widget.focusable)</code> and register only the real widget focusable target."
   }
 ];
 
@@ -6199,7 +6535,83 @@ const FIXED_NOTES = {
   "HOR-558": "Check/radio/toggle label text rects clip their width to the remaining space after the leading bullet/track offset.",
   "HOR-559": "SDL3 startTextInput falls back to the focused/current window and stops the previously tracked text input window.",
   "HOR-560": "Object reference editor subtracts same-line consumed width and clamps its box width to a non-negative value.",
-  "HOR-561": "Color picker and combo slider drag cancellation clears owned widget.captureId along with OS capture."
+  "HOR-561": "Color picker and combo slider drag cancellation clears owned widget.captureId along with OS capture.",
+  "HOR-562": "WindowClose rejects null/untracked native window handles and deferred native-window deletion skips null entries.",
+  "HOR-563": "mouseCursorDestroy clears matching drag-drop allowed cursors, restores the arrow cursor if active, and dragDropEnd clears the allowed cursor.",
+  "HOR-564": "Hidden windows are removed from the live dock node immediately and restored to their exact tab slot if shown again in the same frame.",
+  "HOR-565": "Table merged-cell row boundary hit tests use raw window-space mouse Y without double-applying the scroll offset.",
+  "HOR-566": "Hidden-window slots persist whether they belonged to a floating tree and fall back to floating restore when the saved parent node is gone.",
+  "HOR-567": "Active multiline flag/maxLength changes invalidate layout, truncate the model to the byte budget, and relayout after truncated writeback.",
+  "HOR-568": "Stipple polyline generation returns early when deduplicated closed contours collapse below two points.",
+  "HOR-569": "Unsigned inspector values use digit-only filtering and overflow-checked parsing for U32/U64 editing and paste.",
+  "HOR-570": "Single-line insertTextAtCaret validates the UTF-8 replacement byte budget before deleting the active selection.",
+  "HOR-571": "IME composition preserves active selection semantics through composition and replaces or restores selection on commit/cancel.",
+  "HOR-572": "Single-line text writeback reloads and clamps the internal model when the caller buffer had to be truncated.",
+  "HOR-573": "Multiline external text synchronization no longer sets the user-change result flag.",
+  "HOR-574": "Multiline Text events with embedded newlines are passed through insertTextAtCaret instead of dropping the whole event.",
+  "HOR-575": "Inspector value parsing reports success and Paste/Reset only mark changed when the value was actually applied.",
+  "HOR-576": "Color picker popup state resets when the picker was not rendered for a full frame.",
+  "HOR-577": "utf8To32 clears partial output before returning failure on malformed UTF-8.",
+  "HOR-578": "tableColumnSetup preserves frozen column widths and fill flags while a column resize is active.",
+  "HOR-579": "Markdown non-selectable links require MouseDown and MouseUp on the same link before activating.",
+  "HOR-580": "Overlay toolbars not begun this frame clear dropdown, drag/preview, pending drag and owned capture state.",
+  "HOR-581": "Dropdown assigns widget.changeEnded after row rendering so selecting any row reports completion.",
+  "HOR-582": "ScrollView focused-widget auto-scroll uses the focused rect and clamps within the scrollable viewport.",
+  "HOR-583": "scrollViewBegin reserves scrollbars using the same inner width and vertical-scrollbar criteria as scrollViewEnd.",
+  "HOR-584": "DX12 waits for all submitted queue work before resetting the shared command list and frame allocator.",
+  "HOR-585": "DX12 texture destruction submits an active command list before flushing and releasing resources or SRV slots.",
+  "HOR-586": "Lottie track mattes apply to shape, solid and precomp target layers, clipping solid fills and carrying matte clips through precomp recursion.",
+  "HOR-587": "Precomp matte contour collection evaluates nested child track mattes and intersects clipped target contours.",
+  "HOR-588": "Lottie shape matte contour collection reuses the scope/group trim pipeline.",
+  "HOR-589": "Lottie gradient strokes evaluate parsed dash arrays and offsets and render dashed gradient contours.",
+  "HOR-590": "DX11 expands TriangleFan batches into triangle lists before uploading and drawing.",
+  "HOR-591": "Runtime font creation and glyph precaching mark the owning theme atlas dirty so glyph images are packed on rebuild.",
+  "HOR-592": "Font resizing marks the theme atlas dirty so rescaled glyph metrics and atlas data are rebuilt together.",
+  "HOR-593": "Vulkan present consumes and erases the cached draw submission before acquire/recreation failure paths.",
+  "HOR-594": "objectRefEditor respects an explicit pending width and reserves button space inside it.",
+  "HOR-595": "ButtonGroup preserves same-line cursor and row state after drawing and resets normal-row state consistently.",
+  "HOR-596": "ScrollView reserves scrollbars using visibility hysteresis and horizontal-bar-adjusted height before layout.",
+  "HOR-597": "Focused scroll view ownership is tracked so auto-scroll only moves the owning ScrollView.",
+  "HOR-598": "ButtonGroup normal-row lastLineWidth includes the calculated centering offset.",
+  "HOR-599": "Multi-tab hide/show orders are snapshotted and restored consistently within a frame, and showing cancels pending hide metadata.",
+  "HOR-600": "Font::precacheGlyphs reports newly added glyphs so text precache dirties the atlas only when needed.",
+  "HOR-601": "Stale overlay toolbar dropdown, drag and capture state is cleaned up every frame.",
+  "HOR-602": "Multiline insertion checks selection replacement and the first insertion byte budget before deleting the selection.",
+  "HOR-603": "IME previews anchor at the normalized selection start and single-line previews skip selected text.",
+  "HOR-604": "Multiline truncation resets typing coalescing and undo snapshots are clamped to the text limit.",
+  "HOR-605": "Multiline flags and max-length changes are synchronized every render frame regardless of focus.",
+  "HOR-606": "Multiline writeback now runs before layout and scrollbar metric computation.",
+  "HOR-607": "Inspector property parsing validates signed, float, vector, color, boolean, string and enum input with full-consumption and bounds checks.",
+  "HOR-608": "ObjectRefEditor accounts for the applied same-line body spacing before placing its buttons.",
+  "HOR-609": "DateTimePickerPopup and CustomFileDialog clear stale open state after skipped frames.",
+  "HOR-610": "Lottie matte types 2 and 4 invert matte geometry correctly.",
+  "HOR-611": "Lottie matte opacity respects matte layer opacity and paint opacity.",
+  "HOR-612": "Lottie clipped strokes are drawn as clipped stroke quads.",
+  "HOR-613": "Lottie stroke clipping merges contiguous clipped pieces into continuous contours.",
+  "HOR-614": "Lottie solid dashed strokes skip endpoint caps when stippling.",
+  "HOR-615": "Lottie shape matte collection uses direct-scope geometry to avoid duplicate groups.",
+  "HOR-616": "Lottie full-range trim returns closed contours regardless of trim offset.",
+  "HOR-617": "Lazy glyph caching allocates glyph images and marks the owning theme atlas dirty; atlas rebuilds update glyph image IDs and dimensions.",
+  "HOR-618": "Deleting fonts clears renderer font references, font stacks and queued font commands.",
+  "HOR-619": "DX12 texture destruction defers resource release until the frame is complete and avoids submitting for resource-less destroys.",
+  "HOR-620": "SDL3 external OpenGL contexts are made current and GLAD is loaded for both owned and external contexts.",
+  "HOR-621": "DX11 resize failures recreate and restore the render target view, with lazy recovery when the view is missing.",
+  "HOR-622": "SDL3 mouse motion no longer overwrites the focused window.",
+  "HOR-623": "Vulkan descriptor pools grow to fit frame batch counts and are reused instead of dropping batches after exhaustion.",
+  "HOR-624": "Vulkan presents lazily create surfaces and swapchains for windows created before backend initialization.",
+  "HOR-625": "Vulkan failed-submit recovery safely clears broken fences and retires/recreates the acquired semaphore.",
+  "HOR-626": "Vulkan swapchain resource creation checks command buffer, semaphore, fence and descriptor pool failures and cleans up partial resources.",
+  "HOR-627": "JSON flowgraph loading rejects wrong-type connectionRules and slotTypeColors and validates each entry.",
+  "HOR-628": "DX12 texture uploads return without submitting or marking uploaded when mapping fails.",
+  "HOR-629": "Animation editor push-mode snapping derives the push delta from a snapped absolute key time.",
+  "HOR-630": "Sequencer push-mode right-edge resize clamps the resized segment and later segments to endTime.",
+  "HOR-631": "Vector editor and date-time picker consume nextDisabled once and propagate disabled nesting to all children.",
+  "HOR-632": "Sequencer and animation editor Space shortcuts do not toggle playback while a multiline editor is active.",
+  "HOR-633": "Popup dragging ends and releases capture only on left mouse button release.",
+  "HOR-634": "Custom file dialog breadcrumbs use unique per-crumb IDs to avoid collisions on repeated segment names.",
+  "HOR-635": "Dock tab group focus switching requires an active layer, hovered window and accepted tab click.",
+  "HOR-636": "Context menus require the right press to begin on the same widget before opening on release.",
+  "HOR-637": "Calendar day cells and box composites pass the widget focusable state to buttonBehavior instead of allowing focus for unregistered IDs."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

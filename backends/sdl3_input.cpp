@@ -33,6 +33,7 @@ struct Sdl3InputContext
 {
 	bool addedMouseMove = false; /// we only want the first mouse move because otherwise we'll get way too many mouse move events in the queue
 	bool ownsGlContext = false; // true if it created the OpenGL context
+	bool gladLoaded = false; // true once gladLoadGL succeeded
 	bool ownsSdlInit = false; // true if the SDL init happened here
 	SDL_Cursor* cursors[SDL_SYSTEM_CURSOR_COUNT] = { nullptr };
 	std::vector<SdlWindowProxy*> windows;
@@ -518,7 +519,6 @@ static void addSdlEvent(SDL_Event& ev)
 			outEvent.mouse.modifiers |= (mods & SDL_KMOD_ALT) ? KeyModifiers::Alt : KeyModifiers::None;
 			outEvent.mouse.modifiers |= (mods & SDL_KMOD_SHIFT) ? KeyModifiers::Shift : KeyModifiers::None;
 			outEvent.mouse.modifiers |= (mods & SDL_KMOD_CTRL) ? KeyModifiers::Control : KeyModifiers::None;
-			sdl3InputContext->focusedWindow = (SdlWindowProxy*)outEvent.window;
 		}
 		else
 		{
@@ -807,6 +807,12 @@ static void setCurrentWindow(HNativeWindow window)
 		SDL_GL_MakeCurrent(proxy->sdlWindow, sdl3InputContext->initParams.sdlGlContext);
 #ifndef __EMSCRIPTEN__
 		SDL_GL_SetSwapInterval(sdl3InputContext->initParams.vSync ? 1 : 0);
+
+		if (!sdl3InputContext->gladLoaded
+			&& gladLoadGL((GLADloadfunc)SDL_GL_GetProcAddress))
+		{
+			sdl3InputContext->gladLoaded = true;
+		}
 #endif
 	}
 #ifdef _WINDOWS
@@ -912,31 +918,35 @@ static HNativeWindow createWindow(
 #endif
 	}
 
-	// if no GL context provided, create one for this first window
-	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL && !sdl3InputContext->initParams.sdlGlContext)
+	// ensure the context is current and GLAD is loaded for owned and external contexts
+	if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::OpenGL)
 	{
-		sdl3InputContext->initParams.sdlGlContext = SDL_GL_CreateContext(wnd);
-		sdl3InputContext->ownsGlContext = sdl3InputContext->initParams.sdlGlContext != nullptr;
-
 		if (!sdl3InputContext->initParams.sdlGlContext)
 		{
-			printf("Cannot create GL context for SDL: %s\n", SDL_GetError());
-			auto iter = std::find(sdl3InputContext->windows.begin(), sdl3InputContext->windows.end(), newWnd);
+			sdl3InputContext->initParams.sdlGlContext = SDL_GL_CreateContext(wnd);
+			sdl3InputContext->ownsGlContext = sdl3InputContext->initParams.sdlGlContext != nullptr;
 
-			if (iter != sdl3InputContext->windows.end())
-				sdl3InputContext->windows.erase(iter);
+			if (!sdl3InputContext->initParams.sdlGlContext)
+			{
+				printf("Cannot create GL context for SDL: %s\n", SDL_GetError());
+				auto iter = std::find(sdl3InputContext->windows.begin(), sdl3InputContext->windows.end(), newWnd);
 
-			if (sdl3InputContext->focusedWindow == newWnd) sdl3InputContext->focusedWindow = nullptr;
-			if (sdl3InputContext->currentWindow == newWnd) sdl3InputContext->currentWindow = nullptr;
-			delete newWnd;
-			SDL_DestroyWindow(wnd);
-			return nullptr;
+				if (iter != sdl3InputContext->windows.end())
+					sdl3InputContext->windows.erase(iter);
+
+				if (sdl3InputContext->focusedWindow == newWnd) sdl3InputContext->focusedWindow = nullptr;
+				if (sdl3InputContext->currentWindow == newWnd) sdl3InputContext->currentWindow = nullptr;
+				delete newWnd;
+				SDL_DestroyWindow(wnd);
+				return nullptr;
+			}
 		}
 
 		SDL_GL_MakeCurrent(wnd, sdl3InputContext->initParams.sdlGlContext);
 		SDL_GL_SetSwapInterval(sdl3InputContext->initParams.vSync ? 1 : 0);
 #ifndef __EMSCRIPTEN__
-		if (!gladLoadGL((GLADloadfunc)SDL_GL_GetProcAddress))
+		if (!sdl3InputContext->gladLoaded
+			&& !gladLoadGL((GLADloadfunc)SDL_GL_GetProcAddress))
 		{
 			printf("GLAD cannot init GL func ptrs\n");
 
@@ -959,6 +969,8 @@ static HNativeWindow createWindow(
 			SDL_DestroyWindow(wnd);
 			return nullptr;
 		}
+
+		sdl3InputContext->gladLoaded = true;
 #endif
 
 		const GLubyte* renderer = glGetString(GL_RENDERER);  // get renderer string
@@ -1162,8 +1174,8 @@ static void presentWindow(HNativeWindow window)
 	}
 	else if (sdl3InputContext->initParams.gfxApi == Sdl3GfxApi::Vulkan)
 	{
-		// present via Vulkan backend
-		if (proxy->surface != VK_NULL_HANDLE)
+		// present via Vulkan backend, lazily creating the surface/swapchain if needed
+		if (isVulkanInitialized())
 		{
 			if (!presentSwapchainForWindowVk(proxy->sdlWindow))
 			{

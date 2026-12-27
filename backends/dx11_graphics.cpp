@@ -5,6 +5,7 @@
 #include <string.h>
 #include <cmath>
 #include <limits>
+#include <vector>
 #include <d3dcompiler.h>
 #include "sdl3_input.h"
 
@@ -307,15 +308,72 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 		|| !vertices || vertexCount == 0 || !batches || count == 0)
 		return;
 
-	if (sharedVb.count < vertexCount) sharedVb.resize(vertexCount);
-	if (!sharedVb.handle || sharedVb.count < vertexCount)
+	// D3D11 has no triangle-fan topology, expand fan batches into triangle lists
+	std::vector<Vertex> expandedVertices;
+	std::vector<RenderBatch> expandedBatches;
+	Vertex* drawVertices = vertices;
+	u32 drawVertexCount = vertexCount;
+	RenderBatch* drawBatches = batches;
+	bool hasFan = false;
+
+	for (u32 i = 0; i < count; i++)
+	{
+		if (batches[i].primitiveType == RenderBatch::PrimitiveType::TriangleFan && batches[i].vertexCount >= 3)
+		{
+			hasFan = true;
+			break;
+		}
+	}
+
+	if (hasFan)
+	{
+		expandedVertices.assign(vertices, vertices + vertexCount);
+		expandedBatches.assign(batches, batches + count);
+
+		for (auto& batch : expandedBatches)
+		{
+			if (batch.primitiveType != RenderBatch::PrimitiveType::TriangleFan)
+				continue;
+
+			if (batch.vertexCount < 3
+				|| batch.startVertexIndex >= vertexCount
+				|| batch.vertexCount > vertexCount - batch.startVertexIndex
+				|| batch.vertexCount > (std::numeric_limits<u32>::max)() / 3 + 2)
+			{
+				batch.vertexCount = 0;
+				continue;
+			}
+
+			u32 start = batch.startVertexIndex;
+			u32 sourceCount = batch.vertexCount;
+			u32 newStart = (u32)expandedVertices.size();
+
+			for (u32 t = 1; t + 1 < sourceCount; t++)
+			{
+				expandedVertices.push_back(vertices[start]);
+				expandedVertices.push_back(vertices[start + t]);
+				expandedVertices.push_back(vertices[start + t + 1]);
+			}
+
+			batch.startVertexIndex = newStart;
+			batch.vertexCount = (sourceCount - 2) * 3;
+			batch.primitiveType = RenderBatch::PrimitiveType::TriangleList;
+		}
+
+		drawVertices = expandedVertices.data();
+		drawVertexCount = (u32)expandedVertices.size();
+		drawBatches = expandedBatches.data();
+	}
+
+	if (sharedVb.count < drawVertexCount) sharedVb.resize(drawVertexCount);
+	if (!sharedVb.handle || sharedVb.count < drawVertexCount)
 		return;
 
 	D3D11_MAPPED_SUBRESOURCE mappedResource;
 	if (FAILED(dx11DeviceContext->Map(sharedVb.handle, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource)) || !mappedResource.pData)
 		return;
 
-	memcpy(mappedResource.pData, vertices, sizeof(Vertex) * vertexCount);
+	memcpy(mappedResource.pData, drawVertices, sizeof(Vertex) * drawVertexCount);
 	dx11DeviceContext->Unmap(sharedVb.handle, 0);
 
 	f32 m[4][4] = { 0 };
@@ -348,7 +406,7 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 
 	for (u32 i = 0; i < count; i++)
 	{
-		auto& batch = batches[i];
+		auto& batch = drawBatches[i];
 		D3D11_PRIMITIVE_TOPOLOGY top = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 		if (batch.primitiveType == RenderBatch::PrimitiveType::TriangleStrip) top = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP;
 
@@ -362,6 +420,28 @@ static void draw(Vertex* vertices, u32 vertexCount, struct RenderBatch* batches,
 
 		dx11DeviceContext->Draw(batch.vertexCount, batch.startVertexIndex);
 	}
+}
+
+static bool createDx11RenderTargetView(SdlWindowProxy* proxy)
+{
+	if (!proxy || !proxy->dx11SwapChain || !dx11Device)
+		return false;
+
+	auto sc = (IDXGISwapChain*)proxy->dx11SwapChain;
+	ID3D11Texture2D* backBuffer = nullptr;
+	if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backBuffer)) || !backBuffer)
+		return false;
+
+	ID3D11RenderTargetView* rtv = nullptr;
+	bool created = SUCCEEDED(dx11Device->CreateRenderTargetView(backBuffer, nullptr, &rtv)) && rtv;
+
+	backBuffer->Release();
+
+	if (!created)
+		return false;
+
+	proxy->dx11RTV = rtv;
+	return true;
 }
 
 void resizeSwapchainForSdlWindowDx11(SdlWindowProxy* proxy)
@@ -378,17 +458,13 @@ void resizeSwapchainForSdlWindowDx11(SdlWindowProxy* proxy)
 
 	auto sc = (IDXGISwapChain*)proxy->dx11SwapChain;
 	if (FAILED(sc->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0)))
+	{
+		// resize failed, try to restore a render target for the existing back buffer
+		createDx11RenderTargetView(proxy);
 		return;
+	}
 
-	ID3D11Texture2D* backBuffer = nullptr;
-	if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&backBuffer)) || !backBuffer)
-		return;
-
-	ID3D11RenderTargetView* rtv = nullptr;
-	if (SUCCEEDED(dx11Device->CreateRenderTargetView(backBuffer, nullptr, &rtv)))
-		proxy->dx11RTV = rtv;
-
-	backBuffer->Release();
+	createDx11RenderTargetView(proxy);
 }
 
 void createWindowDx11(HWND hwnd, SdlWindowProxy* proxy, const Rect& rect)
@@ -481,6 +557,9 @@ void setCurrentWindowDx11(SdlWindowProxy* proxy)
 {
 	if (!proxy || !dx11DeviceContext)
 		return;
+
+	if (!proxy->dx11RTV && proxy->dx11SwapChain && dx11Device)
+		createDx11RenderTargetView(proxy);
 
 	if (proxy->dx11RTV) {
 		ID3D11RenderTargetView* rtv[] = { (ID3D11RenderTargetView*)proxy->dx11RTV };

@@ -164,6 +164,7 @@ Font* Theme::createFont(const std::string& name, const std::string& filename, u3
 	newFont->filename = filename;
 	newFont->name = name;
 	fonts.push_back(newFont);
+	atlasDirty = true;
 
 	return &newFont->font;
 }
@@ -192,6 +193,7 @@ Font* Theme::createFontFromMemory(const std::string& name, const void* data, u32
 	newFont->filename = "";
 	newFont->name = name;
 	fonts.push_back(newFont);
+	atlasDirty = true;
 
 	return &newFont->font;
 }
@@ -207,6 +209,26 @@ static void clearThemeElementFontReferences(ThemeElement& element, Font* font)
 			if (state.font == font)
 				state.font = nullptr;
 		}
+	}
+}
+
+static void clearRendererFontReferences(Font* font)
+{
+	if (!ctx || !font)
+		return;
+
+	ctx->renderer.clearFontReferences(font);
+
+	for (auto& stackFont : ctx->fontStack)
+	{
+		if (stackFont == (HFont)font)
+			stackFont = nullptr;
+	}
+
+	for (auto& stackFont : ctx->rendererFontStack)
+	{
+		if (stackFont == (HFont)font)
+			stackFont = nullptr;
 	}
 }
 
@@ -254,8 +276,10 @@ void Theme::deleteFont(Font* font)
 			}
 		}
 
+		clearRendererFontReferences(font);
 		delete fontVar;
 		fonts.erase(fonts.begin() + index);
+		atlasDirty = true;
 	}
 }
 
@@ -263,10 +287,16 @@ void Theme::deleteFonts()
 {
 	for (auto& font : fonts)
 	{
+		clearRendererFontReferences(&font->font);
+	}
+
+	for (auto& font : fonts)
+	{
 		delete font;
 	}
 
 	fonts.clear();
+	atlasDirty = true;
 }
 
 void Theme::deleteImages()
@@ -281,6 +311,8 @@ void Theme::deleteImages()
 
 void Theme::rescaleFonts(f32 scale)
 {
+	bool changed = false;
+
 	for (auto& fontVar : fonts)
 	{
 		u32 targetSize = (u32)(fontVar->size * scale);
@@ -289,7 +321,11 @@ void Theme::rescaleFonts(f32 scale)
 			continue;
 
 		fontVar->font.resetFaceSize(targetSize);
+		changed = true;
 	}
+
+	if (changed)
+		atlasDirty = true;
 }
 
 void Theme::addFontGlyphsToAtlas()
@@ -315,11 +351,12 @@ void Theme::addFontGlyphsToAtlas()
 				if (!glyphImage)
 				{
 					glyphImage = new Image();
-					glyphImage->id = imgId;
-					glyphImage->width = fontGlyph->pixelWidth;
-					glyphImage->height = fontGlyph->pixelHeight;
 					fontGlyph->image = glyphImage;
 				}
+
+				glyphImage->id = imgId;
+				glyphImage->width = fontGlyph->pixelWidth;
+				glyphImage->height = fontGlyph->pixelHeight;
 				
 				// add to atlas for packing
 				atlas.addImage(

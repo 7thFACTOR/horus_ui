@@ -221,10 +221,36 @@ bool textInputMultiline(
 		state.firstMouseDown = true;
 	}
 
+	bool flagsChanged = state.flags != flags;
+
+	if (flagsChanged)
+	{
+		state.flags = flags;
+		state.visualLines.clear();
+		state.lineVisuals.clear();
+		state.caretVisualLineIndex = (size_t)-1;
+		state.firstDirtyLine = 0;
+		state.forceLayoutUpdate = true;
+	}
+
 	if (state.id == ctx->id)
 	{
-		state.maxTextLength = maxLength > 0 ? maxLength - 1 : 0;
-		state.flags = flags;
+		u32 newMaxTextLength = maxLength > 0 ? maxLength - 1 : 0;
+
+		if (state.maxTextLength != newMaxTextLength)
+		{
+			state.maxTextLength = newMaxTextLength;
+
+			if (state.truncateToMaxTextLength())
+			{
+				state.textChanged = true;
+				state.undoTypingActive = false;
+				state.undoTypingLine = -1;
+				state.undoTypingNextColumn = -1;
+				state.undoStack.clear();
+				state.pushUndoSnapshot();
+			}
+		}
 	}
 
 	size_t currentTextHash = std::hash<std::string_view>{}(text);
@@ -232,7 +258,6 @@ bool textInputMultiline(
 	{
 		state.lastTextHash = currentTextHash;
 		multilineInputLoadText(state, text);
-		state.textChanged = true;
 		state.undoStack.clear();
 		state.undoTypingActive = false;
 		state.pushUndoSnapshot();
@@ -299,6 +324,30 @@ bool textInputMultiline(
 
 	if (ctx->widget.hovered)
 		mouseCursorSetType(MouseCursorType::IBeam);
+
+	if (isEditingThis && state.textChanged)
+	{
+		// write back to text buffer
+		Utf32String fullText;
+		
+		for (size_t i = 0; i < state.lines.size(); i++)
+		{
+			fullText.insert(fullText.end(), state.lines[i].begin(), state.lines[i].end());
+
+			if (i < state.lines.size() - 1)
+				fullText.push_back('\n');
+		}
+
+		size_t fullByteLength = utf8StringByteLength(fullText);
+
+		ctx->settings.services.utf32To8NoAlloc(fullText.data(), (u32)fullText.size(), text, maxLength);
+
+		// keep the editor model in sync with the caller buffer if the value had to be truncated
+		if (maxLength > 0 && fullByteLength >= maxLength)
+			multilineInputLoadText(state, text);
+
+		state.lastTextHash = std::hash<std::string_view>{}(text);
+	}
 
 	// calculate sidebar width based on line count
 	f32 sidebarWidth = 0.0f;
@@ -377,30 +426,6 @@ bool textInputMultiline(
 			// height might change after re-wrap
 			totalContentHeight = state.visualLines.size() * lineHeight;
 		}
-	}
-
-	if (isEditingThis && state.textChanged)
-	{
-		// write back to text buffer
-		Utf32String fullText;
-		
-		for (size_t i = 0; i < state.lines.size(); i++)
-		{
-			fullText.insert(fullText.end(), state.lines[i].begin(), state.lines[i].end());
-
-			if (i < state.lines.size() - 1)
-				fullText.push_back('\n');
-		}
-
-		size_t fullByteLength = utf8StringByteLength(fullText);
-
-		ctx->settings.services.utf32To8NoAlloc(fullText.data(), (u32)fullText.size(), text, maxLength);
-
-		// keep the editor model in sync with the caller buffer if the value had to be truncated
-		if (maxLength > 0 && fullByteLength >= maxLength)
-			multilineInputLoadText(state, text);
-
-		state.lastTextHash = std::hash<std::string_view>{}(text);
 	}
 
 	// draw background
@@ -788,7 +813,7 @@ bool textInputMultiline(
 	i32 lastLine = firstLine + visibleLines + 2; // +buffer
 
 	// draw selection
-	if (isEditingThis && state.selectionActive)
+	if (isEditingThis && state.selectionActive && !state.composing)
 	{
 		i32 startLine = state.selectionStartLine;
 		i32 startCol = state.selectionStartColumn;
@@ -1082,7 +1107,36 @@ bool textInputMultiline(
 	// the OS composition cursor offset
 	if (isEditingThis && state.composing && !state.compositionText.empty())
 	{
-		Point caretPos = state.getCaretScreenPosition();
+		Point caretPos;
+
+		if (state.selectionActive)
+		{
+			i32 previewLine = state.selectionStartLine;
+			i32 previewColumn = state.selectionStartColumn;
+
+			if (state.selectionEndLine < previewLine
+				|| (state.selectionEndLine == previewLine && state.selectionEndColumn < previewColumn))
+			{
+				previewLine = state.selectionEndLine;
+				previewColumn = state.selectionEndColumn;
+			}
+
+			i32 savedLine = state.currentLine;
+			i32 savedColumn = state.caretColumn;
+			size_t savedVisualLine = state.caretVisualLineIndex;
+
+			state.currentLine = previewLine;
+			state.caretColumn = previewColumn;
+			state.caretVisualLineIndex = (size_t)-1;
+			caretPos = state.getCaretScreenPosition();
+			state.currentLine = savedLine;
+			state.caretColumn = savedColumn;
+			state.caretVisualLineIndex = savedVisualLine;
+		}
+		else
+		{
+			caretPos = state.getCaretScreenPosition();
+		}
 
 		i32 compCursor = std::clamp(state.compositionCursorChars, 0, (i32)state.compositionText.size());
 		Utf32String compBeforeCursor(state.compositionText.begin(), state.compositionText.begin() + compCursor);
@@ -1126,7 +1180,7 @@ bool textInputMultiline(
 	}
 
 	// draw selected text on top with selected text color
-	if (isEditingThis && state.selectionActive)
+	if (isEditingThis && state.selectionActive && !state.composing)
 	{
 		i32 startLine = state.selectionStartLine;
 		i32 startCol = state.selectionStartColumn;

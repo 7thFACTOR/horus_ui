@@ -863,7 +863,6 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 		{
 			f32 currentX = state.tableRect.x;
 			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * scale;
-			f32 contentMouseY = ctx->mousePosition.y + (persistent.lastBodyStartY - persistent.lastBodyContentStartY);
 
 			for (u32 i = 0; i < persistent.columns.size(); i++)
 			{
@@ -885,7 +884,7 @@ bool tableBegin(const char* id, u32 columnCount, f32 height, TableFlags flags)
 						persistent.lastRowSeparators,
 						persistent.lastRowColspanBoundaries,
 						persistent.lastBodyContentStartY,
-						contentMouseY,
+						ctx->mousePosition.y,
 						i + 1))
 					continue;
 
@@ -1098,7 +1097,6 @@ void tableEnd()
 		{
 			f32 currentX = state.tableRect.x;
 			f32 separatorWidth = ctx->settings.table.resizeHandleWidth * ctx->scale;
-			f32 contentMouseY = ctx->mousePosition.y + (state.bodyStartY - state.bodyContentStartY);
 
 			for (u32 i = 0; i < persistent.columns.size(); i++)
 			{
@@ -1140,7 +1138,7 @@ void tableEnd()
 						state.rowSeparators,
 						state.rowColspanBoundaries,
 						state.bodyContentStartY,
-						contentMouseY,
+						ctx->mousePosition.y,
 						i + 1))
 				{
 					ctx->mouseCursor = MouseCursorType::Arrow;
@@ -1431,6 +1429,10 @@ void tableColumnSetup(u32 columnIndex, f32 size, TableColumnFlags flags)
 
 	column.flags = flags;
 	size = (std::max)(size, 0.0f);
+
+	// keep every column frozen at its drag-start width while a resize is active
+	if (persistent.resizingColumn)
+		return;
 
 	// a user resized column keeps its width, but the flags still apply
 	if (!column.userResized)

@@ -2062,6 +2062,8 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 									cursor = segEnd;
 								}
 
+								overflow = std::max(overflow, newEnd - state->endTime);
+
 								if (overflow <= 0.0001f)
 									break;
 
@@ -2208,6 +2210,7 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			&& event.key.down
 			&& runtime.dragType == SequencerWidgetState::DragType::None
 			&& !ctx->textInput.id
+			&& !ctx->activeMultilineInputId
 			&& (ctx->widget.focusedId == sequencerId
 				|| (event.key.code == KeyCode::Space && mouseInSequencer)))
 		{

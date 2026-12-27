@@ -141,10 +141,12 @@ static void customFileDialogBreadcrumbs(CustomFileDialogState& state)
 {
 	Color linkColor = ctx->theme->getElement(WidgetElementId::LabelBody).normalState().textColor;
 
-	auto crumbLink = [&](const char* label)
+	auto crumbLink = [&](const char* label, size_t index)
 	{
+		std::string uniqueLabel = std::string(label) + "##crumb" + std::to_string(index);
+
 		tintPush(linkColor, TintColorType::Text);
-		bool clicked = hui::link(label);
+		bool clicked = hui::link(uniqueLabel.c_str());
 		tintPop();
 
 		return clicked;
@@ -271,7 +273,7 @@ static void customFileDialogBreadcrumbs(CustomFileDialogState& state)
 		}
 	}
 
-	if (crumbLink("/"))
+	if (crumbLink(crumbs[0].name.c_str(), 0))
 	{
 		if (state.currentPath != "/")
 			customFileDialogNavigate(state, "/");
@@ -286,7 +288,7 @@ static void customFileDialogBreadcrumbs(CustomFileDialogState& state)
 
 		sameLine();
 
-		if (crumbLink(crumbs[idx].name.c_str()))
+		if (crumbLink(crumbs[idx].name.c_str(), idx))
 		{
 			if (crumbs[idx].target != state.currentPath)
 				customFileDialogNavigate(state, crumbs[idx].target);
@@ -306,7 +308,7 @@ static void customFileDialogBreadcrumbs(CustomFileDialogState& state)
 
 		sameLine();
 
-		if (crumbLink(crumbs[lastIndex].name.c_str()))
+		if (crumbLink(crumbs[lastIndex].name.c_str(), lastIndex))
 		{
 			if (crumbs[lastIndex].target != state.currentPath)
 				customFileDialogNavigate(state, crumbs[lastIndex].target);
@@ -319,7 +321,7 @@ static void customFileDialogBreadcrumbs(CustomFileDialogState& state)
 
 		sameLine();
 
-		if (crumbLink(crumbs[lastIndex].name.c_str()))
+		if (crumbLink(crumbs[lastIndex].name.c_str(), lastIndex))
 		{
 			if (crumbs[lastIndex].target != state.currentPath)
 				customFileDialogNavigate(state, crumbs[lastIndex].target);
@@ -348,6 +350,10 @@ bool customFileDialog(
 		statePtr = new CustomFileDialogState();
 
 	CustomFileDialogState& state = *statePtr;
+
+	if (state.open && state.lastUsedFrame != 0 && state.lastUsedFrame + 1 < ctx->frameCount)
+		state.open = false;
+
 	state.lastUsedFrame = ctx->frameCount;
 
 	std::string openLabel = state.result.empty()

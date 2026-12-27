@@ -130,20 +130,28 @@ f32 Font::getKerning(GlyphCode leftGlyphCode, GlyphCode rightGlyphCode)
 	return 0;
 }
 
-void Font::precacheGlyphs(const Utf32String& glyphCodes)
+bool Font::precacheGlyphs(const Utf32String& glyphCodes)
 {
+	size_t previousCount = glyphs.size();
+
 	for (auto glyphCode : glyphCodes)
 	{
 		cacheGlyph(glyphCode);
 	}
+
+	return glyphs.size() != previousCount;
 }
 
-void Font::precacheGlyphs(u32* glyphs, u32 glyphCount)
+bool Font::precacheGlyphs(u32* glyphs, u32 glyphCount)
 {
+	size_t previousCount = this->glyphs.size();
+
 	for (size_t i = 0; i < glyphCount; i++)
 	{
 		cacheGlyph(glyphs[i]);
 	}
+
+	return this->glyphs.size() != previousCount;
 }
 
 void Font::precacheLatinAlphabetGlyphs()
@@ -194,6 +202,35 @@ FontGlyph* Font::cacheGlyph(GlyphCode glyphCode)
 	if (!resizeFaceMode)
 	{
 		glyphs.insert(std::make_pair(glyphCode, fontGlyph));
+
+		if (!fontGlyph->image)
+		{
+			Image* glyphImage = new Image();
+			glyphImage->width = fontGlyph->pixelWidth;
+			glyphImage->height = fontGlyph->pixelHeight;
+			size_t pixelCount = (size_t)fontGlyph->pixelWidth * fontGlyph->pixelHeight;
+			glyphImage->pixels.resize(pixelCount);
+
+			if (pixelCount && fontGlyph->rgbaBuffer)
+				memcpy(glyphImage->pixels.data(), fontGlyph->rgbaBuffer, pixelCount * sizeof(Rgba32));
+
+			fontGlyph->image = glyphImage;
+		}
+
+		for (auto* theme : ctx->themes)
+		{
+			if (!theme)
+				continue;
+
+			for (auto& fontVar : theme->fonts)
+			{
+				if (&fontVar->font == this)
+				{
+					theme->atlasDirty = true;
+					break;
+				}
+			}
+		}
 	}
 	else
 	{

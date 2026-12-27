@@ -269,10 +269,6 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		compositionCursorChars = utf8ByteOffsetToCharIndex(ev.text.text, ev.text.start);
 		compositionSelectChars = utf8ByteOffsetToCharIndex(ev.text.text, ev.text.start + ev.text.length) - compositionCursorChars;
 		composing = !compositionText.empty();
-
-		// an empty editing event means the composition was canceled or committed
-		if (composing)
-			selectionActive = false;
 	}
 	else if (ev.type == InputEvent::Type::Key)
 	{
@@ -671,19 +667,31 @@ void TextInputState::insertTextAtCaret(const Utf32String& newText)
 	}
 
 	if (selectionActive)
-		deleteSelection();
-
-	i32 offs = std::max(0, std::min(caretPosition, (i32)text.size()));
-	size_t remainingBytes = utf8StringByteLength(text);
-	size_t insertBytes = utf8StringByteLength(newText);
-
-	if (remainingBytes + insertBytes < maxTextLength)
 	{
-		text.insert(text.begin() + offs, newText.begin(), newText.end());
-		caretPosition += newText.size();
-		textChanged = true;
+		i32 textSize = (i32)text.size();
+		i32 startSel = std::max(0, std::min(std::min(selectionBegin, selectionEnd), textSize));
+		i32 endSel = std::max(0, std::min(std::max(selectionBegin, selectionEnd), textSize));
+		size_t remainingBytes = utf8StringByteLength(text) - utf8StringByteLength(text, startSel, endSel);
+		size_t insertBytes = utf8StringByteLength(newText);
+
+		if (remainingBytes + insertBytes >= maxTextLength)
+			return;
+
+		deleteSelection();
+	}
+	else
+	{
+		size_t remainingBytes = utf8StringByteLength(text);
+		size_t insertBytes = utf8StringByteLength(newText);
+
+		if (remainingBytes + insertBytes >= maxTextLength)
+			return;
 	}
 
+	i32 offs = std::max(0, std::min(caretPosition, (i32)text.size()));
+	text.insert(text.begin() + offs, newText.begin(), newText.end());
+	caretPosition += newText.size();
+	textChanged = true;
 	selectionActive = false;
 }
 
@@ -816,7 +824,22 @@ void TextInputState::formatValue(Utf32String& value)
 			iter++;
 	}
 
-	if (has(flags, TextInputFlags::NumericOnly))
+	if (has(flags, TextInputFlags::UnsignedOnly))
+	{
+		std::vector<u32>::iterator iter = value.begin();
+
+		while (iter != value.end())
+		{
+			if (!asciiIsDigit(*iter))
+			{
+				iter = value.erase(iter);
+				continue;
+			}
+
+			iter++;
+		}
+	}
+	else if (has(flags, TextInputFlags::NumericOnly))
 	{
 		std::vector<u32>::iterator iter = value.begin();
 

@@ -94,6 +94,7 @@ struct MultilineTextInputState
 	void pushUndoSnapshot(bool replaceCurrent = false); // push or update current state in undo stack
 	void applyUndoSnapshot(const TextUndoStack::State& s); // restore a snapshot and mark dirty
 	void clampCaretAndSelection(); // clamp caret/selection to the current line contents
+	bool truncateToMaxTextLength(); // trim lines to the current utf-8 byte budget, true if trimmed
 
 	struct VisualSegment
 	{

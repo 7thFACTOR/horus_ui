@@ -847,6 +847,31 @@ void Renderer::resetWindowContexts()
 	}
 }
 
+void Renderer::clearFontReferences(Font* font)
+{
+	if (!font)
+		return;
+
+	if (currentFont == font)
+		currentFont = nullptr;
+
+	for (auto& contextEntry : windowContexts)
+	{
+		auto& context = contextEntry.second;
+
+		for (auto& layer : context.drawCmdLayers)
+		{
+			for (auto& cmd : layer)
+			{
+				if (cmd.type == DrawCommand::Type::SetFont && cmd.data.font == font)
+					cmd.data.font = nullptr;
+				else if (cmd.type == DrawCommand::Type::DrawText && cmd.data.drawText.font == font)
+					cmd.data.drawText.font = nullptr;
+			}
+		}
+	}
+}
+
 void Renderer::begin()
 {
 	cmdSetTexture(
@@ -2419,6 +2444,9 @@ void Renderer::drawPolyLine(const Point* points, u32 pointCount, bool closed)
 
 		pts = stippleLines.data();
 		pointCount = stippleLines.size();
+
+		if (pointCount < 2)
+			return;
 	}
 
 	Point d1;

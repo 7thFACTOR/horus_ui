@@ -216,7 +216,10 @@ static bool dateTimePickerDay(const char* label, bool selected)
 	f32 height = bodyState.height > textSize.height / ctx->scale ? bodyState.height : textSize.height / ctx->scale;
 
 	addWidget(height);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->widget.hoveredId == ctx->id)
 		ctx->widget.hoveredType = WidgetType::Label;
@@ -368,6 +371,12 @@ static bool dateTimePickerInternal(DateTime& dateTime, DateTimePickerFlags flags
 	bool showDate = dateTimeShowDate(flags);
 	bool showTime = dateTimeShowTime(flags);
 	bool changed = false;
+	bool pickerDisabled = ctx->widget.nextDisabled || (ctx->disabledNesting > 0);
+
+	ctx->widget.nextDisabled = false;
+
+	if (pickerDisabled)
+		widgetPushDisabled(true);
 
 	dateTimeNormalize(dateTime);
 
@@ -387,6 +396,9 @@ static bool dateTimePickerInternal(DateTime& dateTime, DateTimePickerFlags flags
 		changed = dateTimePickerTime(dateTime, flags) || changed;
 
 	dateTimeNormalize(dateTime);
+
+	if (pickerDisabled)
+		widgetPopDisabled();
 
 	return changed;
 }
@@ -483,6 +495,10 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 	}
 
 	auto& wbs = ctx->widgetBools[pickerId];
+
+	if (wbs.lastUsedFrame != 0 && wbs.lastUsedFrame + 1 < ctx->frameCount)
+		wbs.value = false;
+
 	wbs.lastUsedFrame = ctx->frameCount;
 	bool& popupOpen = wbs.value;
 

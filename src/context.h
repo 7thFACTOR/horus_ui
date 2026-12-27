@@ -117,6 +117,7 @@ struct Context
 	bool contextMenuActive = false;
 	bool contextMenuClicked = false;
 	WidgetId contextMenuWidgetId = 0;
+	WidgetId contextMenuPressWidgetId = 0;
 	std::string contextMenuNameId;
 	bool menuItemChosen = false;
 	bool pressedOnMenuItem = false;
@@ -200,6 +201,7 @@ struct Context
 	ColorPickerState colorPickerState;
 	std::unordered_map<WidgetId, DateTimePickerState> dateTimePickerStates;
 	Rect tabGroupWidgetRect;
+	bool tabGroupTabClicked = false;
 
 	// Custom file dialog
 	std::unordered_map<WidgetId, CustomFileDialogState*> customFileDialogs;
@@ -294,5 +296,8 @@ extern Context* ctx;
 
 /// release the markdown widget states stored in the current context
 void markdownDestroyStates();
+
+/// clear stale overlay toolbar drag/dropdown state for toolbars not begun this frame
+void overlayToolbarsCleanupStale();
 
 }

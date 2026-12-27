@@ -166,6 +166,7 @@ std::string dockingStateToJson(const WindowsDockingState& dockingState)
 		closedWindow["slotIndex"] = info.slotIndex;
 		closedWindow["slotVertical"] = info.slotVertical;
 		closedWindow["slotFraction"] = info.slotFraction;
+		closedWindow["slotFloating"] = info.slotFloating;
 		closedWindows.append(closedWindow);
 	}
 
@@ -258,6 +259,7 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 				info.slotIndex = closedValue.get("slotIndex", info.slotIndex).asInt();
 				info.slotVertical = closedValue.get("slotVertical", info.slotVertical).asBool();
 				info.slotFraction = closedValue.get("slotFraction", info.slotFraction).asFloat();
+				info.slotFloating = closedValue.get("slotFloating", info.slotFloating).asBool();
 				loaded.closedWindows.push_back(info);
 			}
 		}

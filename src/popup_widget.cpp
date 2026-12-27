@@ -266,7 +266,8 @@ void popupEnd()
 		}
 	}
 
-	if (ctx->event.type == InputEvent::Type::MouseUp)
+	if (ctx->event.type == InputEvent::Type::MouseUp
+		&& ctx->event.mouse.button == MouseButton::Left)
 	{
 		if (popup.draggingPopup)
 		{

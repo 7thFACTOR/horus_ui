@@ -531,6 +531,7 @@ struct WidgetState
 	Rect rect;
 	Rect hoveredWidgetRect;
 	Rect focusedWidgetRect;
+	WidgetId focusedScrollViewId = 0;
 	WidgetType hoveredType = WidgetType::None;
 };
 
@@ -813,11 +814,20 @@ struct DockingState
 		u32 index = 0;
 		f32 fraction = 0.5f; // the size of the removed node relative to its parent
 		bool verticalParent = false; // the parent was a vertical split
+		bool floating = false; // the node belonged to a floating native window tree
+	};
+
+	struct PendingHiddenWindow
+	{
+		struct DockNode* node = nullptr;
+		u32 tabIndex = 0;
+		size_t selectedTabIndex = 0;
 	};
 
 	std::unordered_map<HNativeWindow, struct DockNode*> rootNativeWindowDockNodes;
 	std::unordered_map<std::string, Window*> windows;
-	std::unordered_set<Window*> pendingHideWindows;
+	std::unordered_map<Window*, PendingHiddenWindow> pendingHideWindows;
+	std::unordered_map<struct DockNode*, std::vector<Window*>> pendingHideOrders;
 	std::unordered_set<Window*> windowsToDelete;
 	std::unordered_set<DockNode*> dockNodesToDelete;
 	std::unordered_set<HNativeWindow> nativeWindowsToDelete;

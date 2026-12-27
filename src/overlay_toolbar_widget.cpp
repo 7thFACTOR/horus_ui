@@ -986,10 +986,56 @@ void overlayToolbarsBegin(const Rect& viewportRect)
 	}
 }
 
+void overlayToolbarsCleanupStale()
+{
+	if (!ctx)
+		return;
+
+	// a toolbar that was hidden or not drawn this frame must not keep dropdown,
+	// pending/active drag or capture state alive
+	bool releasedDrag = false;
+
+	for (auto& toolbar : ctx->overlayToolbars.toolbars)
+	{
+		if (toolbar.lastBegunFrame == ctx->frameCount)
+			continue;
+
+		toolbar.openDropdownId.clear();
+		toolbar.openDropdownRect = Rect();
+
+		if (toolbar.dragging)
+		{
+			toolbar.dragging = false;
+			releasedDrag = true;
+		}
+
+		toolbar.showDockPreview = false;
+
+		if (ctx->overlayToolbars.activeToolbarId == (WidgetId)&toolbar)
+		{
+			if (ctx->overlayToolbars.pendingDrag)
+			{
+				ctx->overlayToolbars.pendingDrag = false;
+				releasedDrag = true;
+			}
+
+			ctx->overlayToolbars.activeToolbarId = 0;
+		}
+	}
+
+	if (releasedDrag && ctx->widget.captureId == ctx->overlayToolbars.dragCaptureId)
+	{
+		ctx->widget.captureId = 0;
+		windowReleaseCapture();
+	}
+}
+
 void overlayToolbarsEnd()
 {
 	if (!ctx || !ctx->overlayToolbars.overlayActive)
 		return;
+
+	overlayToolbarsCleanupStale();
 
 	if (ctx->overlayToolbars.pendingDrag)
 	{
@@ -1027,16 +1073,6 @@ void overlayToolbarsEnd()
 			ToolbarDockResult dock = computeToolbarDock(active, active->previewDockZone, thickness, padding);
 			ctx->renderer.cmdSetColor(st.dockPreviewColor);
 			ctx->renderer.cmdDrawFilledRectangle(dock.toolbarRect);
-		}
-	}
-
-	// a toolbar that was hidden or not drawn this frame must not keep a dropdown open
-	for (auto& toolbar : ctx->overlayToolbars.toolbars)
-	{
-		if (toolbar.lastBegunFrame != ctx->frameCount)
-		{
-			toolbar.openDropdownId.clear();
-			toolbar.openDropdownRect = Rect();
 		}
 	}
 

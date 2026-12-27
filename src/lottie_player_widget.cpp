@@ -1706,6 +1706,64 @@ static LottieContour extractContourRange(const LottieContour& contour, f32 start
 	return result;
 }
 
+static void dashContour(const LottieContour& contour, const std::vector<f32>& pattern, f32 phase, std::vector<LottieContour>& out)
+{
+	if (pattern.empty())
+		return;
+
+	f32 patternLength = 0.0f;
+
+	for (f32 value : pattern)
+		patternLength += value;
+
+	if (patternLength <= lottieMinDistance)
+		return;
+
+	f32 length = contourLength(contour);
+
+	if (length <= lottieMinDistance)
+		return;
+
+	phase = fmodf(phase, patternLength);
+
+	if (phase < 0.0f)
+		phase += patternLength;
+
+	u32 patternIndex = 0;
+	f32 segmentLength = pattern[0];
+	bool drawing = true;
+	f32 remainingPhase = phase;
+
+	while (remainingPhase >= segmentLength && segmentLength > lottieMinDistance)
+	{
+		remainingPhase -= segmentLength;
+		patternIndex = (patternIndex + 1) % (u32)pattern.size();
+		drawing = !drawing;
+		segmentLength = pattern[patternIndex];
+	}
+
+	f32 remaining = segmentLength - remainingPhase;
+	f32 position = 0.0f;
+
+	while (position < length - lottieMinDistance)
+	{
+		f32 step = std::min(remaining, length - position);
+
+		if (drawing && step > lottieMinDistance)
+		{
+			LottieContour dash = extractContourRange(contour, position, position + step);
+
+			if (dash.points.size() >= 2)
+				out.push_back(std::move(dash));
+		}
+
+		position += step;
+		patternIndex = (patternIndex + 1) % (u32)pattern.size();
+		drawing = !drawing;
+		remaining = pattern[patternIndex];
+	}
+}
+
 static void trimContours(std::vector<LottieContour>& contours, const LottieShapeItem& trim, f32 frame)
 {
 	f32 start = evaluateNumber(trim.trimStart, frame, 0.0f) / 100.0f;
@@ -1726,7 +1784,7 @@ static void trimContours(std::vector<LottieContour>& contours, const LottieShape
 		return;
 	}
 
-	if (range >= 0.99999f && fabsf(offset) <= 0.00001f)
+	if (range >= 0.99999f)
 		return;
 
 	if (trim.trimMultiple == 2)
@@ -2421,6 +2479,147 @@ static void drawFilledContours(
 	}
 }
 
+static void appendStrokeSegmentQuads(const LottieContour& contour, f32 halfWidth, std::vector<LottieContour>& out)
+{
+	size_t count = contour.points.size();
+
+	if (count < 2 || halfWidth <= lottieMinDistance)
+		return;
+
+	size_t segments = contour.closed ? count : count - 1;
+
+	for (size_t i = 0; i < segments; i++)
+	{
+		const Point& a = contour.points[i];
+		const Point& b = contour.points[(i + 1) % count];
+		Point delta = b - a;
+		f32 length = delta.getLength();
+
+		if (length <= lottieMinDistance)
+			continue;
+
+		Point normal(-delta.y / length * halfWidth, delta.x / length * halfWidth);
+		LottieContour quad;
+		quad.closed = true;
+		quad.points.push_back(a + normal);
+		quad.points.push_back(b + normal);
+		quad.points.push_back(b - normal);
+		quad.points.push_back(a - normal);
+		out.push_back(std::move(quad));
+	}
+}
+
+static void invertClipContours(std::vector<LottieContour>& contours)
+{
+	if (contours.empty())
+		return;
+
+	f32 minX = FLT_MAX;
+	f32 minY = FLT_MAX;
+	f32 maxX = -FLT_MAX;
+	f32 maxY = -FLT_MAX;
+
+	for (const LottieContour& contour : contours)
+	{
+		for (const Point& point : contour.points)
+		{
+			minX = std::min(minX, point.x);
+			minY = std::min(minY, point.y);
+			maxX = std::max(maxX, point.x);
+			maxY = std::max(maxY, point.y);
+		}
+	}
+
+	if (minX > maxX || minY > maxY)
+		return;
+
+	f32 margin = std::max(std::max(maxX - minX, maxY - minY), 1.0f) * 4.0f + 1000.0f;
+	LottieContour outer;
+	outer.closed = true;
+	outer.points.push_back(Point(minX - margin, minY - margin));
+	outer.points.push_back(Point(maxX + margin, minY - margin));
+	outer.points.push_back(Point(maxX + margin, maxY + margin));
+	outer.points.push_back(Point(minX - margin, maxY + margin));
+	contours.push_back(std::move(outer));
+}
+
+static void intersectFillContours(
+	const std::vector<LottieContour>& contours,
+	const std::vector<LottieContour>& clipContours,
+	std::vector<LottieContour>& out)
+{
+	if (contours.empty() || clipContours.empty())
+		return;
+
+	std::vector<LottieFillEdge> edges;
+	std::vector<LottieFillEdge> clipEdges;
+	std::vector<f32> ys;
+	std::vector<f32> clipYs;
+
+	collectFillEdges(contours, edges, ys);
+	collectFillEdges(clipContours, clipEdges, clipYs);
+
+	if (edges.empty() || clipEdges.empty())
+		return;
+
+	ys.insert(ys.end(), clipYs.begin(), clipYs.end());
+	std::sort(ys.begin(), ys.end());
+
+	std::vector<f32> uniqueYs;
+
+	for (f32 y : ys)
+	{
+		if (uniqueYs.empty() || fabsf(y - uniqueYs.back()) > lottieMinDistance)
+			uniqueYs.push_back(y);
+	}
+
+	std::vector<LottieFillCrossing> crossings;
+	std::vector<LottieFillCrossing> clipCrossings;
+	std::vector<LottieFillInterval> intervals;
+	std::vector<LottieFillInterval> clipIntervals;
+
+	for (size_t k = 0; k + 1 < uniqueYs.size(); ++k)
+	{
+		f32 y0 = uniqueYs[k];
+		f32 y1 = uniqueYs[k + 1];
+
+		if (y1 - y0 <= lottieMinDistance)
+			continue;
+
+		f32 midY = (y0 + y1) * 0.5f;
+
+		computeFillIntervals(edges, midY, 1, crossings, intervals);
+		computeFillIntervals(clipEdges, midY, 1, clipCrossings, clipIntervals);
+
+		for (const LottieFillInterval& interval : intervals)
+		{
+			for (const LottieFillInterval& clipInterval : clipIntervals)
+			{
+				f32 leftX = std::max(interval.leftX, clipInterval.leftX);
+				f32 rightX = std::min(interval.rightX, clipInterval.rightX);
+
+				if (rightX - leftX <= lottieMinDistance)
+					continue;
+
+				const LottieFillEdge* leftEdge = interval.leftX >= clipInterval.leftX
+					? interval.leftEdge
+					: clipInterval.leftEdge;
+				const LottieFillEdge* rightEdge = interval.rightX <= clipInterval.rightX
+					? interval.rightEdge
+					: clipInterval.rightEdge;
+
+				LottieContour piece;
+				piece.closed = true;
+				piece.points.push_back(Point(fillEdgeXAt(*leftEdge, y0), y0));
+				piece.points.push_back(Point(fillEdgeXAt(*leftEdge, y1), y1));
+				piece.points.push_back(Point(fillEdgeXAt(*rightEdge, y1), y1));
+				piece.points.push_back(Point(fillEdgeXAt(*rightEdge, y0), y0));
+				out.push_back(std::move(piece));
+			}
+		}
+	}
+}
+
 static bool pointInContours(const std::vector<LottieContour>& contours, const Point& point)
 {
 	bool inside = false;
@@ -2524,9 +2723,29 @@ static void clipStrokeContours(
 			continue;
 
 		size_t segments = contour.closed ? count : count - 1;
+		std::vector<LottieContour> contourOut;
 
 		for (size_t i = 0; i < segments; ++i)
-			clipSegmentToContours(contour.points[i], contour.points[(i + 1) % count], clipContours, out);
+		{
+			std::vector<LottieContour> pieces;
+			clipSegmentToContours(contour.points[i], contour.points[(i + 1) % count], clipContours, pieces);
+
+			for (auto& piece : pieces)
+			{
+				if (!contourOut.empty() && !contourOut.back().points.empty()
+					&& contourOut.back().points.back().isAlmosEqual(piece.points.front(), lottieMinDistance))
+				{
+					contourOut.back().points.insert(contourOut.back().points.end(), piece.points.begin() + 1, piece.points.end());
+				}
+				else
+				{
+					contourOut.push_back(std::move(piece));
+				}
+			}
+		}
+
+		for (auto& piece : contourOut)
+			out.push_back(std::move(piece));
 	}
 }
 
@@ -2845,25 +3064,45 @@ static void renderPaint(
 		ctx->renderer.cmdSetLineStyle(lineStyle);
 
 		Rgba32 capColor = color.getRgba();
-		std::vector<LottieContour> clippedContours;
-		const std::vector<LottieContour>* drawContours = &contours;
-		bool clipped = false;
 
 		if (clipContours && !clipContours->empty())
 		{
-			clipStrokeContours(contours, *clipContours, clippedContours);
-			drawContours = &clippedContours;
-			clipped = true;
+			std::vector<LottieContour> sourceContours;
+
+			if (lineStyle.useStipple)
+			{
+				std::vector<f32> pattern(lineStyle.stipplePattern, lineStyle.stipplePattern + lineStyle.stipplePatternCount);
+
+				for (const LottieContour& contour : contours)
+					dashContour(contour, pattern, lineStyle.stipplePhase, sourceContours);
+			}
+			else
+			{
+				sourceContours = contours;
+			}
+
+			std::vector<LottieContour> quads;
+			std::vector<LottieContour> clippedQuads;
+
+			for (const LottieContour& contour : sourceContours)
+				appendStrokeSegmentQuads(contour, std::max(width, 0.5f) * 0.5f, quads);
+
+			intersectFillContours(quads, *clipContours, clippedQuads);
+
+			if (!clippedQuads.empty())
+				drawFilledContours(clippedQuads, color, 1);
+
+			return;
 		}
 
-		for (const LottieContour& contour : *drawContours)
+		for (const LottieContour& contour : contours)
 		{
 			if (contour.points.size() < 2)
 				continue;
 
 			ctx->renderer.cmdDrawPolyLine(contour.points.data(), (u32)contour.points.size(), contour.closed);
 
-			if (!clipped && !contour.closed && (item.lineCap == 2 || item.lineCap == 3))
+			if (!lineStyle.useStipple && !contour.closed && (item.lineCap == 2 || item.lineCap == 3))
 			{
 				f32 halfWidth = width * 0.5f;
 				Point startDirection = contour.points[1] - contour.points[0];
@@ -2900,21 +3139,81 @@ static void renderPaint(
 		if (!setupGradientRuntime(item.gradient, matrix, frame, alpha, gradient))
 			return;
 
-		std::vector<LottieContour> clippedContours;
-		const std::vector<LottieContour>* drawContours = &contours;
-		bool clipped = false;
+		std::vector<f32> dashPattern;
+		f32 dashOffset = evaluateNumber(item.dashOffset, frame, 0.0f) * matrixScale;
+
+		if (!item.dashValues.empty())
+		{
+			bool validDash = true;
+
+			for (const LottieProperty& dashValue : item.dashValues)
+			{
+				f32 dash = evaluateNumber(dashValue, frame, 0.0f) * matrixScale;
+
+				if (dash <= lottieMinDistance)
+				{
+					validDash = false;
+					break;
+				}
+
+				dashPattern.push_back(dash);
+			}
+
+			if (validDash && dashPattern.size() % 2 != 0)
+			{
+				size_t dashCount = dashPattern.size();
+
+				for (size_t i = 0; i < dashCount; i++)
+					dashPattern.push_back(dashPattern[i]);
+			}
+
+			if (!validDash)
+				dashPattern.clear();
+		}
 
 		if (clipContours && !clipContours->empty())
 		{
-			clipStrokeContours(contours, *clipContours, clippedContours);
-			drawContours = &clippedContours;
-			clipped = true;
+			std::vector<LottieContour> sourceContours;
+
+			for (const LottieContour& contour : contours)
+			{
+				if (!dashPattern.empty())
+					dashContour(contour, dashPattern, dashOffset, sourceContours);
+				else
+					sourceContours.push_back(contour);
+			}
+
+			std::vector<LottieContour> quads;
+			std::vector<LottieContour> clippedQuads;
+
+			for (const LottieContour& contour : sourceContours)
+				appendStrokeSegmentQuads(contour, width * 0.5f, quads);
+
+			intersectFillContours(quads, *clipContours, clippedQuads);
+
+			if (!clippedQuads.empty())
+				drawFilledContours(clippedQuads, Color::white, 1, nullptr, &gradient);
+
+			return;
 		}
 
-		i32 lineCap = clipped ? 1 : item.lineCap;
+		i32 lineCap = item.lineCap;
 
-		for (const LottieContour& contour : *drawContours)
-			drawGradientStrokeContour(contour, width, lineCap, item.lineJoin, item.miterLimit, gradient);
+		for (const LottieContour& contour : contours)
+		{
+			if (!dashPattern.empty())
+			{
+				std::vector<LottieContour> dashedContours;
+				dashContour(contour, dashPattern, dashOffset, dashedContours);
+
+				for (const LottieContour& dash : dashedContours)
+					drawGradientStrokeContour(dash, width, lineCap, item.lineJoin, item.miterLimit, gradient);
+			}
+			else
+			{
+				drawGradientStrokeContour(contour, width, lineCap, item.lineJoin, item.miterLimit, gradient);
+			}
+		}
 	}
 }
 
@@ -2966,6 +3265,84 @@ static void renderScope(
 
 			renderScope(item.items, childMatrix, alpha * childOpacity, frame, localTrims, clipContours, depth + 1);
 		}
+	}
+}
+
+static void collectScopeGeometryDirect(
+	const std::vector<LottieShapeItem>& items,
+	const Matrix2D& matrix,
+	f32 frame,
+	std::vector<LottieContour>& out)
+{
+	for (const LottieShapeItem& item : items)
+	{
+		if (item.hidden || item.type == LottieShapeItem::Type::Group)
+			continue;
+
+		appendGeometryItem(item, matrix, frame, out);
+	}
+}
+
+static void collectShapeScopeContours(
+	const std::vector<LottieShapeItem>& items,
+	const Matrix2D& matrix,
+	f32 frame,
+	const std::vector<const LottieShapeItem*>& inheritedTrims,
+	std::vector<LottieContour>& out,
+	u32 depth)
+{
+	if (depth > lottieMaxRenderDepth)
+		return;
+
+	std::vector<const LottieShapeItem*> localTrims = inheritedTrims;
+	bool hasPaint = false;
+
+	for (const LottieShapeItem& item : items)
+	{
+		if (item.hidden)
+			continue;
+
+		if (item.type == LottieShapeItem::Type::Trim)
+		{
+			localTrims.push_back(&item);
+		}
+		else if (item.type == LottieShapeItem::Type::Fill)
+		{
+			f32 paintOpacity = evaluateNumber(item.opacity, frame, 100.0f) / 100.0f;
+			Color paintColor = evaluateColor(item.color, frame, Color::white);
+
+			if (paintOpacity * paintColor.a > 0.001f)
+				hasPaint = true;
+		}
+		else if (item.type == LottieShapeItem::Type::GradientFill)
+		{
+			f32 paintOpacity = evaluateNumber(item.gradient.opacity, frame, 100.0f) / 100.0f;
+
+			if (paintOpacity > 0.001f)
+				hasPaint = true;
+		}
+	}
+
+	if (hasPaint)
+	{
+		std::vector<LottieContour> contours;
+		collectScopeGeometryDirect(items, matrix, frame, contours);
+		applyTrims(contours, localTrims, frame);
+		out.insert(out.end(), contours.begin(), contours.end());
+	}
+
+	for (const LottieShapeItem& item : items)
+	{
+		if (item.hidden || item.type != LottieShapeItem::Type::Group)
+			continue;
+
+		f32 childOpacity = 1.0f;
+		Matrix2D childTransform = evaluateTransform(item.transform, frame, childOpacity);
+
+		if (childOpacity <= 0.001f)
+			continue;
+
+		collectShapeScopeContours(item.items, matMul(matrix, childTransform), frame, localTrims, out, depth + 1);
 	}
 }
 
@@ -3057,7 +3434,40 @@ static void collectLayerListContours(
 			continue;
 
 		Matrix2D matrix = matMul(baseMatrix, localMatrix);
-		collectLayerContentContours(animation, layer, frame, matrix, out, activeAssets, depth);
+
+		if (layer.trackMatteType != 0)
+		{
+			if (i == 0)
+				continue;
+
+			const LottieLayer& matteLayer = layers[i - 1];
+
+			if (matteLayer.hidden || frame < matteLayer.ip || frame >= matteLayer.op || matteLayer.type == 3)
+				continue;
+
+			f32 matteOpacity = 1.0f;
+			Matrix2D matteLocal = getLayerChainMatrix(layers, i - 1, frame, matteOpacity, 0);
+
+			if (matteOpacity <= 0.001f)
+				continue;
+
+			Matrix2D matteMatrix = matMul(baseMatrix, matteLocal);
+			std::vector<LottieContour> targetContours;
+			std::vector<LottieContour> matteContours;
+
+			collectLayerContentContours(animation, layer, frame, matrix, targetContours, activeAssets, depth);
+			collectLayerContentContours(animation, matteLayer, frame, matteMatrix, matteContours, activeAssets, depth);
+
+			if (layer.trackMatteType == 2 || layer.trackMatteType == 4)
+				invertClipContours(matteContours);
+
+			if (!targetContours.empty() && !matteContours.empty())
+				intersectFillContours(targetContours, matteContours, out);
+		}
+		else
+		{
+			collectLayerContentContours(animation, layer, frame, matrix, out, activeAssets, depth);
+		}
 	}
 }
 
@@ -3075,7 +3485,8 @@ static void collectLayerContentContours(
 
 	if (layer.type == 4)
 	{
-		collectGeometry(layer.shapes, matrix, frame, out, 0);
+		std::vector<const LottieShapeItem*> inheritedTrims;
+		collectShapeScopeContours(layer.shapes, matrix, frame, inheritedTrims, out, 0);
 	}
 	else if (layer.type == 1)
 	{
@@ -3117,7 +3528,7 @@ static void collectLayerContentContours(
 	}
 }
 
-static void drawSolidLayer(const LottieLayer& layer, const Matrix2D& matrix, f32 alpha)
+static void drawSolidLayer(const LottieLayer& layer, const Matrix2D& matrix, f32 alpha, const std::vector<LottieContour>* clipContours)
 {
 	if (layer.solidWidth <= lottieMinDistance || layer.solidHeight <= lottieMinDistance)
 		return;
@@ -3129,12 +3540,23 @@ static void drawSolidLayer(const LottieLayer& layer, const Matrix2D& matrix, f32
 	if (color.a <= 0.001f)
 		return;
 
-	Rgba32 rgba = color.getRgba();
 	Point p0 = matApplyPoint(matrix, Point(0.0f, 0.0f));
 	Point p1 = matApplyPoint(matrix, Point(layer.solidWidth, 0.0f));
 	Point p2 = matApplyPoint(matrix, Point(layer.solidWidth, layer.solidHeight));
 	Point p3 = matApplyPoint(matrix, Point(0.0f, layer.solidHeight));
 
+	if (clipContours && !clipContours->empty())
+	{
+		LottieContour rect;
+		rect.closed = true;
+		rect.points = { p0, p1, p2, p3 };
+		std::vector<LottieContour> rectContours;
+		rectContours.push_back(rect);
+		drawFilledContours(rectContours, color, 1, clipContours);
+		return;
+	}
+
+	Rgba32 rgba = color.getRgba();
 	ctx->renderer.cmdDrawSolidTriangle(p0, p1, p2, rgba, rgba, rgba);
 	ctx->renderer.cmdDrawSolidTriangle(p0, p2, p3, rgba, rgba, rgba);
 }
@@ -3146,7 +3568,8 @@ static void renderLayers(
 	const Matrix2D& baseMatrix,
 	f32 baseAlpha,
 	u32 depth,
-	std::vector<size_t>& activeAssets)
+	std::vector<size_t>& activeAssets,
+	const std::vector<LottieContour>* inheritedClipContours = nullptr)
 {
 	if (depth > lottieMaxRenderDepth)
 		return;
@@ -3173,43 +3596,61 @@ static void renderLayers(
 		if (alpha <= 0.001f)
 			continue;
 
+		const std::vector<LottieContour>* clipContours = inheritedClipContours;
+		std::vector<LottieContour> matteContours;
+
+		if (layer.trackMatteType != 0)
+		{
+			if (i == 0)
+				continue;
+
+			const LottieLayer& matteLayer = layers[i - 1];
+
+			if (!matteLayer.hidden && frame >= matteLayer.ip && frame < matteLayer.op
+				&& (matteLayer.type == 4 || matteLayer.type == 1 || matteLayer.type == 0))
+			{
+				f32 matteOpacity = 1.0f;
+				Matrix2D matteLocal = getLayerChainMatrix(layers, i - 1, frame, matteOpacity, 0);
+
+				if (matteOpacity > 0.001f)
+				{
+					Matrix2D matteMatrix = matMul(baseMatrix, matteLocal);
+
+					collectLayerContentContours(animation, matteLayer, frame, matteMatrix, matteContours, activeAssets, depth + 1);
+				}
+			}
+
+			// alpha/luma matte with a missing or unsupported source hides the target
+			if (matteContours.empty())
+				continue;
+
+			if (layer.trackMatteType == 2 || layer.trackMatteType == 4)
+				invertClipContours(matteContours);
+
+			if (inheritedClipContours && !inheritedClipContours->empty())
+			{
+				std::vector<LottieContour> combinedClip;
+				intersectFillContours(matteContours, *inheritedClipContours, combinedClip);
+				matteContours = std::move(combinedClip);
+
+				if (matteContours.empty())
+					continue;
+			}
+
+			clipContours = &matteContours;
+		}
+
 		switch (layer.type)
 		{
 		case 4:
 		{
 			std::vector<const LottieShapeItem*> noTrims;
-			std::vector<LottieContour> matteContours;
-			const std::vector<LottieContour>* clipContours = nullptr;
-
-			if (layer.trackMatteType != 0)
-			{
-				if (i == 0)
-					break;
-
-				const LottieLayer& matteLayer = layers[i - 1];
-
-				if (!matteLayer.hidden && frame >= matteLayer.ip && frame < matteLayer.op
-					&& (matteLayer.type == 4 || matteLayer.type == 1 || matteLayer.type == 0))
-				{
-					f32 matteOpacity = 1.0f;
-					Matrix2D matteLocal = getLayerChainMatrix(layers, i - 1, frame, matteOpacity, 0);
-					Matrix2D matteMatrix = matMul(baseMatrix, matteLocal);
-
-					collectLayerContentContours(animation, matteLayer, frame, matteMatrix, matteContours, activeAssets, depth + 1);
-				}
-
-				// alpha/luma matte with a missing or unsupported source hides the target
-				if (matteContours.empty())
-					break;
-
-				clipContours = &matteContours;
-			}
 
 			renderScope(layer.shapes, matrix, alpha, frame, noTrims, clipContours, 0);
 			break;
 		}
 		case 1:
-			drawSolidLayer(layer, matrix, alpha);
+			drawSolidLayer(layer, matrix, alpha, clipContours);
 			break;
 		case 0:
 		{
@@ -3233,7 +3674,7 @@ static void renderLayers(
 				childFrame /= layer.sr;
 
 			activeAssets.push_back(assetIndex);
-			renderLayers(animation, asset.layers, childFrame, matrix, alpha, depth + 1, activeAssets);
+			renderLayers(animation, asset.layers, childFrame, matrix, alpha, depth + 1, activeAssets, clipContours);
 			activeAssets.pop_back();
 			break;
 		}

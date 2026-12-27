@@ -222,6 +222,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 	bool selectedNewItem = false;
 	bool itemClicked = false;
+	bool changeEnded = false;
 
 	if (ctx->dropdown.active && ctx->id == ctx->dropdown.id)
 	{
@@ -260,7 +261,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 				{
 					selectedIndex = i;
 					selectedNewItem = true;
-					ctx->widget.changeEnded = true;
+					changeEnded = true;
 				}
 			}
 		}
@@ -284,6 +285,8 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 		popupEnd();
 	}
+
+	ctx->widget.changeEnded = changeEnded;
 
 	return selectedNewItem;
 }

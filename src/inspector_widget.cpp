@@ -4,9 +4,12 @@
 #include "font.h"
 #include "util.h"
 #include <algorithm>
+#include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 namespace hui
 {
@@ -129,24 +132,223 @@ static void inspectorValueToString(const InspectorPropertyInfo& prop, char* outT
 	}
 }
 
+static const char* inspectorSkipSpace(const char* text)
+{
+	while (*text == ' ' || *text == '\t' || *text == '\r' || *text == '\n')
+		++text;
+
+	return text;
+}
+
+static bool inspectorParseSigned(const char* text, i64& out)
+{
+	if (!text)
+		return false;
+
+	const char* start = inspectorSkipSpace(text);
+
+	if (!*start)
+		return false;
+
+	errno = 0;
+	char* end = nullptr;
+	long long value = strtoll(start, &end, 10);
+
+	if (end == start || errno == ERANGE)
+		return false;
+
+	const char* tail = inspectorSkipSpace(end);
+
+	if (*tail)
+		return false;
+
+	out = (i64)value;
+	return true;
+}
+
+static bool inspectorParseFloat(const char* text, f64& out)
+{
+	if (!text)
+		return false;
+
+	const char* start = inspectorSkipSpace(text);
+
+	if (!*start)
+		return false;
+
+	errno = 0;
+	char* end = nullptr;
+	double value = strtod(start, &end);
+
+	if (end == start || errno == ERANGE || !std::isfinite(value))
+		return false;
+
+	const char* tail = inspectorSkipSpace(end);
+
+	if (*tail)
+		return false;
+
+	out = value;
+	return true;
+}
+
+static bool inspectorParseFloatList(const char* text, f64* out, u32 count)
+{
+	const char* cursor = inspectorSkipSpace(text);
+
+	for (u32 i = 0; i < count; i++)
+	{
+		if (!*cursor)
+			return false;
+
+		errno = 0;
+		char* end = nullptr;
+		double value = strtod(cursor, &end);
+
+		if (end == cursor || errno == ERANGE || !std::isfinite(value))
+			return false;
+
+		out[i] = value;
+		cursor = inspectorSkipSpace(end);
+	}
+
+	return *cursor == 0;
+}
+
+static bool inspectorParseColorBytes(const char* text, u32* out)
+{
+	const char* cursor = inspectorSkipSpace(text);
+
+	for (u32 i = 0; i < 4; i++)
+	{
+		if (!*cursor)
+			return false;
+
+		errno = 0;
+		char* end = nullptr;
+		unsigned long value = strtoul(cursor, &end, 10);
+
+		if (end == cursor || errno == ERANGE || value > 255)
+			return false;
+
+		out[i] = (u32)value;
+		cursor = inspectorSkipSpace(end);
+	}
+
+	return *cursor == 0;
+}
+
+static bool inspectorParseUnsigned(const char* text, u64 maxValue, u64& out)
+{
+	if (!text)
+		return false;
+
+	if (!*text)
+	{
+		out = 0;
+		return true;
+	}
+
+	u64 value = 0;
+
+	for (const char* p = text; *p; ++p)
+	{
+		if (*p < '0' || *p > '9')
+			return false;
+
+		u64 digit = (u64)(*p - '0');
+
+		if (value > (maxValue - digit) / 10)
+			return false;
+
+		value = value * 10 + digit;
+	}
+
+	out = value;
+	return true;
+}
+
 // parse text back into a property value, used by the label context menu Paste
-static void inspectorValueFromString(const InspectorPropertyInfo& prop, const char* text)
+static bool inspectorValueFromString(const InspectorPropertyInfo& prop, const char* text)
 {
 	if (!prop.value || !text)
-		return;
+		return false;
 
 	switch (prop.type)
 	{
-	case InspectorPropertyType::U8: *(u8*)prop.value = (u8)strtoul(text, nullptr, 10); break;
-	case InspectorPropertyType::I8: *(i8*)prop.value = (i8)strtol(text, nullptr, 10); break;
-	case InspectorPropertyType::U16: *(u16*)prop.value = (u16)strtoul(text, nullptr, 10); break;
-	case InspectorPropertyType::I16: *(i16*)prop.value = (i16)strtol(text, nullptr, 10); break;
-	case InspectorPropertyType::U32: *(u32*)prop.value = (u32)strtoul(text, nullptr, 10); break;
-	case InspectorPropertyType::I32: *(i32*)prop.value = (i32)strtol(text, nullptr, 10); break;
-	case InspectorPropertyType::U64: *(u64*)prop.value = (u64)strtoull(text, nullptr, 10); break;
-	case InspectorPropertyType::I64: *(i64*)prop.value = (i64)strtoll(text, nullptr, 10); break;
-	case InspectorPropertyType::F32: *(f32*)prop.value = (f32)strtod(text, nullptr); break;
-	case InspectorPropertyType::F64: *(f64*)prop.value = strtod(text, nullptr); break;
+	case InspectorPropertyType::U8:
+	case InspectorPropertyType::U16:
+	case InspectorPropertyType::U32:
+	case InspectorPropertyType::U64:
+	{
+		u64 maxValue = prop.type == InspectorPropertyType::U8 ? 0xFFull
+			: prop.type == InspectorPropertyType::U16 ? 0xFFFFull
+			: prop.type == InspectorPropertyType::U32 ? 0xFFFFFFFFull
+			: ~0ull;
+		u64 parsed = 0;
+
+		if (!inspectorParseUnsigned(text, maxValue, parsed))
+			return false;
+
+		switch (prop.type)
+		{
+		case InspectorPropertyType::U8: *(u8*)prop.value = (u8)parsed; break;
+		case InspectorPropertyType::U16: *(u16*)prop.value = (u16)parsed; break;
+		case InspectorPropertyType::U32: *(u32*)prop.value = (u32)parsed; break;
+		case InspectorPropertyType::U64: *(u64*)prop.value = parsed; break;
+		default: break;
+		}
+		return true;
+	}
+	case InspectorPropertyType::I8:
+	case InspectorPropertyType::I16:
+	case InspectorPropertyType::I32:
+	case InspectorPropertyType::I64:
+	{
+		i64 parsed = 0;
+
+		if (!inspectorParseSigned(text, parsed))
+			return false;
+
+		switch (prop.type)
+		{
+		case InspectorPropertyType::I8:
+		case InspectorPropertyType::I16:
+		case InspectorPropertyType::I32:
+		{
+			i64 minValue = prop.type == InspectorPropertyType::I8 ? -128ll
+				: prop.type == InspectorPropertyType::I16 ? -32768ll
+				: -2147483648ll;
+			i64 maxValue = prop.type == InspectorPropertyType::I8 ? 127ll
+				: prop.type == InspectorPropertyType::I16 ? 32767ll
+				: 2147483647ll;
+
+			if (parsed < minValue || parsed > maxValue)
+				return false;
+
+			if (prop.type == InspectorPropertyType::I8) *(i8*)prop.value = (i8)parsed;
+			else if (prop.type == InspectorPropertyType::I16) *(i16*)prop.value = (i16)parsed;
+			else *(i32*)prop.value = (i32)parsed;
+			break;
+		}
+		case InspectorPropertyType::I64: *(i64*)prop.value = parsed; break;
+		default: break;
+		}
+		return true;
+	}
+	case InspectorPropertyType::F32:
+	case InspectorPropertyType::F64:
+	{
+		f64 parsed = 0;
+
+		if (!inspectorParseFloat(text, parsed))
+			return false;
+
+		if (prop.type == InspectorPropertyType::F32) *(f32*)prop.value = (f32)parsed;
+		else *(f64*)prop.value = parsed;
+
+		return true;
+	}
 	case InspectorPropertyType::Vec2:
 	case InspectorPropertyType::Vec3:
 	case InspectorPropertyType::Vec4:
@@ -155,11 +357,12 @@ static void inspectorValueFromString(const InspectorPropertyInfo& prop, const ch
 		u32 count = 2 + (u32)(prop.type == InspectorPropertyType::Vec3) + (u32)(prop.type == InspectorPropertyType::Vec4) * 2;
 		double t[4] = { 0, 0, 0, 0 };
 
-		sscanf(text, "%lf %lf %lf %lf", &t[0], &t[1], &t[2], &t[3]);
+		if (!inspectorParseFloatList(text, t, count))
+			return false;
 
 		for (u32 i = 0; i < count; i++)
 			v[i] = (f32)t[i];
-		break;
+		return true;
 	}
 	case InspectorPropertyType::Vec2D:
 	case InspectorPropertyType::Vec3D:
@@ -169,39 +372,60 @@ static void inspectorValueFromString(const InspectorPropertyInfo& prop, const ch
 		u32 count = 2 + (u32)(prop.type == InspectorPropertyType::Vec3D) + (u32)(prop.type == InspectorPropertyType::Vec4D) * 2;
 		double t[4] = { 0, 0, 0, 0 };
 
-		sscanf(text, "%lf %lf %lf %lf", &t[0], &t[1], &t[2], &t[3]);
+		if (!inspectorParseFloatList(text, t, count))
+			return false;
 
 		for (u32 i = 0; i < count; i++)
 			v[i] = t[i];
-		break;
+		return true;
 	}
 	case InspectorPropertyType::Bool:
 	{
 		if (!strcmp(text, "true") || !strcmp(text, "1"))
+		{
 			*(bool*)prop.value = true;
-		else if (!strcmp(text, "false") || !strcmp(text, "0"))
+			return true;
+		}
+
+		if (!strcmp(text, "false") || !strcmp(text, "0"))
+		{
 			*(bool*)prop.value = false;
-		break;
+			return true;
+		}
+
+		return false;
 	}
 	case InspectorPropertyType::String:
-		if (prop.textSize > 0)
-			snprintf((char*)prop.value, prop.textSize, "%s", text);
-		break;
+		if (prop.textSize <= 0)
+			return false;
+
+		snprintf((char*)prop.value, prop.textSize, "%s", text);
+		return true;
 	case InspectorPropertyType::ColorFloat:
 	{
 		Color* c = (Color*)prop.value;
+		double t[4] = { 0, 0, 0, 1 };
 
-		sscanf(text, "%f %f %f %f", &c->r, &c->g, &c->b, &c->a);
-		break;
+		if (!inspectorParseFloatList(text, t, 4))
+			return false;
+
+		c->r = (f32)t[0];
+		c->g = (f32)t[1];
+		c->b = (f32)t[2];
+		c->a = (f32)t[3];
+		return true;
 	}
 	case InspectorPropertyType::ColorByte:
 	{
 		u32* v = (u32*)prop.value;
-		unsigned int r = 0, g = 0, b = 0, a = 255;
+		u32 channels[4] = { 0, 0, 0, 255 };
 
-		sscanf(text, "%u %u %u %u", &r, &g, &b, &a);
-		*v = (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16) | ((a & 0xFF) << 24);
-		break;
+		if (!inspectorParseColorBytes(text, channels))
+			return false;
+
+		*v = (channels[0] & 0xFF) | ((channels[1] & 0xFF) << 8)
+			| ((channels[2] & 0xFF) << 16) | ((channels[3] & 0xFF) << 24);
+		return true;
 	}
 	case InspectorPropertyType::Enum:
 	{
@@ -212,17 +436,24 @@ static void inspectorValueFromString(const InspectorPropertyInfo& prop, const ch
 				if (!strcmp(text, prop.enumItems[i]))
 				{
 					*(i32*)prop.value = (i32)i;
-					return;
+					return true;
 				}
 			}
 		}
 
-		*(i32*)prop.value = (i32)strtol(text, nullptr, 10);
-		break;
+		i64 parsed = 0;
+
+		if (!inspectorParseSigned(text, parsed) || parsed < -2147483648ll || parsed > 2147483647ll)
+			return false;
+
+		*(i32*)prop.value = (i32)parsed;
+		return true;
 	}
 	default:
-		break;
+		return false;
 	}
+
+	return true;
 }
 
 static u32 inspectorVecComponentCount(InspectorPropertyType type)
@@ -336,11 +567,13 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 
 	snprintf(bufferText, sizeof(bufferText), "%s", buffer.c_str());
 
-	// signed and vector values need the minus and spaces, keep the numeric filter
-	// only for the plain unsigned/float inputs
-	TextInputFlags inputFlags = (type == InspectorPropertyType::U32 || type == InspectorPropertyType::F64)
-		? TextInputFlags::NumericOnly
-		: TextInputFlags::None;
+	// unsigned inputs accept only decimal digits, float inputs keep the numeric filter
+	TextInputFlags inputFlags = TextInputFlags::None;
+
+	if (type == InspectorPropertyType::U32 || type == InspectorPropertyType::U64)
+		inputFlags = TextInputFlags::UnsignedOnly;
+	else if (type == InspectorPropertyType::F64)
+		inputFlags = TextInputFlags::NumericOnly;
 
 	textInput(id, bufferText, sizeof(bufferText), inputFlags);
 
@@ -353,9 +586,23 @@ static bool inspectorNumericTextInput(const char* id, InspectorPropertyType type
 		// the input finished, parse the buffer back into the value and clamp it
 		switch (type)
 		{
-		case InspectorPropertyType::U32: *(u32*)value = (u32)strtoul(bufferText, nullptr, 10); break;
+		case InspectorPropertyType::U32:
+		{
+			u64 parsed = 0;
+
+			if (inspectorParseUnsigned(bufferText, 0xFFFFFFFFull, parsed))
+				*(u32*)value = (u32)parsed;
+			break;
+		}
 		case InspectorPropertyType::I64: *(i64*)value = (i64)strtoll(bufferText, nullptr, 10); break;
-		case InspectorPropertyType::U64: *(u64*)value = (u64)strtoull(bufferText, nullptr, 10); break;
+		case InspectorPropertyType::U64:
+		{
+			u64 parsed = 0;
+
+			if (inspectorParseUnsigned(bufferText, ~0ull, parsed))
+				*(u64*)value = parsed;
+			break;
+		}
 		case InspectorPropertyType::F64: *(f64*)value = strtod(bufferText, nullptr); break;
 		case InspectorPropertyType::Vec2D:
 		case InspectorPropertyType::Vec3D:
@@ -794,9 +1041,9 @@ void inspector(const InspectorParams& params)
 					{
 						char pasteText[256];
 
-						if (clipboardGetText(pasteText, sizeof(pasteText)))
+						if (clipboardGetText(pasteText, sizeof(pasteText))
+							&& inspectorValueFromString(prop, pasteText))
 						{
-							inspectorValueFromString(prop, pasteText);
 							prop.changed = true;
 							forceRepaint();
 						}
@@ -807,6 +1054,8 @@ void inspector(const InspectorParams& params)
 					widgetPushDisabled(!hasReset);
 					if (menuItem("Reset"))
 					{
+						bool resetDone = false;
+
 						if (prop.type == InspectorPropertyType::String)
 						{
 							if (prop.textSize > 0)
@@ -814,23 +1063,29 @@ void inspector(const InspectorParams& params)
 								const char* resetText = prop.defaultValue ? (const char*)prop.defaultValue : resetSnapshot->c_str();
 
 								snprintf((char*)prop.value, prop.textSize, "%s", resetText);
+								resetDone = true;
 							}
 						}
 						else if (prop.type == InspectorPropertyType::Ref && prop.defaultValue)
 						{
 							*(void**)prop.value = *(void* const*)prop.defaultValue;
+							resetDone = true;
 						}
 						else if (prop.defaultValue)
 						{
 							memcpy(prop.value, prop.defaultValue, inspectorValueSize(prop.type));
+							resetDone = true;
 						}
-						else
+						else if (inspectorValueFromString(prop, resetSnapshot->c_str()))
 						{
-							inspectorValueFromString(prop, resetSnapshot->c_str());
+							resetDone = true;
 						}
 
-						prop.changed = true;
-						forceRepaint();
+						if (resetDone)
+						{
+							prop.changed = true;
+							forceRepaint();
+						}
 					}
 					widgetPopDisabled();
 

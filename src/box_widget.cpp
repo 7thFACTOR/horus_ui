@@ -113,7 +113,7 @@ bool boxEnd()
 	};
 
 	ctx->widget.disabled = boxState.disabled || (ctx->disabledNesting > 0);
-	buttonBehavior();
+	buttonBehavior(false, false);
 	ctx->boxDrawCmdSplitter[ctx->id].setLayer(0);
 	ctx->renderer.cmdSetColor(boxElemState->color * boxState.themeElementColorTint);
 	ctx->renderer.cmdDrawImageBordered(

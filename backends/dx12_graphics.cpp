@@ -27,11 +27,19 @@ static ID3D12RootSignature* rootSignature = nullptr;
 static ID3D12PipelineState* pipelineState = nullptr;
 static D3D12_CPU_DESCRIPTOR_HANDLE currentRtvHandle = {};
 
+struct PendingDx12TextureRelease
+{
+    ID3D12Resource* uploadBuffer = nullptr;
+    ID3D12Resource* handle = nullptr;
+    u32 srvHeapIndex = 0;
+};
+
 struct FrameData
 {
     ID3D12CommandAllocator* commandAllocator = nullptr;
     UINT64 fenceValue = 0;
     std::vector<Dx12VertexBuffer*> vertexBuffers;
+    std::vector<PendingDx12TextureRelease> pendingTextureReleases;
     u32 currentVbIndex = 0;
 
     Dx12VertexBuffer* getNextVertexBuffer()
@@ -69,6 +77,27 @@ static UINT64 pendingUploadFenceValue = 0; // tracks last submitted (but not wai
 static std::vector<u32> freeSrvHeapIndices;
 
 static void flushDX12Queue();
+static void submitAndAdvance();
+
+static void releasePendingTextureReleases() {
+    for (int i = 0; i < HUI_DX12_NUM_FRAMES_IN_FLIGHT; ++i) {
+        for (auto& release : frames[i].pendingTextureReleases) {
+            if (release.srvHeapIndex != 0) {
+                freeSrvHeapIndices.push_back(release.srvHeapIndex);
+                release.srvHeapIndex = 0;
+            }
+            if (release.uploadBuffer) {
+                release.uploadBuffer->Release();
+                release.uploadBuffer = nullptr;
+            }
+            if (release.handle) {
+                release.handle->Release();
+                release.handle = nullptr;
+            }
+        }
+        frames[i].pendingTextureReleases.clear();
+    }
+}
 
 Dx12Texture::Dx12Texture(u32 newWidth, u32 newHeight, Rgba32* pixels)
 {
@@ -221,9 +250,10 @@ void Dx12Texture::updateData(Rgba32* pixels)
 	UINT rowPitch = width * sizeof(Rgba32);
 	UINT alignedPitch = (rowPitch + 255) & ~255;
 
+	D3D12_RANGE readRange{ 0, 0 };
 	void* mappedData = nullptr;
-	D3D12_RANGE readRange{0, 0};
-	if (SUCCEEDED(uploadBuffer->Map(0, &readRange, &mappedData)))
+	bool mapped = false;
+	if (SUCCEEDED(uploadBuffer->Map(0, &readRange, &mappedData)) && mappedData)
 	{
 		u8* dst = (u8*)mappedData;
 		u8* src = (u8*)pixels;
@@ -233,7 +263,11 @@ void Dx12Texture::updateData(Rgba32* pixels)
 			src += rowPitch;
 		}
 		uploadBuffer->Unmap(0, nullptr);
+		mapped = true;
 	}
+
+	if (!mapped)
+		return;
 
 	uploadAllocator->Reset();
 	uploadCmdList->Reset(uploadAllocator, nullptr);
@@ -330,9 +364,10 @@ void Dx12Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 	UINT rowPitch = w * sizeof(Rgba32);
 	UINT alignedPitch = (rowPitch + 255) & ~255;
 
-	void* mappedData = nullptr;
 	D3D12_RANGE readRange{ 0, 0 };
-	if (SUCCEEDED(uploadBuffer->Map(0, &readRange, &mappedData)))
+	void* mappedData = nullptr;
+	bool mapped = false;
+	if (SUCCEEDED(uploadBuffer->Map(0, &readRange, &mappedData)) && mappedData)
 	{
 		u8* dst = (u8*)mappedData;
 		u8* src = (u8*)pixels;
@@ -342,7 +377,11 @@ void Dx12Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 			src += srcStride;
 		}
 		uploadBuffer->Unmap(0, nullptr);
+		mapped = true;
 	}
+
+	if (!mapped)
+		return;
 
 	uploadAllocator->Reset();
 	uploadCmdList->Reset(uploadAllocator, nullptr);
@@ -401,6 +440,19 @@ void Dx12Texture::updateRectData(const Rect& rect, Rgba32* pixels)
 void Dx12Texture::destroy()
 {
 	isUploaded = false;
+
+	if (commandListRecording && (uploadBuffer || handle || srvHeapIndex != 0))
+	{
+		PendingDx12TextureRelease release;
+		release.uploadBuffer = uploadBuffer;
+		release.handle = handle;
+		release.srvHeapIndex = srvHeapIndex;
+		frames[currentFrameIndex].pendingTextureReleases.push_back(release);
+		uploadBuffer = nullptr;
+		handle = nullptr;
+		srvHeapIndex = 0;
+		return;
+	}
 
 	if ((uploadBuffer || handle) && dx12CommandQueue)
 		flushDX12Queue();
@@ -724,11 +776,15 @@ static void beginRecordingIfNeeded() {
         fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
     }
 
-    if (globalFence->GetCompletedValue() < frames[currentFrameIndex].fenceValue) {
-        globalFence->SetEventOnCompletion(frames[currentFrameIndex].fenceValue, fenceEvent);
+    // the command list is shared between frame slots, so wait for all submitted work
+    // before resetting either it or the current frame allocator
+    if (globalFence->GetCompletedValue() < fenceValue) {
+        globalFence->SetEventOnCompletion(fenceValue, fenceEvent);
         WaitForSingleObject(fenceEvent, INFINITE);
     }
-    
+
+    releasePendingTextureReleases();
+
     frames[currentFrameIndex].commandAllocator->Reset();
 	dx12CommandList->Reset(frames[currentFrameIndex].commandAllocator, pipelineState);
     frames[currentFrameIndex].currentVbIndex = 0;
@@ -1271,6 +1327,7 @@ float4 PSMain(PS_INPUT input) : SV_TARGET {
 void shutdownDx12(Services& services)
 {
     flushDX12Queue();
+    releasePendingTextureReleases();
 
 	if (dx12WhiteTexture) { delete dx12WhiteTexture; dx12WhiteTexture = nullptr; }
 

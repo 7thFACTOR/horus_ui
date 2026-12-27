@@ -1078,7 +1078,16 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 		}
 	}
 
+	ctx->widgetBools[pickerId + 1];
 	auto& wbs = ctx->widgetBools[pickerId];
+
+	// reset popup state if the picker was not rendered for at least one whole frame
+	if (wbs.lastUsedFrame != 0 && wbs.lastUsedFrame + 1 < ctx->frameCount)
+	{
+		wbs.value = false;
+		ctx->widgetBools[pickerId + 1].value = false;
+	}
+
 	wbs.lastUsedFrame = ctx->frameCount;
 	bool& popupOpen = wbs.value;
 

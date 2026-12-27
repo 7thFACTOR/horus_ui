@@ -263,26 +263,36 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 
 	auto& scrollViewScrollBarElemStateH = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarH).normalState();
 	f32 hBarHeight = scrollViewScrollBarElemStateH.height * ctx->scale;
+	f32 fullHeight = clipRect.height;
+	f32 vBarWidth = scrollViewScrollBarElemStateV.width * ctx->scale;
+
+	// use the same inner available width and vertical-scrollbar reservation as scrollViewEnd
+	bool reserveVBar = scrollViewState.vertical.wasVisible;
+	f32 availableWidth = clipRect.width;
+
+	if (reserveVBar)
+		availableWidth -= vBarWidth;
+
+	availableWidth = std::max(availableWidth, 0.0f);
 
 	bool willHaveHBar = !has(flags, ScrollViewFlags::NoHorizontalScroll)
-		&& (virtualSize.x > rect.width || (virtualSize.x == 0 && scrollViewState.horizontal.wasVisible));
+		&& (scrollViewState.horizontal.wasVisible
+			|| (virtualSize.x > 0 && virtualSize.x > availableWidth));
 
-	f32 approximateScrollAreaV = clipRect.height;
-	if (willHaveHBar)
+	f32 availableHeight = fullHeight - (willHaveHBar ? hBarHeight + padding.y : 0.0f);
+
+	if (!reserveVBar && virtualSize.y > 0 && virtualSize.y > availableHeight)
 	{
-		approximateScrollAreaV -= hBarHeight + padding.y;
-	}
-
-	// reserve the vbar only when it is actually visible, or when a known virtual height needs it,
-	// so the content can use the full width while the vbar is hidden
-	bool reserveVBar = scrollViewState.vertical.wasVisible;
-
-	if (virtualSize.y > approximateScrollAreaV)
 		reserveVBar = true;
+		availableWidth = std::max(clipRect.width - vBarWidth, 0.0f);
+		willHaveHBar = !has(flags, ScrollViewFlags::NoHorizontalScroll)
+			&& (scrollViewState.horizontal.wasVisible
+				|| (virtualSize.x > 0 && virtualSize.x > availableWidth));
+	}
 
 	if (reserveVBar)
 	{
-		clipRect.width -= scrollViewScrollBarElemStateV.width * ctx->scale;
+		clipRect.width -= vBarWidth;
 	}
 
 	if (clipRect.width < 0.0f)
@@ -519,12 +529,34 @@ Point scrollViewEnd()
             }
         }
 
-		// auto scroll to the focused widget if curent widget changed
-		if (ctx->focusChanged && ctx->widget.focusedId == ctx->id)
+		// auto scroll to the focused widget if it belongs to this scroll view
+		if (ctx->focusChanged && hasVerticalScrollbar && ctx->widget.focusedScrollViewId == scrollViewState.id)
 		{
-			if (ctx->widget.focusedWidgetRect.y > rectNoBorders.bottom())
+			const Rect& focusedRect = ctx->widget.focusedWidgetRect;
+
+			if (!focusedRect.isZero()
+				&& focusedRect.right() > rectNoBorders.x
+				&& focusedRect.x < rectNoBorders.right())
 			{
-				scrollOffset.y = (ctx->widget.focusedWidgetRect.y + scrollOffset.y) - rectNoBorders.y;
+				f32 viewTop = rectNoBorders.y;
+				f32 viewBottom = viewTop + scrollAreaV;
+				f32 newOffset = scrollOffset.y;
+
+				if (focusedRect.y + focusedRect.height > viewBottom)
+					newOffset += (focusedRect.y + focusedRect.height) - viewBottom;
+				else if (focusedRect.y < viewTop)
+					newOffset -= viewTop - focusedRect.y;
+
+				newOffset = std::clamp(newOffset, 0.0f, scrollViewState.vertical.scrollMax);
+
+				if (newOffset != scrollOffset.y)
+				{
+					scrollViewState.vertical.scrollOffset = newOffset;
+					scrollOffset.y = newOffset;
+					scrollViewState.scrollOffset = scrollOffset;
+					inputEventCancel();
+					forceRepaint();
+				}
 			}
 		}
 

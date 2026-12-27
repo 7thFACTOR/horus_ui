@@ -17,8 +17,8 @@ struct Font
 	Image* getGlyphImage(GlyphCode glyphCode);
 	f32 getKerning(GlyphCode leftGlyphCode, GlyphCode rightGlyphCode);
 	const FontMetrics& getMetrics() const { return fontInfo.metrics; }
-	void precacheGlyphs(const Utf32String& glyphCodes);
-	void precacheGlyphs(u32* glyphs, u32 glyphCount);
+	bool precacheGlyphs(const Utf32String& glyphCodes);
+	bool precacheGlyphs(u32* glyphs, u32 glyphCount);
 	void precacheLatinAlphabetGlyphs();
 	void deleteGlyphs();
 

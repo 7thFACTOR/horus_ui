@@ -454,7 +454,7 @@ bool textInput(
 			cursorWidth,
 			highlightHeight);
 
-		if (ctx->textInput.selectionActive)
+		if (ctx->textInput.selectionActive && !ctx->textInput.composing)
 		{
 			i32 startSel = ctx->textInput.selectionBegin, endSel = ctx->textInput.selectionEnd, tmpSel;
 
@@ -511,8 +511,37 @@ bool textInput(
 
 	if (isEditingThis)
 	{
+		size_t fullByteLength = utf8StringByteLength(ctx->textInput.text);
+
 		memset((char*)text, 0, maxLength);
 		ctx->settings.services.utf32To8NoAlloc(ctx->textInput.text.data(), ctx->textInput.text.size(), text, maxLength);
+
+		// resync with the actual caller buffer when writeback had to truncate it
+		if (maxLength > 0 && fullByteLength >= maxLength)
+		{
+			Utf32String reloaded;
+			ctx->settings.services.utf8To32(text, reloaded);
+			ctx->textInput.text = std::move(reloaded);
+
+			auto clampIndex = [&](i32& index)
+				{
+					index = std::max(0, std::min(index, (i32)ctx->textInput.text.size()));
+				};
+
+			clampIndex(ctx->textInput.caretPosition);
+			clampIndex(ctx->textInput.selectionBegin);
+			clampIndex(ctx->textInput.selectionEnd);
+			ctx->textInput.selectionActive = ctx->textInput.selectionActive
+				&& ctx->textInput.selectionBegin != ctx->textInput.selectionEnd;
+			ctx->textInput.computeScrollAmount();
+
+			if (centerText)
+			{
+				f32 displayTextWidth = textInputDisplayWidth(useFont, password, ctx->textInput.text, pwdStr);
+				textCenterOffset = std::max((clipRect.width - displayTextWidth) * 0.5f, 0.0f);
+				ctx->textInput.textCenterOffset = textCenterOffset;
+			}
+		}
 	}
 
 	if (password && textToDraw)
@@ -548,10 +577,20 @@ bool textInput(
 	{
 		// draw the text in three segments: before caret, IME composition (underlined), after caret
 		i32 caret = std::clamp(ctx->textInput.caretPosition, 0, (i32)ctx->textInput.text.size());
+		i32 afterBegin = caret;
+
+		if (ctx->textInput.selectionActive)
+		{
+			i32 startSel = std::clamp(std::min(ctx->textInput.selectionBegin, ctx->textInput.selectionEnd), 0, (i32)ctx->textInput.text.size());
+			i32 endSel = std::clamp(std::max(ctx->textInput.selectionBegin, ctx->textInput.selectionEnd), 0, (i32)ctx->textInput.text.size());
+			caret = startSel;
+			afterBegin = endSel;
+		}
+
 		i32 compCursor = std::clamp(ctx->textInput.compositionCursorChars, 0, (i32)ctx->textInput.compositionText.size());
 
 		Utf32String textBefore(ctx->textInput.text.begin(), ctx->textInput.text.begin() + caret);
-		Utf32String textAfter(ctx->textInput.text.begin() + caret, ctx->textInput.text.end());
+		Utf32String textAfter(ctx->textInput.text.begin() + afterBegin, ctx->textInput.text.end());
 		Utf32String compBeforeCursor(ctx->textInput.compositionText.begin(), ctx->textInput.compositionText.begin() + compCursor);
 
 		char beforeUtf8[1024] = "";

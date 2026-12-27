@@ -368,19 +368,32 @@ void menuEnd()
 bool contextMenuBegin(ContextMenuFlags flags)
 {
 	WidgetId id = ctx->id;
-	
 
-	if (!widgetGetDisabled() && !ctx->widget.disabled
+	bool canContextMenu = !widgetGetDisabled() && !ctx->widget.disabled
 		&& ctx->isActiveLayer()
-		&& ctx->event.type == hui::InputEvent::Type::MouseUp
+		&& !ctx->activeMenuBarItemWidgetId;
+
+	if (canContextMenu
+		&& ctx->event.type == hui::InputEvent::Type::MouseDown
 		&& (ctx->event.mouse.button == MouseButton::Right)
 		&& ctx->widget.rect.contains(ctx->mousePosition)
-		&& !ctx->activeMenuBarItemWidgetId
+		&& !ctx->contextMenuClicked
+		&& !ctx->contextMenuWidgetId)
+	{
+		ctx->contextMenuPressWidgetId = id;
+	}
+
+	if (canContextMenu
+		&& ctx->event.type == hui::InputEvent::Type::MouseUp
+		&& (ctx->event.mouse.button == MouseButton::Right)
+		&& ctx->contextMenuPressWidgetId == id
+		&& ctx->widget.rect.contains(ctx->mousePosition)
 		&& !ctx->contextMenuClicked
 		&& !ctx->contextMenuWidgetId)
 	{
 		ctx->contextMenuClicked = true;
 		ctx->contextMenuWidgetId = id;
+		ctx->contextMenuPressWidgetId = 0;
 	}
 
 	bool opened = false;

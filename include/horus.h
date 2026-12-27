@@ -484,7 +484,8 @@ enum class TextInputFlags : u32
 	HexOnly = HUI_BIT(2),
 	Custom = HUI_BIT(3),
 	AutoSelectAll = HUI_BIT(4),
-	ShowClearButton = HUI_BIT(5) /// show the clear button while the text is not empty
+	ShowClearButton = HUI_BIT(5), /// show the clear button while the text is not empty
+	UnsignedOnly = HUI_BIT(6) /// accept only decimal digits, for unsigned numeric inputs
 };
 HUI_ENUM_AS_FLAGS(TextInputFlags);
 
@@ -2217,6 +2218,7 @@ struct WindowsDockingState
 		i32 slotIndex = 0; /// the index the removed dock node had within the slot parent children
 		bool slotVertical = false; /// true if the slot parent was a vertical split
 		f32 slotFraction = 0.5f; /// the size of the removed dock node relative to its parent, 0..1
+		bool slotFloating = false; /// true if the window belonged to a floating native window tree
 	};
 
 	u32 version = 0; /// the layout version, saved in the JSON so older layouts can be rejected by the app

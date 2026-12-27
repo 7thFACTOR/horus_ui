@@ -29,6 +29,11 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 	bool changedEnded[4] = { false, false, false, false };
 	bool editorDisabled = ctx->widget.nextDisabled || (ctx->disabledNesting > 0);
 
+	ctx->widget.nextDisabled = false;
+
+	if (editorDisabled)
+		widgetPushDisabled(true);
+
 	auto endDrag = [&](bool markChangeEnded)
 	{
 		if (!editIndeterminate.draggingValue
@@ -265,6 +270,9 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 	}
 
 	ctx->widget.changeEnded = changedEnded[0] || changedEnded[1] || changedEnded[2] || changedEnded[3];
+
+	if (editorDisabled)
+		widgetPopDisabled();
 
 	return modified;
 }

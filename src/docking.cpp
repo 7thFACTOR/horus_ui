@@ -1003,6 +1003,8 @@ void dockingStateSaveInMemory(WindowsDockingState& dockingState)
 				info.slotVertical = slotIter->second.verticalParent;
 				info.slotFraction = slotIter->second.fraction;
 			}
+
+			info.slotFloating = slotIter->second.floating;
 		}
 
 		dockingState.closedWindows.push_back(info);
@@ -1473,7 +1475,15 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 			slot.index = (u32)std::max(info.slotIndex, 0);
 			slot.verticalParent = info.slotVertical;
 			slot.fraction = info.slotFraction;
+			slot.floating = info.slotFloating;
 
+			ctx->docking.hiddenWindowSlots[info.id] = slot;
+		}
+		else if (info.slotFloating)
+		{
+			DockingState::HiddenWindowSlot slot;
+			slot.parentNodeId = 0;
+			slot.floating = true;
 			ctx->docking.hiddenWindowSlots[info.id] = slot;
 		}
 		else
@@ -1847,9 +1857,14 @@ void windowHideInternal(Window* wnd)
 		{
 			DockingState::HiddenWindowSlot slot;
 			bool vertical = node->parent->type == DockNode::Type::Vertical;
+			DockNode* root = node;
+
+			while (root->parent)
+				root = root->parent;
 
 			slot.parentNodeId = node->parent->id;
 			slot.verticalParent = vertical;
+			slot.floating = root->createdByDockingSystem;
 
 			// the size of the node relative to its parent, so the layout is restored
 			// with the same proportions
@@ -1869,6 +1884,7 @@ void windowHideInternal(Window* wnd)
 		{
 			DockingState::HiddenWindowSlot slot;
 			slot.parentNodeId = 0;
+			slot.floating = node->createdByDockingSystem;
 			ctx->docking.hiddenWindowSlots[wnd->id] = slot;
 		}
 	}
@@ -4587,19 +4603,23 @@ void updateDockingSystem()
 
 	if (ctx->event.type == InputEvent::Type::WindowClose)
 	{
-		auto nodeIt = ctx->docking.rootNativeWindowDockNodes.find(ctx->event.window);
-
-		if (nodeIt != ctx->docking.rootNativeWindowDockNodes.end() && nodeIt->second)
+		if (ctx->event.window
+			&& std::find(ctx->nativeWindows.begin(), ctx->nativeWindows.end(), ctx->event.window) != ctx->nativeWindows.end())
 		{
-			// remember all the windows of the closed native window so they stay
-			// closed and reopen at the same place when shown again
-			DockNode* rootNode = nodeIt->second;
-			windowHideTree(rootNode);
-			rootNode->removeWindowsAndDeleteChildrenRecursive();
-			ctx->docking.dockNodesToDelete.insert(rootNode);
-		}
+			auto nodeIt = ctx->docking.rootNativeWindowDockNodes.find(ctx->event.window);
 
-		ctx->docking.nativeWindowsToDelete.insert(ctx->event.window);
+			if (nodeIt != ctx->docking.rootNativeWindowDockNodes.end() && nodeIt->second)
+			{
+				// remember all the windows of the closed native window so they stay
+				// closed and reopen at the same place when shown again
+				DockNode* rootNode = nodeIt->second;
+				windowHideTree(rootNode);
+				rootNode->removeWindowsAndDeleteChildrenRecursive();
+				ctx->docking.dockNodesToDelete.insert(rootNode);
+			}
+
+			ctx->docking.nativeWindowsToDelete.insert(ctx->event.window);
+		}
 	}
 
 	ds.lastMousePos = mousePos;
