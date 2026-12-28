@@ -1319,10 +1319,15 @@ void themeSetUserSetting(HTheme theme, const char* name, const char* value)
 
 const char* themeGetUserSetting(HTheme theme, const char* name)
 {
-	auto iter = ((Theme*)theme)->userSettings.find(name);
+	Theme* themePtr = (Theme*)theme;
 
-	if (iter == ((Theme*)theme)->userSettings.end())
-		return "";
+	if (!themePtr || !name)
+		return nullptr;
+
+	auto iter = themePtr->userSettings.find(name);
+
+	if (iter == themePtr->userSettings.end())
+		return nullptr;
 
 	return iter->second.c_str();
 }
@@ -2655,7 +2660,7 @@ Color colorFromHex(const char* hexText)
 
 	size_t len = std::strlen(hexText);
 
-	if (len < 1 || len > 8)
+	if (len != 6 && len != 8)
 		return out;
 
 	for (size_t i = 0; i < len; i++)
@@ -2668,15 +2673,11 @@ Color colorFromHex(const char* hexText)
 
 	char buf[9] = {};
 	memcpy(buf, hexText, len);
-	if (len <= 6)
+
+	if (len == 6)
 	{
-		memset(buf + len, '0', 6 - len);
 		buf[6] = 'F';
 		buf[7] = 'F';
-	}
-	else if (len == 7)
-	{
-		buf[7] = '0';
 	}
 
 	hexText = buf;

@@ -1,9 +1,20 @@
+#include <algorithm>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
 
 namespace hui
 {
+static f32 imageSameLineRemainingWidth()
+{
+	f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
+
+	if (!ctx->sameLine.wasEnabled)
+		consumedX += ctx->sameLine.lastLineWidth + ctx->sameLine.nextSpacing * ctx->scale;
+
+	return std::max(ctx->layout.width - consumedX, 0.0f);
+}
+
 bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType verticalAlign, ImageFitType fit)
 {
 	Image* imgPtr = (Image*)img;
@@ -51,6 +62,10 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 				imgPtr->height * ctx->scale,
 				0.0f,
 				height, newWidth, newHeight, false, true);
+		}
+		else if (fit == ImageFitType::Stretch)
+		{
+			newWidth = imageSameLineRemainingWidth();
 		}
 	}
 
@@ -155,6 +170,10 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 				textureHeight * ctx->scale,
 				0.0f,
 				height, newWidth, newHeight, false, true);
+		}
+		else if (fit == ImageFitType::Stretch)
+		{
+			newWidth = imageSameLineRemainingWidth();
 		}
 	}
 

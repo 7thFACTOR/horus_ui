@@ -20,6 +20,9 @@ Rect customWidgetBegin(const char* id, f32 height)
 	addWidget(height, false);
 	buttonBehavior(false, ctx->widget.focusable);
 
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
+
 	return ctx->widget.rect;
 }
 

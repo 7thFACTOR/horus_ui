@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
@@ -17,6 +18,12 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	addWidget(std::max(backElem.normalState().height,
 		showText && useFont ? useFont->getMetrics().height / ctx->scale : 0.0f));
 	buttonBehavior(false, false);
+
+	if (!std::isfinite(maxValue))
+		maxValue = 0.0f;
+
+	if (!std::isfinite(value))
+		value = 0.0f;
 
 	const bool isSubUnit = maxValue <= 0.0f;
 	const bool isIndeterminate = value < 0;
@@ -40,7 +47,12 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 		f32 animSpan = ctx->widget.rect.width + percentValueWidth;
 
 		if (animSpan > 0.0f)
-			animPosX = fmodf(ctx->totalTime * fabsf(value) * 1500.0f + animSpan, animSpan) - percentValueWidth;
+		{
+			f32 animTime = ctx->totalTime * fabsf(value) * 1500.0f + animSpan;
+
+			if (std::isfinite(animTime))
+				animPosX = fmodf(animTime, animSpan) - percentValueWidth;
+		}
 	}
 
 	auto backElemState = &backElem.normalState();

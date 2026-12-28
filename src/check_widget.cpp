@@ -53,25 +53,44 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 
 	if (ctx->widget.clicked)
 	{
+		bool changed = false;
+
 		// clicking an indeterminate check marks it as checked, clicking a
 		// checked or unchecked one clears the indeterminate state
 		if (isIndeterminate)
 		{
 			if (checkVar)
+			{
 				*checkVar = true;
+				changed = true;
+			}
+
 			if (indeterminate)
+			{
 				*indeterminate = false;
+				changed = true;
+			}
 		}
 		else
 		{
 			if (checkVar)
+			{
 				*checkVar = !*checkVar;
-			if (indeterminate)
+				changed = true;
+			}
+
+			if (indeterminate && *indeterminate)
+			{
 				*indeterminate = false;
+				changed = true;
+			}
 		}
 
-		forceRepaint();
-		ctx->widget.changeEnded = true;
+		if (changed)
+		{
+			forceRepaint();
+			ctx->widget.changeEnded = true;
+		}
 	}
 
 	auto checkBodyElemState = &checkBodyElem.normalState();
@@ -157,11 +176,14 @@ bool check(const char* label, bool* checkVar, bool* indeterminate)
 
 bool checkFlag(const char* label, u32* flags, u32 mask)
 {
-	bool isChecked = flags != nullptr && (*flags & mask) != 0;
+	if (!flags)
+		return check(label, nullptr);
+
+	bool isChecked = (*flags & mask) != 0;
 
 	bool changed = check(label, &isChecked);
 
-	if (changed && flags)
+	if (changed)
 		*flags ^= mask;
 
 	return changed;

@@ -14,7 +14,10 @@ Rect viewportBegin(const char* id, f32 height)
 
 	ctx->setLabelAndId(id);
 	addWidget(height, false);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	ctx->renderer.pushClipRect(ctx->widget.rect);
 

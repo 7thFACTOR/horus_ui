@@ -84,21 +84,29 @@ bool TextInputState::processEvent(const InputEvent& ev)
 
 	if (ev.type == InputEvent::Type::MouseDown)
 	{
+		if (ev.mouse.button != MouseButton::Left)
+			return false;
+
 		// we're out, no more text editing
 		if (!rect.contains(ev.mouse.point))
 		{
+			const bool ownsCapture = ctx->widget.captureId == id;
+
 			changeEndedId = id;
 			changeEndedFrame = ctx->frameCount;
 			id = 0;
 			composing = false;
 			compositionText.clear();
 			ctx->settings.services.stopTextInput();
-			windowReleaseCapture();
+
+			if (ownsCapture)
+			{
+				ctx->widget.captureId = 0;
+				windowReleaseCapture();
+			}
+
 			return false;
 		}
-
-		if (ev.mouse.button != MouseButton::Left)
-			return false;
 
 		mouseDown = true;
 		mouseDownOnClear = clearFilterHovered;
@@ -115,7 +123,9 @@ bool TextInputState::processEvent(const InputEvent& ev)
 		&& ev.mouse.button == MouseButton::Left)
 	{
 		computeScrollAmount();
-		windowReleaseCapture();
+
+		if (ctx->widget.captureId == id)
+			windowReleaseCapture();
 
 		if (!mouseMoved && firstMouseDown && !selectingWithMouse)
 		{

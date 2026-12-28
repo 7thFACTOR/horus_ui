@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 636 remediated findings and 0 open findings from the latest audit pass (636 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 646 remediated findings and 0 open findings from the latest audit pass (646 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
-      <span><strong>Date:</strong> December 26, 2026</span>
+      <span><strong>Date:</strong> December 28, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
       <span><strong>Method:</strong> static review + source verification + follow-up audits + remediation pass + latest open-issue audit (no build or executable run)</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>636 issues fixed</strong> and <strong>0 open issues</strong> reported so far (636 total).</span>
+      <span><strong>646 issues fixed</strong> and <strong>0 open issues</strong> reported so far (646 total).</span>
     </div>
   </header>
 
@@ -5972,6 +5972,86 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "The calendar day cell and box composite call <code>buttonBehavior()</code> with the default <code>allowFocus = true</code> even though their IDs are never registered with <code>widgetSetFocusable()</code>. Clicking a day cell or box sets <code>focusedId</code> to an unregistered child ID, steals focus from the actual focusable widget, and ignores <code>widgetSetNextFocusable(false)</code>; keyboard/Tab focus restoration is broken.",
     code: "addWidget(height);\nbuttonBehavior(); // default allowFocus=true, no widgetSetFocusable registration",
     fix: "Pass <code>ctx-&gt;widget.focusable</code> to <code>buttonBehavior(false, ctx-&gt;widget.focusable)</code> and register only the real widget focusable target."
+  },
+  {
+    id: "HOR-638", sev: "medium", cat: "Widgets",
+    title: "viewportBegin calls buttonBehavior with default allowFocus for an unregistered viewport id",
+    file: "src/viewport_widget.cpp", lines: "15-17",
+    desc: "<code>viewportBegin()</code> calls <code>buttonBehavior()</code> with the default <code>allowFocus = true</code> without passing <code>ctx-&gt;widget.focusable</code> or calling <code>widgetSetFocusable()</code>. Clicking any custom viewport sets <code>focusedId</code> to a viewport id that is absent from Tab navigation, stealing focus from the previously focused control and ignoring <code>widgetSetNextFocusable(false)</code>.",
+    code: "addWidget(height, false);\nbuttonBehavior(); // default allowFocus=true, no widgetSetFocusable",
+    fix: "Pass <code>ctx-&gt;widget.focusable</code> to <code>buttonBehavior(false, ctx-&gt;widget.focusable)</code> and call <code>widgetSetFocusable()</code> when the viewport is marked focusable."
+  },
+  {
+    id: "HOR-639", sev: "low", cat: "Widgets",
+    title: "customWidgetBegin focuses requested focusable custom widgets without registering them for Tab navigation",
+    file: "src/custom_widget.cpp", lines: "19-21",
+    desc: "<code>customWidgetBegin()</code> calls <code>buttonBehavior(false, ctx-&gt;widget.focusable)</code>, so a custom widget marked with <code>widgetSetNextFocusable(true)</code> receives mouse focus, but the function never calls <code>widgetSetFocusable()</code>. The focused custom widget id is missing from the frame focusable list, so Tab/Shift+Tab navigation cannot reach it and jumps to the start/wrap instead of continuing from it.",
+    code: "ctx-&gt;id = genId(id);\naddWidget(height, false);\nbuttonBehavior(false, ctx-&gt;widget.focusable); // no widgetSetFocusable",
+    fix: "Call <code>widgetSetFocusable()</code> after <code>buttonBehavior()</code> when <code>ctx-&gt;widget.focusable</code> is true, matching button/imageButton."
+  },
+  {
+    id: "HOR-640", sev: "medium", cat: "Widgets",
+    title: "progress widget accepts non-finite value or maxValue and propagates NaN geometry",
+    file: "src/progress_widget.cpp", lines: "21-44",
+    desc: "The zero-denominator guards from HOR-047 still let NaN and infinity through. <code>std::clamp</code> leaves NaN unchanged and <code>isSubUnit</code>/<code>isIndeterminate</code> comparisons are false for NaN, so <code>value / maxValue</code>, <code>percentFilled</code>, the fill rect width and the percentage text conversion can all become NaN/undefined. An infinite indeterminate value also makes <code>fmodf(totalTime * fabsf(value) * 1500.0f + animSpan, animSpan)</code> produce NaN and corrupts <code>animPosX</code>.",
+    code: "const bool isSubUnit = maxValue &lt;= 0.0f;\nconst bool isIndeterminate = value &lt; 0;\nvalue = std::clamp(value, 0.0f, isSubUnit ? 1.0f : maxValue);\nf32 percentFilled = isSubUnit ? value : value / maxValue;\nanimPosX = fmodf(ctx-&gt;totalTime * fabsf(value) * 1500.0f + animSpan, animSpan) - percentValueWidth;",
+    fix: "Sanitize <code>value</code> and <code>maxValue</code> with <code>std::isfinite</code> before classification/clamping, use finite fallbacks, and skip the indeterminate animation or clamp its phase when the value is non-finite."
+  },
+  {
+    id: "HOR-641", sev: "medium", cat: "Widgets",
+    title: "spinner non-finite size, nextHeight or speed bypasses guards and produces NaN geometry",
+    file: "src/spinner_widget.cpp", lines: "111-180, 229",
+    desc: "All validation in <code>spinner()</code> uses <code>&lt;= 0</code>, which is false for NaN, and positive infinity passes every guard. A NaN or infinite <code>size</code>/pending <code>nextHeight</code> becomes the custom width and widget height, so <code>component</code>, <code>thickness</code> and <code>radius</code> become NaN/Inf and the radius guard is bypassed. NaN or infinite <code>speed</code> makes the <code>fmodf</code> rotation (and the Pulse phase) NaN, feeding invalid vertices to every style.",
+    code: "if (diameter &lt;= 0.0f) { ... }\nctx-&gt;widget.customWidth = diameter;\naddWidget(diameter, false);\nconst f32 component = std::min(rc.width, rc.height);\nif (radius &lt;= 0.0f) return;\nconst f32 rotation = fmodf(ctx-&gt;totalTime * speed * baseSpeed * twoPi, twoPi);",
+    fix: "Require finite positive <code>size</code>/<code>nextHeight</code> before using them (fall back to the default diameter) and treat non-finite <code>speed</code> as the default speed before computing rotation/phase."
+  },
+  {
+    id: "HOR-642", sev: "medium", cat: "Text input",
+    title: "Text editors dismiss on any outside mouse button and unconditionally release another owner's capture",
+    file: "src/text_input_state.cpp, src/multiline_text_input_state.cpp", lines: "85-101, 2047-2076",
+    desc: "In both editors the outside-rect <code>MouseDown</code> branch runs before the <code>MouseButton::Left</code> check, so right/middle clicking outside an active editor still commits <code>changeEnded</code>, clears the active editor, stops OS text input and returns false. It also calls <code>windowReleaseCapture()</code> unconditionally without checking whether this editor owns capture, so a foreign capture held during the same MouseDown is released. The branch should only dismiss on a left press and only release capture it owns.",
+    code: "if (ev.type == InputEvent::Type::MouseDown) {\n    if (!rect.contains(ev.mouse.point)) {\n        ... id = 0; ctx-&gt;settings.services.stopTextInput(); windowReleaseCapture(); return false;\n    }\n    if (ev.mouse.button != MouseButton::Left) return false;\n}",
+    fix: "Check the left mouse button before running the outside-editor dismissal path, and release capture only when the editor owns the active mouse press/capture state."
+  },
+  {
+    id: "HOR-643", sev: "low", cat: "Widgets",
+    title: "check, checkFlag and toggle report changes and set changeEnded when backing state is null",
+    file: "src/check_widget.cpp, src/toggle_widget.cpp", lines: "51-75, 158-167; 59-69",
+    desc: "<code>check()</code> and <code>toggle()</code> support a null state pointer for display, but on click they still enter the click branch, set <code>ctx-&gt;widget.changeEnded = true</code>, and return true even though no backing value exists to modify. <code>checkFlag()</code> with null <code>flags</code> passes a local <code>isChecked</code> to <code>check()</code>, so the click mutates only the temporary and returns true while no flag bit changes. This violates the documented return contract that true means the value was changed.",
+    code: "bool changed = check(label, &amp;isChecked); // flags may be null\nif (changed &amp;&amp; flags) *flags ^= mask;\nreturn changed;\n...\nif (ctx-&gt;widget.clicked) { ctx-&gt;widget.changeEnded = true; }",
+    fix: "Treat null backing pointers as read-only: do not set <code>changeEnded</code>, force repaint, or return true for state changes, and make <code>checkFlag()</code> return false without toggling when <code>flags</code> is null."
+  },
+  {
+    id: "HOR-644", sev: "low", cat: "Core & utilities",
+    title: "colorFromHex accepts short or seven-digit inputs and right-pads them into arbitrary colors",
+    file: "src/horus.cpp", lines: "2656-2688; include/horus.h:5926-5929",
+    desc: "The documented input is <code>#RRGGBB</code> or <code>RRGGBBAA</code>, with white returned when parsing fails, but the length check accepts any 1-8 hex digits. Inputs of 1-6 digits are right-padded with zeroes and opaque alpha, and 7-digit input gets a zero alpha byte. Thus <code>\"F\"</code> becomes <code>F00000FF</code>, <code>\"12345\"</code> becomes <code>123450FF</code>, and <code>\"1234567\"</code> becomes fully transparent instead of returning the documented fallback white.",
+    code: "if (len &lt; 1 || len &gt; 8) return out;\nif (len &lt;= 6) { memset(buf + len, '0', 6 - len); buf[6] = 'F'; buf[7] = 'F'; }\nelse if (len == 7) { buf[7] = '0'; }",
+    fix: "After skipping an optional <code>#</code>, accept only 6 or 8 hex digits and return the fallback color for every other length; update the docs if shorthand forms are intended."
+  },
+  {
+    id: "HOR-645", sev: "medium", cat: "Widgets",
+    title: "image and texture widgets ignore ImageFitType::Stretch in same-line layout",
+    file: "src/image_widget.cpp", lines: "30-55, 65-69; 134-159, 166-170",
+    desc: "The <code>ImageFitType::Stretch</code> branch only exists in the non-same-line path, where it sets <code>newWidth</code> to the layout width minus padding. In same-line mode only <code>KeepAspect</code> is handled, so <code>Stretch</code> keeps the intrinsic image/texture width, and the forced <code>customWidth = newWidth / scale</code> prevents <code>addWidget()</code> from handing the widget the remaining row width. The image/texture is drawn at its natural width instead of stretching across the available same-line space.",
+    code: "if (!ctx-&gt;sameLine.enabled) { ... else if (fit == ImageFitType::Stretch) newWidth = ctx-&gt;layout.width - padding.x * 2.0f * ctx-&gt;scale; }\nelse { if (fit == ImageFitType::KeepAspect) { ... } // Stretch missing }\nif (ctx-&gt;sameLine.enabled || horizontalAlign == HAlignType::Left) ctx-&gt;widget.customWidth = newWidth / ctx-&gt;scale;",
+    fix: "Handle <code>Stretch</code> in same-line mode using the remaining row width (accounting for consumed X and spacing, matching <code>addWidget()</code>) or let <code>addWidget()</code> allocate the remaining width and use that rect for drawing."
+  },
+  {
+    id: "HOR-646", sev: "low", cat: "Theme & atlas",
+    title: "themeGetUserSetting returns an empty string instead of the documented null sentinel",
+    file: "src/horus.cpp", lines: "1320-1328; include/horus.h:3922-3926",
+    desc: "The public header documents <code>themeGetUserSetting()</code> as returning the setting value or null when it does not exist. The implementation returns <code>\"\"</code> for a missing key, so callers that follow the documented contract and check for <code>nullptr</code> treat every missing setting as an empty-string value. The function also dereferences a null theme handle or null key name without guarding them.",
+    code: "const char* themeGetUserSetting(HTheme theme, const char* name)\n{\n    auto iter = ((Theme*)theme)-&gt;userSettings.find(name);\n    if (iter == ((Theme*)theme)-&gt;userSettings.end()) return \"\";\n    return iter-&gt;second.c_str();\n}",
+    fix: "Return <code>nullptr</code> when the key/theme/name is missing or invalid, matching the documented contract, and null-check the theme and name inputs."
+  },
+  {
+    id: "HOR-647", sev: "low", cat: "Docking & windows",
+    title: "JSON docking loader accepts malformed rects and passes negative or non-finite sizes into restored layout",
+    file: "backends/json_docking_state.cpp, src/docking.cpp", lines: "77-85, 214, 226, 256; 1267-1268, 1383",
+    desc: "<code>rectFromJson()</code> silently returns a zero rect for malformed arrays and otherwise accepts any four floats with no finiteness or positive width/height check. <code>dockingStateFromJson()</code> and the restore path never validate those rects: native-window rects are passed to <code>setWindowSize()</code>/<code>nativeWindowCreate()</code> and dock-node rects are copied directly into <code>node-&gt;rect</code>, so negative, zero or non-finite geometry is accepted as a valid layout state instead of failing the load.",
+    code: "if (value.isArray() &amp;&amp; value.size() == 4)\n    rect.set(value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat());\n// loadFromMemory: setWindowSize(..., info.rect.getSize()); node-&gt;rect = info.rect;",
+    fix: "Make <code>rectFromJson()</code> report invalid arrays/values, require finite rects with positive width and height (and reasonable bounds) before accepting docking state, and reject the state instead of propagating invalid geometry to window/layout APIs."
   }
 ];
 
@@ -6611,7 +6691,17 @@ const FIXED_NOTES = {
   "HOR-634": "Custom file dialog breadcrumbs use unique per-crumb IDs to avoid collisions on repeated segment names.",
   "HOR-635": "Dock tab group focus switching requires an active layer, hovered window and accepted tab click.",
   "HOR-636": "Context menus require the right press to begin on the same widget before opening on release.",
-  "HOR-637": "Calendar day cells and box composites pass the widget focusable state to buttonBehavior instead of allowing focus for unregistered IDs."
+  "HOR-637": "Calendar day cells and box composites pass the widget focusable state to buttonBehavior instead of allowing focus for unregistered IDs.",
+  "HOR-638": "viewportBegin passes the widget focusable state to buttonBehavior and registers the viewport only when it is focusable.",
+  "HOR-639": "customWidgetBegin registers focusable custom widgets with widgetSetFocusable so Tab navigation can reach them.",
+  "HOR-640": "progress sanitizes non-finite value/maxValue and guards the indeterminate animation time before fmod.",
+  "HOR-641": "spinner replaces non-finite size/nextHeight with finite fallbacks and non-finite speed with the default speed.",
+  "HOR-642": "Text editors require the left mouse button before the outside dismissal path and only release capture owned by the editor.",
+  "HOR-643": "check, checkFlag and toggle only report changes and set changeEnded when a backing value actually changes; null flags render read-only.",
+  "HOR-644": "colorFromHex accepts only 6 or 8 hex digits and returns the fallback color for all other lengths.",
+  "HOR-645": "image and texture handle Stretch in same-line mode using the remaining row width.",
+  "HOR-646": "themeGetUserSetting returns nullptr when the setting, theme or name is missing, matching the documented contract.",
+  "HOR-647": "JSON docking parsing and dockingStateLoadFromMemory validate rect shape, finiteness, positive size and coordinate bounds before accepting state."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

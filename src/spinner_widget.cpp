@@ -4,6 +4,7 @@
 #include "util.h"
 #include <algorithm>
 #include <math.h>
+#include <cmath>
 
 namespace hui
 {
@@ -111,9 +112,18 @@ void spinner(SpinnerStyle style, f32 size, f32 speed)
 	f32 diameter = size;
 	bool hasNextHeight = ctx->widget.hasNextHeight;
 
+	if (!std::isfinite(speed))
+		speed = 1.0f;
+
+	if (!std::isfinite(diameter))
+		diameter = 0.0f;
+
 	if (hasNextHeight)
 	{
 		diameter = ctx->widget.nextHeight;
+
+		if (!std::isfinite(diameter))
+			diameter = 0.0f;
 	}
 	else
 	{
@@ -124,7 +134,7 @@ void spinner(SpinnerStyle style, f32 size, f32 speed)
 				: bodyElem.normalState().height;
 		}
 
-		if (diameter <= 0.0f)
+		if (!std::isfinite(diameter) || diameter <= 0.0f)
 			return;
 
 		ctx->widget.nextHeight = diameter;

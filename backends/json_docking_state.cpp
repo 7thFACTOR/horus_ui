@@ -2,12 +2,15 @@
 #include <json/json.h>
 #include <json/reader.h>
 #include <json/writer.h>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <utility>
 
 namespace hui
 {
+static constexpr f32 dockingRectMaxCoordinate = 1000000.0f;
+
 static std::string readDockingStateFile(const char* path)
 {
 	auto& services = contextGetSettings().services;
@@ -74,14 +77,26 @@ static Json::Value rectToJson(const Rect& rect)
 	return value;
 }
 
-static Rect rectFromJson(const Json::Value& value)
+static bool rectFromJson(const Json::Value& value, Rect& outRect)
 {
-	Rect rect;
+	if (!value.isArray() || value.size() != 4
+		|| !value[0].isNumeric() || !value[1].isNumeric()
+		|| !value[2].isNumeric() || !value[3].isNumeric())
+		return false;
 
-	if (value.isArray() && value.size() == 4)
-		rect.set(value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat());
+	Rect rect(value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat());
 
-	return rect;
+	if (!std::isfinite(rect.x) || !std::isfinite(rect.y)
+		|| !std::isfinite(rect.width) || !std::isfinite(rect.height)
+		|| rect.width <= 0.0f || rect.height <= 0.0f
+		|| std::fabs(rect.x) > dockingRectMaxCoordinate
+		|| std::fabs(rect.y) > dockingRectMaxCoordinate
+		|| rect.width > dockingRectMaxCoordinate
+		|| rect.height > dockingRectMaxCoordinate)
+		return false;
+
+	outRect = rect;
+	return true;
 }
 
 static const char* dockNodeTypeToText(DockNodeType type)
@@ -211,7 +226,9 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 		{
 			WindowsDockingState::NativeWindowInfo info;
 
-			info.rect = rectFromJson(nativeWindowValue["rect"]);
+			if (!rectFromJson(nativeWindowValue["rect"], info.rect))
+				return false;
+
 			info.floating = nativeWindowValue["floating"].asBool();
 			loaded.nativeWindows.push_back(info);
 		}
@@ -223,7 +240,10 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 			info.parentIndex = nodeValue["parent"].asInt();
 			info.nativeWindowIndex = nodeValue["nativeWindow"].asInt();
 			info.type = dockNodeTypeFromText(nodeValue["type"].asString());
-			info.rect = rectFromJson(nodeValue["rect"]);
+
+			if (!rectFromJson(nodeValue["rect"], info.rect))
+				return false;
+
 			info.selectedTabIndex = nodeValue["selectedTab"].asUInt();
 
 			auto windows = nodeValue["windows"];
@@ -253,7 +273,10 @@ bool dockingStateFromJson(WindowsDockingState& dockingState, const char* json)
 				WindowsDockingState::ClosedWindowInfo info;
 
 				info.id = closedValue["id"].asString();
-				info.rect = rectFromJson(closedValue["rect"]);
+
+				if (closedValue.isMember("rect") && !rectFromJson(closedValue["rect"], info.rect))
+					return false;
+
 				info.parentIndex = closedValue.get("parent", info.parentIndex).asInt();
 				info.slotParentIndex = closedValue.get("slotParent", info.slotParentIndex).asInt();
 				info.slotIndex = closedValue.get("slotIndex", info.slotIndex).asInt();

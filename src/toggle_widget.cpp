@@ -58,12 +58,10 @@ bool toggle(const char* label, bool* value)
 
 	bool isOn = value != nullptr && *value;
 
-	if (ctx->widget.clicked)
+	if (ctx->widget.clicked && value)
 	{
-		if (value)
-			*value = !*value;
-
-		isOn = value != nullptr && *value;
+		*value = !*value;
+		isOn = *value;
 		forceRepaint();
 		ctx->widget.changeEnded = true;
 	}

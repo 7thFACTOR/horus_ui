@@ -1,6 +1,7 @@
 #include <cstring>
 #include <algorithm>
 #include <math.h>
+#include <cmath>
 #include "context.h"
 #include "docking.h"
 #include "theme.h"
@@ -1140,6 +1141,19 @@ static void dockingStateHealRoot(DockNode* root, DockNode* area)
 	}
 }
 
+static constexpr f32 dockingRectMaxCoordinate = 1000000.0f;
+
+static bool dockingStateRectIsValid(const Rect& rect)
+{
+	return std::isfinite(rect.x) && std::isfinite(rect.y)
+		&& std::isfinite(rect.width) && std::isfinite(rect.height)
+		&& rect.width > 0.0f && rect.height > 0.0f
+		&& std::fabs(rect.x) <= dockingRectMaxCoordinate
+		&& std::fabs(rect.y) <= dockingRectMaxCoordinate
+		&& rect.width <= dockingRectMaxCoordinate
+		&& rect.height <= dockingRectMaxCoordinate;
+}
+
 bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 {
 	if (!ctx)
@@ -1150,6 +1164,24 @@ bool dockingStateLoadFromMemory(const WindowsDockingState& dockingState)
 
 	if (nodeCount == 0 || nativeWindowCount == 0)
 		return false;
+
+	for (const auto& info : dockingState.nativeWindows)
+	{
+		if (!dockingStateRectIsValid(info.rect))
+			return false;
+	}
+
+	for (const auto& info : dockingState.dockNodes)
+	{
+		if (!dockingStateRectIsValid(info.rect))
+			return false;
+	}
+
+	for (const auto& info : dockingState.closedWindows)
+	{
+		if (!info.id.empty() && !info.rect.isZero() && !dockingStateRectIsValid(info.rect))
+			return false;
+	}
 
 	// validate the flat node list before touching the current layout
 	std::vector<i32> rootCounts(nativeWindowCount, 0);
