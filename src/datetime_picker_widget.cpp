@@ -307,10 +307,16 @@ static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& stat
 
 			if (clicked)
 			{
+				bool dateChanged = dateTime.year != state.viewYear
+					|| dateTime.month != state.viewMonth
+					|| dateTime.day != day;
+
 				dateTime.year = state.viewYear;
 				dateTime.month = state.viewMonth;
 				dateTime.day = day;
-				changed = true;
+
+				if (dateChanged)
+					changed = true;
 			}
 		}
 
@@ -326,12 +332,18 @@ static bool dateTimePickerCalendar(DateTime& dateTime, DateTimePickerState& stat
 
 		if (today)
 		{
-			dateTime.year = today->tm_year + 1900;
-			dateTime.month = today->tm_mon + 1;
-			dateTime.day = today->tm_mday;
-			state.viewYear = dateTime.year;
-			state.viewMonth = dateTime.month;
-			changed = true;
+			i32 todayYear = today->tm_year + 1900;
+			i32 todayMonth = today->tm_mon + 1;
+			i32 todayDay = today->tm_mday;
+
+			if (dateTime.year != todayYear || dateTime.month != todayMonth || dateTime.day != todayDay)
+				changed = true;
+
+			dateTime.year = todayYear;
+			dateTime.month = todayMonth;
+			dateTime.day = todayDay;
+			state.viewYear = todayYear;
+			state.viewMonth = todayMonth;
 		}
 	}
 

@@ -85,7 +85,10 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 		ctx->settings.services.showMouseCursor();
 
 		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
 	}
 
 	if (ctx->event.type == InputEvent::Type::MouseUp
@@ -99,7 +102,10 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 		ctx->settings.services.showMouseCursor();
 
 		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
 	}
 
 	if (ctx->event.type == InputEvent::Type::MouseMove

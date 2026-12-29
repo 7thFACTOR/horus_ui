@@ -802,8 +802,13 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 	ctx->id = genId(id);
 	WidgetId perfProfilerId = ctx->id;
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable();
+
 	addWidget(height, false);
-	widgetSetFocusable();
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	ctx->widget.visible = true;
 

@@ -19,11 +19,33 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 {
 	Image* imgPtr = (Image*)img;
 	bool autoHeight = false;
+	bool hasPendingWidth = ctx->widget.hasNextWidth;
+	bool hasPendingHeight = ctx->widget.hasNextHeight;
+	f32 pendingWidthPx = 0.0f;
+	f32 pendingHeightPx = 0.0f;
 
 	if (!imgPtr)
 		return false;
 
-	if (height <= 0)
+	auto& padding = widgetGetPadding();
+	f32 paddingX = padding.x * 2.0f * ctx->scale;
+	f32 paddingY = padding.y * 2.0f * ctx->scale;
+
+	if (hasPendingWidth)
+	{
+		pendingWidthPx = ctx->widget.nextWidth > 1.0f
+			? ctx->widget.nextWidth * ctx->scale
+			: ctx->widget.nextWidth * ctx->layout.width;
+	}
+
+	if (hasPendingHeight)
+		pendingHeightPx = ctx->widget.nextHeight * ctx->scale;
+
+	if (hasPendingHeight)
+	{
+		height = std::max(pendingHeightPx - paddingY, 0.0f);
+	}
+	else if (height <= 0)
 	{
 		height = imgPtr->height * ctx->scale;
 		autoHeight = true;
@@ -35,8 +57,9 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 
 	f32 newWidth = imgPtr->width * ctx->scale;
 	f32 newHeight = height;
-
-	auto& padding = widgetGetPadding();
+	f32 availableWidth = hasPendingWidth
+		? std::max(pendingWidthPx - paddingX, 0.0f)
+		: ctx->layout.width - paddingX;
 
 	if (!ctx->sameLine.enabled)
 	{
@@ -45,12 +68,12 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 			viewportImageSizeFit(
 				imgPtr->width * ctx->scale,
 				imgPtr->height * ctx->scale,
-				ctx->layout.width - padding.x * 2.0f * ctx->scale,
+				availableWidth,
 				height, newWidth, newHeight, false, false);
 		}
-		else if (fit == ImageFitType::Stretch)
+		else if (fit == ImageFitType::Stretch || (hasPendingWidth && fit == ImageFitType::None))
 		{
-			newWidth = ctx->layout.width - padding.x * 2.0f * ctx->scale;
+			newWidth = availableWidth;
 		}
 	}
 	else
@@ -60,12 +83,16 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 			viewportImageSizeFit(
 				imgPtr->width * ctx->scale,
 				imgPtr->height * ctx->scale,
-				0.0f,
-				height, newWidth, newHeight, false, true);
+				hasPendingWidth ? availableWidth : 0.0f,
+				height, newWidth, newHeight, false, !hasPendingWidth);
 		}
 		else if (fit == ImageFitType::Stretch)
 		{
-			newWidth = imageSameLineRemainingWidth();
+			newWidth = hasPendingWidth ? availableWidth : imageSameLineRemainingWidth();
+		}
+		else if (hasPendingWidth && fit == ImageFitType::None)
+		{
+			newWidth = availableWidth;
 		}
 	}
 
@@ -130,8 +157,29 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 		return false;
 
 	bool autoHeight = false;
+	bool hasPendingWidth = ctx->widget.hasNextWidth;
+	bool hasPendingHeight = ctx->widget.hasNextHeight;
+	f32 pendingWidthPx = 0.0f;
+	f32 pendingHeightPx = 0.0f;
+	auto& padding = widgetGetPadding();
+	f32 paddingX = padding.x * 2.0f * ctx->scale;
+	f32 paddingY = padding.y * 2.0f * ctx->scale;
 
-	if (height <= 0)
+	if (hasPendingWidth)
+	{
+		pendingWidthPx = ctx->widget.nextWidth > 1.0f
+			? ctx->widget.nextWidth * ctx->scale
+			: ctx->widget.nextWidth * ctx->layout.width;
+	}
+
+	if (hasPendingHeight)
+		pendingHeightPx = ctx->widget.nextHeight * ctx->scale;
+
+	if (hasPendingHeight)
+	{
+		height = std::max(pendingHeightPx - paddingY, 0.0f);
+	}
+	else if (height <= 0)
 	{
 		height = textureHeight * ctx->scale;
 		autoHeight = true;
@@ -143,8 +191,9 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 
 	f32 newWidth = textureWidth * ctx->scale;
 	f32 newHeight = height;
-
-	auto& padding = widgetGetPadding();
+	f32 availableWidth = hasPendingWidth
+		? std::max(pendingWidthPx - paddingX, 0.0f)
+		: ctx->layout.width - paddingX;
 
 	if (!ctx->sameLine.enabled)
 	{
@@ -153,12 +202,12 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 			viewportImageSizeFit(
 				textureWidth * ctx->scale,
 				textureHeight * ctx->scale,
-				ctx->layout.width - padding.x * 2.0f * ctx->scale,
+				availableWidth,
 				height, newWidth, newHeight, false, false);
 		}
-		else if (fit == ImageFitType::Stretch)
+		else if (fit == ImageFitType::Stretch || (hasPendingWidth && fit == ImageFitType::None))
 		{
-			newWidth = ctx->layout.width - padding.x * 2.0f * ctx->scale;
+			newWidth = availableWidth;
 		}
 	}
 	else
@@ -168,12 +217,16 @@ bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, 
 			viewportImageSizeFit(
 				textureWidth * ctx->scale,
 				textureHeight * ctx->scale,
-				0.0f,
-				height, newWidth, newHeight, false, true);
+				hasPendingWidth ? availableWidth : 0.0f,
+				height, newWidth, newHeight, false, !hasPendingWidth);
 		}
 		else if (fit == ImageFitType::Stretch)
 		{
-			newWidth = imageSameLineRemainingWidth();
+			newWidth = hasPendingWidth ? availableWidth : imageSameLineRemainingWidth();
+		}
+		else if (hasPendingWidth && fit == ImageFitType::None)
+		{
+			newWidth = availableWidth;
 		}
 	}
 

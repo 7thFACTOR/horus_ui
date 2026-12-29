@@ -2522,12 +2522,12 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 
 	bool selectable = has(flags, MarkdownFlags::Selectable);
 
-	if (selectable)
+	if (selectable && !ctx->widget.hasNextFocusable)
 		widgetSetNextFocusable();
 
 	addWidget(state.contentHeight / scale, false);
 	WidgetId markdownId = ctx->id;
-	buttonBehavior(false, selectable);
+	buttonBehavior(false, ctx->widget.focusable);
 
 	if (ctx->widget.focusable)
 		widgetSetFocusable();

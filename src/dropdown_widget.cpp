@@ -19,6 +19,16 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 	ctx->id = genId(id);
 
+	if (ctx->dropdown.lastUsedFrame != 0 && ctx->dropdown.lastUsedFrame + 1 < ctx->frameCount)
+	{
+		ctx->dropdown.active = false;
+		ctx->dropdown.id = 0;
+		ctx->dropdown.lastUsedFrame = 0;
+	}
+
+	if (ctx->dropdown.active && ctx->dropdown.id == ctx->id)
+		ctx->dropdown.lastUsedFrame = ctx->frameCount;
+
 	if (ctx->sameLine.enabled && !ctx->widget.hasNextWidth)
 	{
 		f32 maxTextWidth = 0.0f;
@@ -213,10 +223,12 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		if (ctx->dropdown.active)
 		{
 			ctx->dropdown.id = ctx->id;
+			ctx->dropdown.lastUsedFrame = ctx->frameCount;
 		}
 		else
 		{
 			ctx->dropdown.id = 0;
+			ctx->dropdown.lastUsedFrame = 0;
 		}
 	}
 
@@ -281,6 +293,8 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		{
 			popupClose();
 			ctx->dropdown.active = false;
+			ctx->dropdown.id = 0;
+			ctx->dropdown.lastUsedFrame = 0;
 		}
 
 		popupEnd();

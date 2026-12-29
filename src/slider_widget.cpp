@@ -142,7 +142,10 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		ctx->widget.changeEnded = true;
 
 		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
 	}
 
 	if (ctx->slider.draggingKnob
@@ -178,7 +181,10 @@ static bool sliderInternal(const char* id, f32 minVal, f32 maxVal, f32& value, b
 		ctx->slider.draggingKnob = false;
 
 		if (ctx->widget.captureId == ctx->id || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			windowReleaseCapture();
+		}
 
 		ctx->widget.changeEnded = true;
 	}

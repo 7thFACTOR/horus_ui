@@ -337,13 +337,29 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	Rect targetBtnRect = ctx->widget.rect;
 	WidgetId targetWidgetId = ctx->id;
 
+	if (ctx->dropdown.lastUsedFrame != 0 && ctx->dropdown.lastUsedFrame + 1 < ctx->frameCount)
+	{
+		ctx->dropdown.active = false;
+		ctx->dropdown.id = 0;
+		ctx->dropdown.lastUsedFrame = 0;
+	}
+
+	if (ctx->dropdown.active && ctx->dropdown.id == targetWidgetId)
+		ctx->dropdown.lastUsedFrame = ctx->frameCount;
+
 	if (canShowRefs && returnValue)
 	{
 		ctx->dropdown.active = !ctx->dropdown.active;
 		if (ctx->dropdown.active)
+		{
 			ctx->dropdown.id = targetWidgetId;
+			ctx->dropdown.lastUsedFrame = ctx->frameCount;
+		}
 		else
+		{
 			ctx->dropdown.id = 0;
+			ctx->dropdown.lastUsedFrame = 0;
+		}
 	}
 
 	if (*outObject)
@@ -490,6 +506,8 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 		{
 			popupClose();
 			ctx->dropdown.active = false;
+			ctx->dropdown.id = 0;
+			ctx->dropdown.lastUsedFrame = 0;
 		}
 
 		popupEnd();

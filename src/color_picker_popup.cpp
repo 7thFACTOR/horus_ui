@@ -1021,6 +1021,9 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 	ctx->setLabelAndId(id);
 	auto pickerId = ctx->id;
 	bool changed = false;
+	char popupId[64];
+
+	std::snprintf(popupId, sizeof(popupId), "##cpPopup_%llu", (unsigned long long)pickerId);
 
 	auto& btnBodyElem = ctx->theme->getElement(WidgetElementId::ColorPickerButtonBody);
 	auto& colorPickerCheckersState = ctx->theme->getElement(WidgetElementId::ColorPickerCheckers).normalState();
@@ -1103,7 +1106,8 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 	if (popupOpen)
 	{
 		f32 pickerWidth = ctx->settings.colorPickerPopupWidth;
-		popupBegin("##cpPopup", pickerWidth, PopupFlags::BelowLastWidget);
+		popupBegin(popupId, pickerWidth, PopupFlags::BelowLastWidget);
+		idPush(popupId);
 
 		bool hasApplyButtons = has(flags, ColorPickerFlags::PopupApplyButtons);
 		bool mustClose = popupMustClose()
@@ -1227,6 +1231,7 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 					changed = true;
 			}
 		}
+		idPop();
 		space();
 		popupEnd();
 	}

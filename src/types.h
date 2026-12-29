@@ -783,6 +783,7 @@ struct DropdownState
 {
 	bool active = false;
 	WidgetId id = 0;
+	u32 lastUsedFrame = 0;
 };
 
 struct SliderState

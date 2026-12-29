@@ -1399,8 +1399,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 	ctx->id = genId(id);
 	WidgetId animationEditorId = ctx->id;
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable();
+
 	addWidget(height, false);
-	widgetSetFocusable();
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	ctx->widget.visible = true;
 

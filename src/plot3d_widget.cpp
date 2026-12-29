@@ -1099,8 +1099,13 @@ bool plot3dBegin(const char* id, f32 height, Plot3DFlags flags)
 			height = ctx->settings.plot3d.defaultHeight;
 	}
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable();
+
 	addWidget(height, false);
-	widgetSetFocusable();
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	build.rect = ctx->widget.rect;
 	state.hovered = build.rect.contains(ctx->mousePosition) && ctx->hoveringThisWindow && ctx->isActiveLayer();

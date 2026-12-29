@@ -49,7 +49,10 @@ static bool vecEditorInternal(f64& x, f64& y, f64& z, f64& w, f64 scrollStep, u3
 		ctx->settings.services.showMouseCursor();
 
 		if (ctx->widget.captureId == draggedId || ctx->widget.captureId == 0)
+		{
+			ctx->widget.captureId = 0;
 			hui::windowReleaseCapture();
+		}
 
 		if (markChangeEnded)
 			changedEnded[0] = changedEnded[1] = changedEnded[2] = changedEnded[3] = true;

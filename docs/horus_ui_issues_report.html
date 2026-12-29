@@ -381,15 +381,15 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 646 remediated findings and 0 open findings from the latest audit pass (646 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 653 remediated findings and 0 open findings from the latest audit pass (653 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
-      <span><strong>Date:</strong> December 28, 2026</span>
+      <span><strong>Date:</strong> December 29, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
       <span><strong>Method:</strong> static review + source verification + follow-up audits + remediation pass + latest open-issue audit (no build or executable run)</span>
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>646 issues fixed</strong> and <strong>0 open issues</strong> reported so far (646 total).</span>
+      <span><strong>653 issues fixed</strong> and <strong>0 open issues</strong> reported so far (653 total).</span>
     </div>
   </header>
 
@@ -6052,6 +6052,62 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "<code>rectFromJson()</code> silently returns a zero rect for malformed arrays and otherwise accepts any four floats with no finiteness or positive width/height check. <code>dockingStateFromJson()</code> and the restore path never validate those rects: native-window rects are passed to <code>setWindowSize()</code>/<code>nativeWindowCreate()</code> and dock-node rects are copied directly into <code>node-&gt;rect</code>, so negative, zero or non-finite geometry is accepted as a valid layout state instead of failing the load.",
     code: "if (value.isArray() &amp;&amp; value.size() == 4)\n    rect.set(value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat());\n// loadFromMemory: setWindowSize(..., info.rect.getSize()); node-&gt;rect = info.rect;",
     fix: "Make <code>rectFromJson()</code> report invalid arrays/values, require finite rects with positive width and height (and reasonable bounds) before accepting docking state, and reject the state instead of propagating invalid geometry to window/layout APIs."
+  },
+  {
+    id: "HOR-648", sev: "medium", cat: "Widgets",
+    title: "Slider, circular slider and vector editor focus-loss cancellation leaves widget.captureId set",
+    file: "src/slider_widget.cpp, src/circularslider_widget.cpp, src/vector_editor_widget.cpp", lines: "slider:134-146; circularslider:76-89; vector:37-56, 187-203",
+    desc: "On WindowLostFocus the slider and circular slider cancellation blocks and vector editor <code>endDrag()</code> call <code>windowReleaseCapture()</code> when <code>captureId</code> matches (or is zero), but never clear <code>ctx-&gt;widget.captureId</code>. <code>buttonBehavior()</code> has already run for the frame and does not clear capture on focus loss, so the stale logical capture remains: widgets still test foreign capture and block clicks, and the controls can draw/report pressed. In the vector editor, <code>image()</code> keeps reporting the axis icon as pressed while the stale capture id equals its widget id; hovering the icon then satisfies <code>imagePressed &amp;&amp; !draggingValue</code> and starts a new drag without a MouseDown, hiding the cursor and recapturing.",
+    code: "if (ctx-&gt;widget.captureId == ctx-&gt;id || ctx-&gt;widget.captureId == 0)\n    windowReleaseCapture(); // captureId not cleared\n...\nif (imagePressed &amp;&amp; !editIndeterminate.draggingValue) { editIndeterminate.draggingValue = true; ... windowSetCapture(); }",
+    fix: "Clear <code>ctx-&gt;widget.captureId</code> when releasing owned capture in all focus-loss cancellation paths (and in vector drag cleanup), while preserving capture that belongs to another widget."
+  },
+  {
+    id: "HOR-649", sev: "medium", cat: "Inspector & color picker",
+    title: "colorPickerPopup popup and inner color picker IDs are not scoped to pickerId",
+    file: "src/color_picker_popup.cpp", lines: "199-207, 1021-1023, 1106, 1130, 1226",
+    desc: "<code>colorPickerPopup()</code> computes <code>pickerId</code> from the outer id, but opens the popup with the fixed id <code>##cpPopup</code> and renders its content as <code>##cpInner</code> without pushing <code>pickerId</code>. <code>colorPickerInternal()</code> derives its own <code>pickerId = genId(id)</code>, so every popup picker at the same id-stack depth resolves to the same inner WidgetId. The per-picker hex map introduced for HOR-413 and the global <code>currentEditingId</code> are keyed by that inner id, so popup pickers share one hex edit buffer and editing state; the unscoped popup id can also collide for nested or simultaneous popup pickers.",
+    code: "popupBegin(\"##cpPopup\", pickerWidth, ...);\n...\ncolorPickerInternal(\"##cpInner\", ...);\n...\nif (colorPicker(\"##cpInner\", ...)) ...\n// colorPickerInternal: ctx-&gt;id = genId(id); auto pickerId = ctx-&gt;id; hexColors[pickerId]",
+    fix: "Derive unique popup and inner picker ids from the outer <code>pickerId</code> and/or push <code>pickerId</code> around the popup content, matching <code>dateTimePickerPopup()</code>, so each picker has isolated popup and edit state."
+  },
+  {
+    id: "HOR-650", sev: "medium", cat: "Widgets",
+    title: "Canvas widgets unconditionally register as focusable and ignore widgetSetNextFocusable(false)",
+    file: "src/flowgraph_widget.cpp, src/perf_profiler_widget.cpp, src/plot_widget.cpp, src/plot3d_widget.cpp, src/sequencer_widget.cpp, src/animation_editor_widget.cpp", lines: "flowgraph:990-991; profiler:805-806; plot:1132-1133; plot3d:1102-1103; sequencer:1323-1324; animation:1402-1403",
+    desc: "Each widget adds itself with <code>addWidget()</code> and then calls <code>widgetSetFocusable()</code> unconditionally. <code>addWidget()</code> consumes an explicit <code>widgetSetNextFocusable(false)</code> into <code>ctx-&gt;widget.focusable = false</code>, but <code>widgetSetFocusable()</code> only checks the disabled flag and pushes the id into the frame focusable list anyway. An application cannot remove any of these controls from Tab navigation as documented, and the focus registration does not reflect the resolved <code>ctx-&gt;widget.focusable</code> state.",
+    code: "addWidget(height, false);\nwidgetSetFocusable(); // ignores ctx-&gt;widget.focusable and pending nextFocusable state",
+    fix: "Queue default focusability before <code>addWidget()</code> only when <code>!ctx-&gt;widget.hasNextFocusable</code>, then call <code>widgetSetFocusable()</code> only when <code>ctx-&gt;widget.focusable</code> is true."
+  },
+  {
+    id: "HOR-651", sev: "medium", cat: "Widgets",
+    title: "Markdown widget overrides widgetSetNextFocusable(false) and mixes selectable flag with focusable state",
+    file: "src/md_render_widget.cpp", lines: "2523-2533",
+    desc: "When <code>MarkdownFlags::Selectable</code> is set, <code>markdown()</code> unconditionally calls <code>widgetSetNextFocusable()</code> before <code>addWidget()</code>, overwriting an explicit <code>widgetSetNextFocusable(false)</code> or any pending focusable choice. It then passes <code>selectable</code> rather than <code>ctx-&gt;widget.focusable</code> to <code>buttonBehavior()</code>. Consequently selectable markdown with focus explicitly disabled is still forced into Tab navigation, while non-selectable markdown marked focusable with <code>widgetSetNextFocusable(true)</code> is registered as focusable but clicking it cannot focus it.",
+    code: "if (selectable)\n    widgetSetNextFocusable();\naddWidget(state.contentHeight / scale, false);\nbuttonBehavior(false, selectable);\nif (ctx-&gt;widget.focusable) widgetSetFocusable();",
+    fix: "Queue default focusability only when <code>selectable &amp;&amp; !ctx-&gt;widget.hasNextFocusable</code>, pass <code>ctx-&gt;widget.focusable</code> to <code>buttonBehavior()</code>, and register the id only when the resolved focusable flag is true."
+  },
+  {
+    id: "HOR-652", sev: "medium", cat: "Popups",
+    title: "Dropdown and object reference popup state survives skipped frames and reopens automatically",
+    file: "src/dropdown_widget.cpp, src/object_ref_editor_widget.cpp, src/horus.cpp", lines: "dropdown:208-227, 280-285; objectref:340-347, 470-493; horus:696-717",
+    desc: "<code>dropdown()</code> and <code>objectRefEditor()</code> store their popup open state in the shared <code>ctx-&gt;dropdown.active</code>/<code>id</code> fields without recording the last frame they were rendered. If the owning widget is not drawn for one or more frames, <code>frameEnd()</code> drops the popup from <code>popupStack</code> but <code>ctx-&gt;dropdown.active</code> and its id remain set. When the widget next appears, the unchanged condition <code>ctx-&gt;dropdown.active &amp;&amp; ctx-&gt;id == ctx-&gt;dropdown.id</code> immediately calls <code>popupBegin()</code> again, reopening the menu without a click instead of staying closed like the skipped-frame fixes for color/date-time pickers and the custom file dialog.",
+    code: "if (ctx-&gt;dropdown.active &amp;&amp; ctx-&gt;id == ctx-&gt;dropdown.id)\n    popupBegin(...);\n// frameEnd drops popupStack entry but ctx-&gt;dropdown.active/id are untouched",
+    fix: "Track a last-used frame for dropdown/object-reference popups and clear <code>ctx-&gt;dropdown.active</code>/<code>id</code> (and pending scroll state) when the owning widget was skipped for a full frame, matching the other popup owners."
+  },
+  {
+    id: "HOR-653", sev: "medium", cat: "Widgets",
+    title: "image and texture ignore widgetSetNextWidth/widgetSetNextHeight and overwrite the allocated rect",
+    file: "src/image_widget.cpp", lines: "26-37, 41-70, 80-112; 134-145, 149-178, 185-217",
+    desc: "<code>image()</code> and <code>texture()</code> compute <code>newWidth</code>/<code>newHeight</code> from the intrinsic size and layout/fit mode, then overwrite <code>ctx-&gt;widget.rect</code> after <code>addWidget()</code>. If the caller set <code>widgetSetNextWidth()</code>/<code>widgetSetNextHeight()</code> or used <code>sameLineGroupBegin()</code> (which sets nextWidth), <code>addWidget()</code> honors those pending dimensions for the layout cell, but the image then discards the allocated width/height and substitutes its own, so the requested box is ignored and the row advance no longer matches the drawn widget. Pending height is also discarded by the final rect assignment.",
+    code: "addWidget(height / ctx-&gt;scale, false);\nPoint pos = ctx-&gt;widget.rect.topLeft();\n...\nctx-&gt;widget.rect = { pos.x, pos.y, newWidth, newHeight };",
+    fix: "Resolve pending nextWidth/nextHeight (or use the rect allocated by <code>addWidget()</code>) as the fit/alignment box, then position the image inside that rect without overwriting its allocated dimensions."
+  },
+  {
+    id: "HOR-654", sev: "low", cat: "Widgets",
+    title: "dateTimePicker reports changed for the already selected day and Today with the current date",
+    file: "src/datetime_picker_widget.cpp", lines: "300-314, 322-335",
+    desc: "Clicking a day cell assigns year/month/day and sets <code>changed = true</code> even when the clicked day is already the selected date. The <code>Today</code> button likewise sets <code>changed = true</code> whenever <code>localtime()</code> succeeds, even if the date already equals today. This violates the documented return contract that <code>dateTimePicker()</code> returns true only if the date or time was changed, causing spurious change notifications.",
+    code: "if (clicked) { dateTime.year = state.viewYear; dateTime.month = state.viewMonth; dateTime.day = day; changed = true; }\n...\nif (today) { dateTime.year = ...; changed = true; }",
+    fix: "Compare the resulting date/time fields with the previous values before mutating/reporting, and set <code>changed</code> only when at least one field differs (keep view updates separate from value-change reporting)."
   }
 ];
 
@@ -6701,7 +6757,14 @@ const FIXED_NOTES = {
   "HOR-644": "colorFromHex accepts only 6 or 8 hex digits and returns the fallback color for all other lengths.",
   "HOR-645": "image and texture handle Stretch in same-line mode using the remaining row width.",
   "HOR-646": "themeGetUserSetting returns nullptr when the setting, theme or name is missing, matching the documented contract.",
-  "HOR-647": "JSON docking parsing and dockingStateLoadFromMemory validate rect shape, finiteness, positive size and coordinate bounds before accepting state."
+  "HOR-647": "JSON docking parsing and dockingStateLoadFromMemory validate rect shape, finiteness, positive size and coordinate bounds before accepting state.",
+  "HOR-648": "Slider, circular slider and vector editor cancellation and cleanup clear owned widget.captureId when releasing OS capture.",
+  "HOR-649": "colorPickerPopup derives unique popup and inner picker ids from pickerId and scopes popup content, isolating edit state and hex buffers.",
+  "HOR-650": "Flowgraph, perf profiler, plot, plot3D, sequencer and animation editor default to focusable unless widgetSetNextFocusable is set and only register when focusable.",
+  "HOR-651": "Markdown only defaults Selectable widgets to focusable when no explicit focusable flag is set and passes the resolved focusable flag to buttonBehavior.",
+  "HOR-652": "Dropdown and objectRefEditor track the active popup's lastUsedFrame and clear stale active/id state after skipped frames.",
+  "HOR-653": "image and texture incorporate pending nextWidth/nextHeight as their fit and alignment box instead of discarding the allocated dimensions.",
+  "HOR-654": "dateTimePicker only reports changed when clicking a day or Today actually changes the date or time fields."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

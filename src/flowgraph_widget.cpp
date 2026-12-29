@@ -987,8 +987,13 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 	ctx->id = genId(id);
 	WidgetId flowGraphId = ctx->id;
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable();
+
 	addWidget(height, false);
-	widgetSetFocusable();
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	Rect outerRect = ctx->widget.rect;
 	bool widgetDisabled = ctx->widget.disabled;
