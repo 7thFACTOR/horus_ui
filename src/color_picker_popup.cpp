@@ -206,9 +206,15 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 	if (hexColor.size() != ColorPickerState::maxHexColorSize)
 		hexColor.resize(ColorPickerState::maxHexColorSize, '\0');
 
+	if (!ctx->widget.hasNextFocusable)
+		widgetSetNextFocusable(true);
+
 	idPush(id);
 	addWidget(height, false);
-	buttonBehavior();
+	buttonBehavior(false, ctx->widget.focusable);
+
+	if (ctx->widget.focusable)
+		widgetSetFocusable();
 
 	if (ctx->colorPickerState.currentEditingId == pickerId)
 	{
@@ -887,7 +893,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 			ctx->widget.customWidth = swatchSize;
 			ctx->widget.hasCustomWidth = true;
 			addWidget(btnH, false);
-			buttonBehavior();
+			buttonBehavior(false, false);
 
 			ctx->renderer.cmdSetColor(defaultPalette[i]);
 			ctx->renderer.cmdDrawFilledRectangle(ctx->widget.rect);
@@ -924,7 +930,7 @@ static bool colorPickerInternal(const char* id, Color* inOutColor, ColorPickerFl
 				ctx->widget.customWidth = swatchSize;
 				ctx->widget.hasCustomWidth = true;
 				addWidget(btnH, false);
-				buttonBehavior();
+				buttonBehavior(false, false);
 
 				ctx->renderer.cmdSetColor(customColors[i]);
 				ctx->renderer.cmdDrawFilledRectangle(ctx->widget.rect);
@@ -1093,6 +1099,14 @@ bool colorPickerPopup(const char* id, Color* inOutColor, ColorPickerFlags flags,
 
 	wbs.lastUsedFrame = ctx->frameCount;
 	bool& popupOpen = wbs.value;
+
+	if (ctx->widget.disabled && popupOpen)
+	{
+		popupOpen = false;
+		ctx->widgetBools[pickerId + 1].value = false;
+		ctx->colorPickerState.currentEditingId = 0;
+		ctx->colorPickerState.draggingElementId = ~0u;
+	}
 
 	if (ctx->widget.clicked && !popupOpen)
 	{

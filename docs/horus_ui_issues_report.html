@@ -381,7 +381,7 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 653 remediated findings and 0 open findings from the latest audit pass (653 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 662 remediated findings and 0 open findings from the latest audit pass (662 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
       <span><strong>Date:</strong> December 29, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
@@ -389,7 +389,7 @@
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>653 issues fixed</strong> and <strong>0 open issues</strong> reported so far (653 total).</span>
+      <span><strong>662 issues fixed</strong> and <strong>0 open issues</strong> reported so far (662 total).</span>
     </div>
   </header>
 
@@ -6108,6 +6108,78 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "Clicking a day cell assigns year/month/day and sets <code>changed = true</code> even when the clicked day is already the selected date. The <code>Today</code> button likewise sets <code>changed = true</code> whenever <code>localtime()</code> succeeds, even if the date already equals today. This violates the documented return contract that <code>dateTimePicker()</code> returns true only if the date or time was changed, causing spurious change notifications.",
     code: "if (clicked) { dateTime.year = state.viewYear; dateTime.month = state.viewMonth; dateTime.day = day; changed = true; }\n...\nif (today) { dateTime.year = ...; changed = true; }",
     fix: "Compare the resulting date/time fields with the previous values before mutating/reporting, and set <code>changed</code> only when at least one field differs (keep view updates separate from value-change reporting)."
+  },
+  {
+    id: "HOR-655", sev: "medium", cat: "Inspector & color picker",
+    title: "Inline color picker and palette swatches focus unregistered ids and ignore widgetSetNextFocusable",
+    file: "src/color_picker_popup.cpp", lines: "204-211, 884-890, 921-927, 1008-1013",
+    desc: "<code>colorPickerInternal()</code> calls <code>buttonBehavior()</code> with the default <code>allowFocus = true</code> and never checks <code>ctx-&gt;widget.focusable</code> or calls <code>widgetSetFocusable()</code>. Palette swatches also call <code>buttonBehavior()</code> directly with default focus. Clicking an inline color picker or a palette swatch sets <code>focusedId</code> to an unregistered picker/swatch id, stealing focus from the previous control and ignoring <code>widgetSetNextFocusable(false)</code>; the inner picker used by <code>colorPickerPopup()</code> follows the same path.",
+    code: "addWidget(height, false);\nbuttonBehavior();\n...\naddWidget(btnH, false);\nbuttonBehavior(); // palette swatch",
+    fix: "Queue default focusability when no explicit <code>widgetSetNextFocusable</code> is pending, pass <code>ctx-&gt;widget.focusable</code> to <code>buttonBehavior()</code>, register only when focusable, and use <code>mouseDownOnlyButtonBehavior()</code> for palette swatches."
+  },
+  {
+    id: "HOR-656", sev: "medium", cat: "Widgets",
+    title: "Dropdown popup item IDs are unscoped when the list does not need a scroll view",
+    file: "src/dropdown_widget.cpp", lines: "239-287, 264-279",
+    desc: "The dropdown popup only calls <code>idPush(ctx-&gt;id)</code> inside <code>if (maxVisibleDropDownItems &lt; itemCount)</code> around the scroll view. When all items fit and no scroll view is created, every <code>selectable(items[i])</code> derives its widget id only from the item label and the caller's outer id stack, so two dropdowns (or other same-label widgets) in the same parent scope share item ids and hover/focus/capture state. Large dropdowns are scoped while small dropdowns are not.",
+    code: "if (maxVisibleDropDownItems &lt; itemCount) { idPush(ctx-&gt;id); scrollViewBegin(...); }\nfor (u32 i = 0; i &lt; itemCount; i++) { if (selectable(items[i], selectedFlag)) ... }\nif (maxVisibleDropDownItems &lt; itemCount) { ... idPop(); }",
+    fix: "Push <code>ctx-&gt;id</code> for the entire popup content regardless of whether a scroll view is used, and pop it before <code>popupEnd()</code>."
+  },
+  {
+    id: "HOR-657", sev: "medium", cat: "Backends",
+    title: "SDL3 key translation drops existing KeyCodes and maps parentheses to bracket keys",
+    file: "backends/sdl3_input.cpp", lines: "127-132, 146-157, 226, 317-321",
+    desc: "<code>fromSdlKey()</code> maps several keys with matching <code>KeyCode</code> enum entries to <code>KeyCode::None</code>: <code>SDLK_MINUS</code> (Minus), <code>SDLK_APOSTROPHE</code> (Apostrophe), <code>SDLK_GRAVE</code> (Grave), <code>SDLK_KP_PERIOD</code> (Decimal), and <code>SDLK_LGUI</code>/<code>SDLK_RGUI</code> (LWin/RWin). It also maps <code>SDLK_LEFTPAREN</code>/<code>SDLK_RIGHTPAREN</code> to <code>LBracket</code>/<code>RBracket</code>, so typing or pressing parentheses reports bracket keys. Shortcuts and widget handlers using these keys see wrong or missing key codes on SDL3.",
+    code: "case SDLK_LEFTPAREN: key = KeyCode::LBracket; break;\ncase SDLK_RIGHTPAREN: key = KeyCode::RBracket; break;\ncase SDLK_MINUS: key = KeyCode::None; break;\ncase SDLK_APOSTROPHE: key = KeyCode::None; break;\ncase SDLK_GRAVE: key = KeyCode::None; break;\ncase SDLK_KP_PERIOD: key = KeyCode::None; break;\ncase SDLK_LGUI: key = KeyCode::None; break;",
+    fix: "Map <code>SDLK_MINUS</code>, <code>SDLK_APOSTROPHE</code>, <code>SDLK_GRAVE</code>, <code>SDLK_KP_PERIOD</code> and <code>SDLK_LGUI</code>/<code>SDLK_RGUI</code> to their existing KeyCode values, and stop mapping parenthesis keys to bracket KeyCodes (return None or add dedicated KeyCodes)."
+  },
+  {
+    id: "HOR-658", sev: "low", cat: "Popups",
+    title: "customTooltipEnd uses the shared tooltip.wasShown flag and can pop an unrelated popup",
+    file: "src/tooltip_widget.cpp", lines: "13-21, 116-138",
+    desc: "Both <code>tooltip()</code> and <code>customTooltipBegin()</code> set the shared <code>ctx-&gt;tooltip.wasShown</code> flag. <code>customTooltipEnd()</code> calls <code>popupEnd()</code> whenever that flag is true rather than checking whether <code>customTooltipBegin()</code> actually opened the custom tooltip popup this frame. If a regular tooltip was shown earlier in the frame and customTooltipBegin() returned false, calling customTooltipEnd() still pops the top of <code>popupStack</code>, closing/corrupting an unrelated open popup or underflowing the stack.",
+    code: "ctx-&gt;tooltip.wasShown = true; // set by tooltip() and customTooltipBegin()\n...\nvoid customTooltipEnd() { if (ctx-&gt;tooltip.wasShown) popupEnd(); }",
+    fix: "Track a dedicated flag set only when <code>customTooltipBegin()</code> begins the custom tooltip popup, consume it once in <code>customTooltipEnd()</code>, and do not use the shared <code>wasShown</code> flag for popup balance."
+  },
+  {
+    id: "HOR-659", sev: "medium", cat: "Popups",
+    title: "Markdown find popup state survives skipped frames and reopens automatically",
+    file: "src/md_render_widget.cpp", lines: "129-135, 3200-3268",
+    desc: "<code>MarkdownWidgetState::findOpen</code> is persistent and not tied to a frame, while the find bar is an immediate-mode popup. If a markdown widget is not rendered for one or more frames (hidden tab/panel/window) while the find bar is open, <code>frameEnd()</code> drops the popup from <code>popupStack</code>, but <code>findOpen</code> stays true. When the markdown widget is rendered again, <code>if (state.findOpen &amp;&amp; ...)</code> immediately calls <code>popupBegin()</code> and reopens the find bar without a Find command.",
+    code: "bool findOpen = false; // MarkdownWidgetState\n...\nif (state.findOpen &amp;&amp; ctx-&gt;widget.visible &amp;&amp; !ctx-&gt;widget.disabled &amp;&amp; ctx-&gt;isActiveLayer())\n    popupBegin(popupId.c_str(), ...);",
+    fix: "Record a last-used frame on the markdown widget state and clear <code>findOpen</code>/<code>findFocusRequest</code> when the widget was skipped for a full frame, matching the other popup-owner fixes."
+  },
+  {
+    id: "HOR-660", sev: "low", cat: "Theme & atlas",
+    title: "themeSetUserSetting dereferences null theme, name and value arguments",
+    file: "src/horus.cpp", lines: "1315-1318",
+    desc: "<code>themeSetUserSetting()</code> casts and dereferences the theme handle without checking it, indexes <code>userSettings</code> with <code>name</code> (constructing a <code>std::string</code> key from a null pointer is undefined behavior), and assigns <code>value</code> to the string value. A null theme, name or value crashes instead of being rejected like the guarded getter path.",
+    code: "void themeSetUserSetting(HTheme theme, const char* name, const char* value)\n{\n    ((Theme*)theme)-&gt;userSettings[name] = value;\n}",
+    fix: "Validate <code>theme</code>, <code>name</code> and <code>value</code> and return early when any is null before mutating the map."
+  },
+  {
+    id: "HOR-661", sev: "medium", cat: "Widgets",
+    title: "objectRefEditor does not propagate widgetSetNextDisabled to its target/clear buttons or reference popup",
+    file: "src/object_ref_editor_widget.cpp", lines: "13-25, 267-341, 383-460, 486-530",
+    desc: "<code>objectRefEditor()</code> never captures <code>ctx-&gt;widget.nextDisabled</code> or pushes disabled nesting around its child widgets. The body <code>addWidget()</code> consumes the pending disabled flag once, but the subsequent <code>imageButton()</code>/fallback target button and clear button call <code>addWidget()</code> again after <code>nextDisabled</code> has been cleared, so they become enabled, clickable and able to open the reference popup even when the caller disabled the editor with <code>widgetSetNextDisabled(true)</code>. Existing Delete/Backspace and drag checks also read the re-enabled child state.",
+    code: "idPush(id);\n// nextDisabled consumed only by first addWidget\n...\nbool clicked = imageButton(targetImg, btnSize, btnSize);\n...\nif (canShowRefs &amp;&amp; ctx-&gt;dropdown.active &amp;&amp; targetWidgetId == ctx-&gt;dropdown.id) popupBegin(...);",
+    fix: "Capture <code>editorDisabled = ctx-&gt;widget.nextDisabled || ctx-&gt;disabledNesting &gt; 0</code> at entry, clear <code>nextDisabled</code>, push disabled nesting around the whole editor and pop it on exit, and clear any active reference popup when the editor is disabled."
+  },
+  {
+    id: "HOR-662", sev: "medium", cat: "Popups",
+    title: "Dropdown, color picker popup and custom file dialog keep active popups interactive when the owner is disabled",
+    file: "src/dropdown_widget.cpp, src/color_picker_popup.cpp, src/custom_file_dialog.cpp", lines: "dropdown:218-240, 249-300; colorpicker:1100-1128; customfile:357-382",
+    desc: "<code>dropdown()</code>, <code>colorPickerPopup()</code> and <code>customFileDialog()</code> keep persistent open flags while their popup content is rendered without propagating the owning widget's disabled state. If the owner becomes disabled while a popup is open (or <code>widgetSetNextDisabled</code> is set on a widget whose popup state is still open), <code>dropdown()</code> still enters the active-popup block, <code>colorPickerPopup()</code> still calls <code>popupBegin()</code>/<code>colorPickerInternal()</code>, and <code>customFileDialog()</code> still renders its file list/inputs, leaving popup controls interactive despite the disabled widget.",
+    code: "if (ctx-&gt;dropdown.active &amp;&amp; ctx-&gt;id == ctx-&gt;dropdown.id) { popupBegin(...); ... }\nif (popupOpen) { popupBegin(...); ... colorPickerInternal(...); }\nif (state.open) { popupBegin(...); ... } // no owner disabled check",
+    fix: "When the owning widget is disabled, clear its persistent popup open state and related drag/edit state before rendering popup content (or propagate disabled nesting into the popup), so frameEnd drops the popup and no popup controls remain interactive."
+  },
+  {
+    id: "HOR-663", sev: "medium", cat: "Widgets",
+    title: "Markdown find bar closes when the pointer enters its LayerOnMouseInside popup due to isActiveLayer gate",
+    file: "src/md_render_widget.cpp", lines: "3203-3229",
+    desc: "The find bar popup is opened with <code>PopupFlags::SameLayer | PopupFlags::LayerOnMouseInside</code>. While that popup is active, if the pointer moves inside its rect, <code>frameBegin()</code> pre-increments <code>maxLayerIndex</code> for the popup; the markdown widget itself is drawn on layer 0, so <code>ctx-&gt;isActiveLayer()</code> returns false. The find-bar render condition requires <code>ctx-&gt;isActiveLayer()</code>, so it stops calling <code>popupBegin()</code> as soon as the mouse enters the find bar; <code>frameEnd()</code> then drops the popup, preventing interaction with its text input/buttons.",
+    code: "if (state.findOpen &amp;&amp; ctx-&gt;widget.visible &amp;&amp; !ctx-&gt;widget.disabled &amp;&amp; ctx-&gt;isActiveLayer())\n{\n    popupBegin(popupId.c_str(), barWidth, PopupFlags::SameLayer | PopupFlags::LayerOnMouseInside, ...);\n}",
+    fix: "Do not gate the owner's own <code>LayerOnMouseInside</code> popup on the widget being on the active layer; require enabled/visible owner state and let <code>popupBegin()</code>/popup stack handle layering, as the other popup-owning widgets do."
   }
 ];
 
@@ -6764,7 +6836,16 @@ const FIXED_NOTES = {
   "HOR-651": "Markdown only defaults Selectable widgets to focusable when no explicit focusable flag is set and passes the resolved focusable flag to buttonBehavior.",
   "HOR-652": "Dropdown and objectRefEditor track the active popup's lastUsedFrame and clear stale active/id state after skipped frames.",
   "HOR-653": "image and texture incorporate pending nextWidth/nextHeight as their fit and alignment box instead of discarding the allocated dimensions.",
-  "HOR-654": "dateTimePicker only reports changed when clicking a day or Today actually changes the date or time fields."
+  "HOR-654": "dateTimePicker only reports changed when clicking a day or Today actually changes the date or time fields.",
+  "HOR-655": "Inline color picker queues default focusability, honors widgetSetNextFocusable for buttonBehavior and registration, and palette swatches use non-focusing buttonBehavior.",
+  "HOR-656": "Dropdown popup scopes item ids under the dropdown id for both scrolling and non-scrolling lists.",
+  "HOR-657": "SDL3 key translation maps Minus, Apostrophe, Grave, Decimal and LWin/RWin to their KeyCodes and returns None for parenthesis keys.",
+  "HOR-658": "customTooltipEnd uses a dedicated customPopupStarted flag reset each frame instead of the shared tooltip.wasShown flag.",
+  "HOR-659": "Markdown tracks lastUsedFrame and clears findOpen/findFocusRequest after skipped frames.",
+  "HOR-660": "themeSetUserSetting rejects null theme, name or value before mutating userSettings.",
+  "HOR-661": "objectRefEditor consumes nextDisabled once, propagates disabled nesting to body/buttons/popup, and clears active reference popup state when disabled.",
+  "HOR-662": "Dropdown, colorPickerPopup and customFileDialog close/clear persistent popup state when the owner becomes disabled, with color picker drag state reset.",
+  "HOR-663": "Markdown find bar no longer requires the owner layer to be active for its own LayerOnMouseInside popup and only clears find state when disabled or not visible."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

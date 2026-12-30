@@ -215,6 +215,13 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 			+ padding.y * 2.0f) * ctx->scale;
 	}
 
+	if (ctx->widget.disabled && ctx->dropdown.active && ctx->dropdown.id == ctx->id)
+	{
+		ctx->dropdown.active = false;
+		ctx->dropdown.id = 0;
+		ctx->dropdown.lastUsedFrame = 0;
+	}
+
 	if (ctx->widget.clicked)
 	{
 		ctx->dropdown.active = !ctx->dropdown.active;
@@ -238,6 +245,9 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 
 	if (ctx->dropdown.active && ctx->id == ctx->dropdown.id)
 	{
+		WidgetId dropdownId = ctx->id;
+
+		idPush(dropdownId);
 		popupBegin("popup", ctx->widget.rect.width,
 			PopupFlags::CustomPosition | PopupFlags::NoScale,
 			popupPos,
@@ -254,7 +264,6 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 			if (ctx->settings.scaleScrollViewHeight)
 				scrollViewHeight /= ctx->scale;
 
-			idPush(ctx->id);
 			scrollViewBegin("dropDownScrollView", scrollViewHeight, ctx->dropDownScrollViewPos.y, 0.0f, ScrollViewFlags::NoBorder);
 		}
 
@@ -281,10 +290,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		tintPop();
 
 		if (maxVisibleDropDownItems < itemCount)
-		{
 			ctx->dropDownScrollViewPos = scrollViewEnd();
-			idPop();
-		}
 
 		spacingPop();
 		paddingPop(PaddingType::ScrollView);
@@ -298,6 +304,7 @@ bool dropdown(const char* id, i32& selectedIndex, const char** items, u32 itemCo
 		}
 
 		popupEnd();
+		idPop();
 	}
 
 	ctx->widget.changeEnded = changeEnded;

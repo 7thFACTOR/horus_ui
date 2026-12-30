@@ -706,6 +706,7 @@ struct TooltipState
 	WidgetId lastId = 0;
 	bool show = false;
 	bool wasShown = false;
+	bool customPopupStarted = false;
 	bool closeTooltipPopup = false;
 	bool customPopupOpen = false;
 	bool ctrlDown = false;

@@ -928,6 +928,7 @@ void contextUpdate()
 	}
 
 	ctx->tooltip.wasShown = false;
+	ctx->tooltip.customPopupStarted = false;
 }
 
 bool hasNothingToDo()
@@ -1314,6 +1315,9 @@ HTheme themeCreate(u32 atlasTextureSize)
 
 void themeSetUserSetting(HTheme theme, const char* name, const char* value)
 {
+	if (!theme || !name || !value)
+		return;
+
 	((Theme*)theme)->userSettings[name] = value;
 }
 

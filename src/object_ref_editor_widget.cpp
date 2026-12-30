@@ -14,6 +14,12 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	bool returnValue = false;
 	bool changeEnded = false;
 	const bool canShowRefs = refCount > 0 && refNames && refValues;
+	bool editorDisabled = ctx->widget.nextDisabled || (ctx->disabledNesting > 0);
+
+	ctx->widget.nextDisabled = false;
+
+	if (editorDisabled)
+		widgetPushDisabled(true);
 
 	if (objectValueWasModified)
 		*objectValueWasModified = false;
@@ -347,6 +353,13 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 	if (ctx->dropdown.active && ctx->dropdown.id == targetWidgetId)
 		ctx->dropdown.lastUsedFrame = ctx->frameCount;
 
+	if (editorDisabled && ctx->dropdown.active && ctx->dropdown.id == targetWidgetId)
+	{
+		ctx->dropdown.active = false;
+		ctx->dropdown.id = 0;
+		ctx->dropdown.lastUsedFrame = 0;
+	}
+
 	if (canShowRefs && returnValue)
 	{
 		ctx->dropdown.active = !ctx->dropdown.active;
@@ -512,6 +525,9 @@ bool objectRefEditor(const char* id, HImage targetImg, HImage clearImg, HImage i
 
 		popupEnd();
 	}
+
+	if (editorDisabled)
+		widgetPopDisabled();
 
 	ctx->widget.changeEnded = changeEnded;
 

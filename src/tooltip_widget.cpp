@@ -116,6 +116,7 @@ bool customTooltipBegin(f32 width)
 	if (shouldShow)
 	{
 		ctx->tooltip.wasShown = true;
+		ctx->tooltip.customPopupStarted = true;
 		popupBegin(
 			"##customTooltip",
 			width,
@@ -132,8 +133,9 @@ bool customTooltipBegin(f32 width)
 
 void customTooltipEnd()
 {
-	if (ctx->tooltip.wasShown)
+	if (ctx->tooltip.customPopupStarted)
 	{
+		ctx->tooltip.customPopupStarted = false;
 		popupEnd();
 	}
 }

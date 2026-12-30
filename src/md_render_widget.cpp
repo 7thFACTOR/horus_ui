@@ -127,6 +127,7 @@ struct MarkdownWidgetState
 	std::string clickedLink;
 
 	// find
+	u32 lastUsedFrame = 0;
 	bool findOpen = false;
 	bool findFocusRequest = false;
 	char findText[128] = { 0 };
@@ -2462,6 +2463,14 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 	if (!fonts[(u32)MarkdownFontRole::Body])
 		return false;
 
+	if (state.lastUsedFrame != 0 && state.lastUsedFrame + 1 < ctx->frameCount)
+	{
+		state.findOpen = false;
+		state.findFocusRequest = false;
+	}
+
+	state.lastUsedFrame = ctx->frameCount;
+
 	f32 availableWidth = ctx->layout.width;
 
 	// match the width addWidget will use for this widget
@@ -3191,14 +3200,14 @@ bool markdown(const char* id, const char* text, MarkdownFlags flags, const char*
 		ctx->id = markdownId;
 	}
 
-	if (state.findOpen && ctx->widget.disabled)
+	if (state.findOpen && (ctx->widget.disabled || !ctx->widget.visible))
 	{
 		state.findOpen = false;
 		state.findFocusRequest = false;
 	}
 
 	// the find bar, drawn as a popup pinned to the visible viewport
-	if (state.findOpen && ctx->widget.visible && !ctx->widget.disabled && ctx->isActiveLayer())
+	if (state.findOpen && ctx->widget.visible && !ctx->widget.disabled)
 	{
 		f32 barWidth = 340.0f;
 		f32 barWidthPixels = barWidth * scale;

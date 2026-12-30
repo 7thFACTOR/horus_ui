@@ -375,6 +375,9 @@ bool customFileDialog(
 
 	bool resultChosen = false;
 
+	if (state.open && ctx->widget.disabled)
+		state.open = false;
+
 	if (state.open)
 	{
 		std::string popupId = "##cfd" + std::to_string(dialogId);

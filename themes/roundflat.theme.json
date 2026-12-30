@@ -840,7 +840,7 @@
 		"textInput": {
 			"textInputBody": {
 				"width": 0,
-				"height": 22,
+				"height": 26,
 				"normal": {
 					"image": "roundflat/round_rect",
 					"border": 5,
