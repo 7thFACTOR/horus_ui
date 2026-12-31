@@ -1,7 +1,9 @@
 #include "theme.h"
 #include "util.h"
 #include "context.h"
+#include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace hui
 {
@@ -315,7 +317,16 @@ void Theme::rescaleFonts(f32 scale)
 
 	for (auto& fontVar : fonts)
 	{
-		u32 targetSize = (u32)(fontVar->size * scale);
+		f32 scaledSize = fontVar->size * scale;
+		u32 targetSize = 1u;
+
+		if (std::isfinite(scaledSize) && scaledSize > 1.0f)
+		{
+			constexpr f32 maxTargetSize = (f32)(std::numeric_limits<u32>::max)();
+			targetSize = scaledSize >= maxTargetSize
+				? (std::numeric_limits<u32>::max)()
+				: (u32)scaledSize;
+		}
 
 		if (fontVar->font.faceSize == targetSize)
 			continue;

@@ -6,14 +6,21 @@
 #define _USE_MATH_DEFINES
 #include <algorithm>
 #include <math.h>
+#include <cmath>
 
 namespace hui
 {
 Rect customWidgetBegin(const char* id, f32 height)
 {
+	if (!std::isfinite(height))
+		height = 0.0f;
+
 	if (height <= 0)
 	{
 		height = (ctx->layout.height - (ctx->position.y - ctx->layout.savedPosition.y)) / ctx->scale;
+
+		if (!std::isfinite(height) || height < 0.0f)
+			height = 0.0f;
 	}
 
 	ctx->id = genId(id);

@@ -2,14 +2,21 @@
 #include "theme.h"
 #include "util.h"
 #include "renderer.h"
+#include <cmath>
 
 namespace hui
 {
 Rect viewportBegin(const char* id, f32 height)
 {
+	if (!std::isfinite(height))
+		height = 0.0f;
+
 	if (height <= 0)
 	{
 		height = (ctx->layout.height - (ctx->position.y - ctx->layout.savedPosition.y)) / ctx->scale;
+
+		if (!std::isfinite(height) || height < 0.0f)
+			height = 0.0f;
 	}
 
 	ctx->setLabelAndId(id);

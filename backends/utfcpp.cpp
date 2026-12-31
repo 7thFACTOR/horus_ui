@@ -31,6 +31,11 @@ static bool utf8To32(const char* utf8Str, Utf32String& outUtf32Str)
 
 static bool utf32To8(const Utf32String& utf32Str, char** outUtf8Str)
 {
+	if (!outUtf8Str)
+		return false;
+
+	*outUtf8Str = nullptr;
+
 	std::vector<char> chars;
 
 	try
@@ -46,21 +51,26 @@ static bool utf32To8(const Utf32String& utf32Str, char** outUtf8Str)
 		return false;
 	}
 
-	*outUtf8Str = new char[chars.size() + 1];
-	memset((char*)*outUtf8Str, 0, chars.size() + 1);
+	auto str = new char[chars.size() + 1];
+	memset(str, 0, chars.size() + 1);
 
-	auto str = (char*)*outUtf8Str;
-
-	for (int i = 0; i < chars.size(); i++)
+	for (size_t i = 0; i < chars.size(); i++)
 	{
 		str[i] = chars[i];
 	}
 
+	*outUtf8Str = str;
 	return true;
 }
 
 static bool utf32To8NoAlloc(const Utf32String& utf32Str, const char* outUtf8Str, size_t maxUtf8StrLen)
 {
+	if (!outUtf8Str)
+		return false;
+
+	if (maxUtf8StrLen > 0)
+		((char*)outUtf8Str)[0] = 0;
+
 	std::vector<char> chars;
 
 	try
@@ -139,6 +149,18 @@ static size_t utf8Length(const char* utf8Str)
 
 static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char* outUtf8Str, size_t maxOutUtf8StrSize)
 {
+	if (!outUtf8Str)
+		return false;
+
+	if (maxOutUtf8StrSize > 0)
+		((char*)outUtf8Str)[0] = 0;
+
+	if (!utf32Str)
+		return utf32StrSize == 0;
+
+	if (utf32StrSize == 0)
+		return true;
+
 	std::vector<char> chars;
 
 	try
@@ -151,19 +173,11 @@ static bool utf32To8NoAlloc(const u32* utf32Str, size_t utf32StrSize, const char
 
 	catch (const utf8::exception&)
 	{
-		if (maxOutUtf8StrSize > 0)
-			((char*)outUtf8Str)[0] = 0;
-
 		return false;
 	}
 
 	if (chars.empty())
-	{
-		if (maxOutUtf8StrSize > 0)
-			((char*)outUtf8Str)[0] = 0;
-
 		return true;
-	}
 
 	size_t copyCount = maxOutUtf8StrSize > 0
 		? std::min(maxOutUtf8StrSize - 1, chars.size())

@@ -40,18 +40,30 @@ OpenMultipleFileSet& OpenMultipleFileSet::operator=(OpenMultipleFileSet&& other)
 }
 
 // copies an nfd path, always null terminating the destination
-static void copyPath(char* outPath, u32 maxOutPathSize, const char* path)
+static bool copyPath(char* outPath, u32 maxOutPathSize, const char* path)
 {
-	if (!maxOutPathSize)
-		return;
+	if (!outPath || !maxOutPathSize)
+		return false;
+
+	outPath[0] = 0;
+
+	if (!path)
+		return false;
 
 	size_t len = strlen(path);
 
 	if (len >= maxOutPathSize)
+	{
 		len = maxOutPathSize - 1;
+
+		// do not leave a partial utf-8 code point at the end of the truncated path
+		while (len > 0 && (((u8)path[len]) & 0xC0) == 0x80)
+			--len;
+	}
 
 	memcpy(outPath, path, len);
 	outPath[len] = 0;
+	return true;
 }
 
 bool openFileDialog(const char* filterList, const char* defaultPath, char* outPath, u32 maxOutPathSize)
@@ -62,17 +74,9 @@ bool openFileDialog(const char* filterList, const char* defaultPath, char* outPa
 	// we clear the events, some get pushed when dialog is open
 	inputEventClearQueue();
 
-	if (res == NFD_OKAY)
-	{
-		copyPath(outPath, maxOutPathSize, path);
-	}
-
+	bool ok = res == NFD_OKAY && copyPath(outPath, maxOutPathSize, path);
 	free(path);
-
-	if (res == NFD_ERROR || res == NFD_CANCEL)
-		return false;
-
-	return true;
+	return ok;
 }
 
 bool openMultipleFileDialog(const char* filterList, const char* defaultPath, OpenMultipleFileSet& outPathSet)
@@ -103,13 +107,9 @@ bool saveFileDialog(const char* filterList, const char* defaultPath, char* outPa
 
 	inputEventClearQueue();
 
-	if (res != NFD_OKAY)
-		return false;
-
-	copyPath(outPath, maxOutPathSize, path);
+	bool ok = res == NFD_OKAY && copyPath(outPath, maxOutPathSize, path);
 	free(path);
-
-	return true;
+	return ok;
 }
 
 bool pickFolderDialog(const char* defaultPath, char* outPath, u32 maxOutPathSize)
@@ -119,13 +119,9 @@ bool pickFolderDialog(const char* defaultPath, char* outPath, u32 maxOutPathSize
 
 	inputEventClearQueue();
 
-	if (res != NFD_OKAY)
-		return false;
-
-	copyPath(outPath, maxOutPathSize, path);
+	bool ok = res == NFD_OKAY && copyPath(outPath, maxOutPathSize, path);
 	free(path);
-
-	return true;
+	return ok;
 }
 
 }

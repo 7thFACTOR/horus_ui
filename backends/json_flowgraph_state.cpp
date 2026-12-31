@@ -3,6 +3,7 @@
 #include <json/reader.h>
 #include <json/writer.h>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -77,10 +78,17 @@ static Json::Value pointToJson(const Point& point)
 
 static Point pointFromJson(const Json::Value& value, const Point& fallback)
 {
-	if (!value.isArray() || value.size() != 2)
+	if (!value.isArray() || value.size() != 2
+		|| !value[0].isNumeric() || !value[1].isNumeric())
 		return fallback;
 
-	return { value[0].asFloat(), value[1].asFloat() };
+	f32 x = value[0].asFloat();
+	f32 y = value[1].asFloat();
+
+	if (!std::isfinite(x) || !std::isfinite(y))
+		return fallback;
+
+	return { x, y };
 }
 
 static Json::Value colorToJson(const Color& color)
@@ -97,10 +105,18 @@ static Json::Value colorToJson(const Color& color)
 
 static Color colorFromJson(const Json::Value& value, const Color& fallback)
 {
-	if (!value.isArray() || value.size() != 4)
+	if (!value.isArray() || value.size() != 4
+		|| !value[0].isNumeric() || !value[1].isNumeric()
+		|| !value[2].isNumeric() || !value[3].isNumeric())
 		return fallback;
 
-	return { value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat() };
+	Color color{ value[0].asFloat(), value[1].asFloat(), value[2].asFloat(), value[3].asFloat() };
+
+	if (!std::isfinite(color.r) || !std::isfinite(color.g)
+		|| !std::isfinite(color.b) || !std::isfinite(color.a))
+		return fallback;
+
+	return color;
 }
 
 static const char* linkStyleToText(FlowGraphLinkStyle style)
@@ -189,7 +205,14 @@ static FlowGraphNode nodeFromJson(const Json::Value& value)
 	node.isGroup = value.get("isGroup", false).asBool();
 	node.collapsed = value.get("collapsed", false).asBool();
 	node.groupSize = pointFromJson(value["groupSize"], node.groupSize);
-	node.previewHeight = value.get("previewHeight", 0.0f).asFloat();
+
+	if (value.isMember("previewHeight") && value["previewHeight"].isNumeric())
+	{
+		f32 previewHeight = value["previewHeight"].asFloat();
+
+		if (std::isfinite(previewHeight) && previewHeight > 0.0f)
+			node.previewHeight = previewHeight;
+	}
 
 	const auto& inputs = value["inputs"];
 
@@ -357,7 +380,15 @@ bool flowGraphStateFromJson(FlowGraphState& state, const char* json)
 			links.clear();
 
 		loaded.pan = pointFromJson(root["pan"], loaded.pan);
-		loaded.zoom = (std::max)(0.001f, root.get("zoom", loaded.zoom).asFloat());
+
+		if (root.isMember("zoom"))
+		{
+			f32 zoom = root["zoom"].asFloat();
+
+			if (std::isfinite(zoom))
+				loaded.zoom = (std::max)(0.001f, zoom);
+		}
+
 		loaded.snapToGrid = root.get("snapToGrid", loaded.snapToGrid).asBool();
 		loaded.signalOneToOne = root.get("signalOneToOne", loaded.signalOneToOne).asBool();
 

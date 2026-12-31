@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include "context.h"
 #include "theme.h"
@@ -1175,6 +1176,15 @@ void dockNodeDeleteChildren(DockNodeId rootNodeId)
 
 void dockNodeSplit(DockNodeId nodeId, DockNodeSplitType splitType, f32 firstNodeSizeUnitPercent, DockNodeId* outNodeId1, DockNodeId* outNodeId2)
 {
+	if ((splitType != DockNodeSplitType::Top
+		&& splitType != DockNodeSplitType::Bottom
+		&& splitType != DockNodeSplitType::Left
+		&& splitType != DockNodeSplitType::Right)
+		|| !std::isfinite(firstNodeSizeUnitPercent))
+		return;
+
+	firstNodeSizeUnitPercent = std::clamp(firstNodeSizeUnitPercent, 0.0f, 1.0f);
+
 	auto nodeIter = ctx->docking.dockNodeIdsMap.find(nodeId);
 
 	if (nodeIter == ctx->docking.dockNodeIdsMap.end() || !nodeIter->second)
@@ -1282,6 +1292,9 @@ void dockNodeSetDockArea(DockNodeId nodeId)
 
 void dockNodeSetDockAreaByWindow(const char* windowId)
 {
+	if (!windowId)
+		return;
+
 	auto iter = ctx->docking.windows.find(windowId);
 
 	if (iter == ctx->docking.windows.end() || !iter->second || !iter->second->dockNode)
@@ -2385,6 +2398,9 @@ f32 sameLineSpacingGet()
 
 void scaleSet(f32 scale)
 {
+	if (!std::isfinite(scale) || scale <= 0.0f)
+		return;
+
 	ctx->scale = scale;
 
 	if (ctx->theme)
@@ -2769,7 +2785,12 @@ std::string colorToHex(const Color& color)
 {
 	auto clampToByte = [](float v) -> u8
 		{
-			v = std::clamp(v, 0.0f, 1.0f);
+			if (!(v > 0.0f))
+				return 0;
+
+			if (v >= 1.0f)
+				return 255;
+
 			return static_cast<u8>(v * 255.0f + 0.5f);
 		};
 
@@ -2799,6 +2820,15 @@ Color colorHsvToRgb(const Color& hsv)
 	f32 g = 0;
 	f32 b = 0;
 
+	if (!std::isfinite(h))
+		h = 0.0f;
+
+	if (!std::isfinite(s))
+		s = 0.0f;
+
+	if (!std::isfinite(v))
+		v = 0.0f;
+
 	if (s <= 0.0f)
 	{
 		// gray
@@ -2806,7 +2836,11 @@ Color colorHsvToRgb(const Color& hsv)
 		return Color(r, g, b, hsv.a);
 	}
 
-	h = std::fmod(h, 1.0f) * 6.0f;
+	h = std::fmod(h, 1.0f);
+	if (h < 0.0f)
+		h += 1.0f;
+
+	h *= 6.0f;
 	i32 i = (int)std::floor(h);
 	f32 f = h - i;
 

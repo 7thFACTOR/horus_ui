@@ -103,6 +103,9 @@ static DockNode* windowRestoreDockSlot(const DockingState::HiddenWindowSlot& slo
 
 bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage img)
 {
+	if (!id)
+		return false;
+
 	Window* wnd = nullptr;
 	auto iterWnd = ctx->docking.windows.find(id);
 	bool wasClosed = ctx->docking.hiddenWindows.count(id) > 0;
@@ -167,7 +170,7 @@ bool windowBegin(const char* id, const char* title, Rect* initialRect, HImage im
 			initialRect = &rememberedRect;
 		}
 
-		wnd = windowCreateInternal(id, parentNode, parentNode ? DockType::AsTab : DockType::None, title, initialRect, 0, img);
+		wnd = windowCreateInternal(id, parentNode, parentNode ? DockType::AsTab : DockType::None, title ? title : "", initialRect, 0, img);
 
 		if (!wnd)
 			return false;
@@ -297,6 +300,9 @@ void windowEnd()
 
 void windowSetVisible(const char* windowId, bool visible)
 {
+	if (!windowId)
+		return;
+
 	if (!visible)
 	{
 		// hiding is idempotent while the window waits for deferred deletion
@@ -499,6 +505,9 @@ void windowSetNextSize(f32 width, f32 height)
 
 void windowSetFocus(const char* windowId)
 {
+	if (!windowId)
+		return;
+
 	auto wndIter = ctx->docking.windows.find(windowId);
 
 	if (wndIter == ctx->docking.windows.end())
@@ -535,6 +544,9 @@ void windowSetFocus(const char* windowId)
 
 void windowDock(const char* windowId, const char* targetWindowId, DockType dockType, const Point* undockedWindowPos)
 {
+	if (!windowId)
+		return;
+
 	Window* wnd1 = nullptr;
 	Window* wnd2 = nullptr;
 
@@ -607,6 +619,9 @@ Rect windowGetClientRect()
 
 Rect windowGetClientRectByWindowId(const char* windowId)
 {
+	if (!windowId)
+		return {};
+
 	auto iter = ctx->docking.windows.find(windowId);
 
 	if (iter == ctx->docking.windows.end()) return {};

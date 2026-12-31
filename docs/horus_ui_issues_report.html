@@ -381,7 +381,7 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 676 remediated findings and 0 open findings from the latest audit pass (676 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 685 remediated findings and 0 open findings from the latest audit pass (685 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
       <span><strong>Date:</strong> December 29, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
@@ -389,7 +389,7 @@
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>676 issues fixed</strong> and <strong>0 open issues</strong> reported so far (676 total).</span>
+      <span><strong>685 issues fixed</strong> and <strong>0 open issues</strong> reported so far (685 total).</span>
     </div>
   </header>
 
@@ -6292,6 +6292,78 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "<code>renderDrawTextInBox()</code> and <code>rendererTextAtDraw()</code> record <code>Renderer::currentFont</code>, which is whatever font the last widget or popup happened to set. <code>rendererFontSet/Push/Pop()</code> are implemented in <code>custom_widget.cpp</code> but have no declarations or <code>HUI_API</code> exports in <code>horus.h</code>, so custom widget code cannot set the font explicitly. In the demo, custom-drawn text such as the drag/drop slot digits (0, 1, 2), file dialog preview path, and viewport label inherits an arbitrary font that changes when another widget/popup alters the current renderer font or clipping/visibility changes which text widgets emit <code>cmdSetFont</code>.",
     code: "renderDrawTextInBox(buf, r, HAlignType::Center, VAlignType::Center);\n// no public rendererFontSet/Push/Pop declaration; inherits renderer.currentFont",
     fix: "Expose <code>rendererFontSet()</code>/<code>rendererFontPush()</code>/<code>rendererFontPop()</code> in the public header with null handling, and push/pop the explicit theme normal font around custom-drawn demo text."
+  },
+  {
+    id: "HOR-678", sev: "medium", cat: "Docking & windows",
+    title: "dockNodeSplit accepts invalid split types and non-finite or out-of-range percentages",
+    file: "src/horus.cpp", lines: "1177-1191",
+    desc: "<code>dockNodeSplit()</code> validates only <code>nodeId</code>. An out-of-range <code>DockNodeSplitType</code> matches neither switch statement, so the original node's windows and children are cleared and two newly allocated nodes are left orphaned in the dock node map. A non-finite percentage produces NaN or zero rect sizes, and values outside 0..1 produce negative or oversized sibling rects.",
+    code: "if (nodeIter == ctx-&gt;docking.dockNodeIdsMap.end() || !nodeIter-&gt;second)\n    return;\nDockNode* newNode1 = new DockNode();\n// splitType and firstNodeSizeUnitPercent are never validated",
+    fix: "Validate <code>splitType</code> against the four supported directions and require a finite percentage before allocating nodes or mutating the tree, then clamp the percentage to [0,1]."
+  },
+  {
+    id: "HOR-679", sev: "medium", cat: "Core & utilities",
+    title: "scaleSet accepts non-positive or non-finite scale values, breaking layout and font rescale",
+    file: "src/horus.cpp, src/theme.cpp", lines: "2396-2408; theme:313-330",
+    desc: "<code>scaleSet()</code> stores any value directly into <code>ctx-&gt;scale</code>. Widgets divide by <code>ctx-&gt;scale</code> in measurement and layout paths, so zero yields infinities/NaN; negative and NaN scales propagate through layout math. <code>Theme::rescaleFonts()</code> also casts <code>size * scale</code> to <code>u32</code>, yielding a zero font face size when scale is zero or tiny.",
+    code: "void scaleSet(f32 scale) { ctx-&gt;scale = scale; if (ctx-&gt;theme) ctx-&gt;theme-&gt;rescaleFonts(scale); }\nu32 targetSize = (u32)(fontVar-&gt;size * scale);",
+    fix: "Ignore non-finite or non-positive scale values in <code>scaleSet()</code> and clamp/saturate each font's scaled face size within the valid u32 range, at least 1."
+  },
+  {
+    id: "HOR-680", sev: "medium", cat: "Backends",
+    title: "Native dialog copyPath truncates UTF-8 paths mid-codepoint and dereferences null buffers",
+    file: "backends/native_file_dialogs.cpp", lines: "42-125",
+    desc: "<code>copyPath()</code> calls <code>strlen(path)</code> and <code>memcpy(outPath, ...)</code> without null checks, and truncates to <code>maxOutPathSize - 1</code> bytes without backing off UTF-8 continuation bytes. A multi-byte filename near the destination limit becomes invalid UTF-8 and the dialog wrappers report success with a corrupted path. The save/pick wrappers also returned before freeing the NFD path on non-OK results.",
+    code: "size_t len = strlen(path);\nif (len &gt;= maxOutPathSize) len = maxOutPathSize - 1;\nmemcpy(outPath, path, len);\noutPath[len] = 0;",
+    fix: "Make <code>copyPath()</code> return false for null buffers/path, clear the output on failure, back off continuation bytes when truncating, and free the NFD path on every exit path."
+  },
+  {
+    id: "HOR-681", sev: "medium", cat: "Core & utilities",
+    title: "colorToHex converts NaN color channels to u8 with undefined behavior",
+    file: "src/horus.cpp", lines: "2781-2804",
+    desc: "<code>colorToHex()</code> uses <code>std::clamp(v, 0.0f, 1.0f)</code> before converting to <code>u8</code>. For a NaN channel clamp returns NaN, and converting NaN (or the NaN produced by adding 0.5) to an integer type is undefined behavior.",
+    code: "v = std::clamp(v, 0.0f, 1.0f);\nreturn static_cast&lt;u8&gt;(v * 255.0f + 0.5f);",
+    fix: "Handle NaN/non-positive values first, saturate values at or above 1 to 255, then round within range without converting out-of-range floats."
+  },
+  {
+    id: "HOR-682", sev: "medium", cat: "Core & utilities",
+    title: "colorHsvToRgb does not normalize negative hue and casts NaN hue to integer (UB)",
+    file: "src/horus.cpp", lines: "2811-2842",
+    desc: "Unlike <code>colorHueToRgb()</code>, <code>colorHsvToRgb()</code> passes the hue directly to <code>fmod(h, 1.0f) * 6.0f</code> without adding 1 when the remainder is negative, selecting the wrong color sector for negative hues. Non-finite hue, saturation or value inputs also propagate NaN, and <code>(int)std::floor(NaN)</code> is undefined behavior before the sector switch.",
+    code: "h = std::fmod(h, 1.0f) * 6.0f;\ni32 i = (int)std::floor(h);",
+    fix: "Treat non-finite channels as zero, wrap the hue into [0,1) before scaling to six sectors, and preserve the existing sector mapping."
+  },
+  {
+    id: "HOR-683", sev: "medium", cat: "Encoding",
+    title: "utf32To8 helpers dereference null output pointers and leave stale allocation outputs on failure",
+    file: "backends/utfcpp.cpp", lines: "32-125, 150-199",
+    desc: "<code>utf32To8()</code> writes through <code>*outUtf8Str</code> without checking <code>outUtf8Str</code> and returns false on conversion failure without clearing the caller's output pointer, so a reused or uninitialized output remains stale. Both <code>utf32To8NoAlloc()</code> overloads write to <code>outUtf8Str</code> whenever space is available without null checks, and the raw-pointer overload performs pointer arithmetic on <code>utf32Str</code> even when it is null and the size is nonzero.",
+    code: "*outUtf8Str = new char[chars.size() + 1];\n// no outUtf8Str / outUtf8Str / utf32Str validation in the no-alloc overloads",
+    fix: "Reject null output pointers, initialize allocation outputs to nullptr before conversion, clear bounded outputs on failure/empty input, and validate the raw input pointer before converting."
+  },
+  {
+    id: "HOR-684", sev: "medium", cat: "Backends",
+    title: "JSON flowgraph loader accepts non-finite geometry, zoom and preview values that corrupt layout",
+    file: "backends/json_flowgraph_state.cpp", lines: "79-120, 196-215, 382-390",
+    desc: "<code>pointFromJson()</code> calls <code>asFloat()</code> on any two-element array and returns the result without checking numeric type or finiteness, so JSON numbers such as <code>1e300</code> overflow to infinity in node positions, group sizes and pan. <code>colorFromJson()</code> has the same overflow problem for slot colors, <code>previewHeight</code> is copied as a signed float including negative/infinite values, and <code>zoom</code> is only clamped from below with <code>std::max</code> so a non-finite value can become the loaded zoom. These values feed rect/layout math and can poison all node positions and hit-testing.",
+    code: "return { value[0].asFloat(), value[1].asFloat() };\nloaded.zoom = (std::max)(0.001f, root.get(\"zoom\", loaded.zoom).asFloat());",
+    fix: "Require numeric finite point/color components, reject or clamp non-finite zoom and previewHeight values, and fall back to defaults for malformed arrays."
+  },
+  {
+    id: "HOR-685", sev: "medium", cat: "Widgets",
+    title: "viewportBegin and customWidgetBegin accept non-finite heights and negative implicit heights",
+    file: "src/viewport_widget.cpp, src/custom_widget.cpp", lines: "viewport:9-27; custom:13-31",
+    desc: "Both helpers only treat <code>height &lt;= 0</code> as auto-height, so NaN passes the condition unchanged and infinite values are accepted. The auto branch also computes remaining layout height without clamping it to zero, so a viewport or custom widget that starts past the layout bottom gets a negative height. <code>addWidget()</code> stores these values in widget rects and tries to push a negative/non-finite clip rect, breaking drawing and hit testing.",
+    code: "if (height <= 0)\n    height = (ctx-&gt;layout.height - (ctx-&gt;position.y - ctx-&gt;layout.savedPosition.y)) / ctx-&gt;scale;\naddWidget(height, false);",
+    fix: "Treat non-finite explicit heights as auto, clamp the computed implicit height to zero when the remaining layout height is negative/non-finite, and pass the cleaned value to addWidget/pushClipRect."
+  },
+  {
+    id: "HOR-686", sev: "medium", cat: "Docking & windows",
+    title: "Public window and docking helpers construct strings from null window ids or titles",
+    file: "src/window.cpp, src/horus.cpp", lines: "window:104-111, 301-311, 506-510, 545-553, 620-625; horus:1293-1299",
+    desc: "Several public functions pass caller-supplied <code>const char*</code> ids straight to <code>std::unordered_map&lt;std::string,...&gt;::find/count</code> or to <code>windowCreateInternal()</code>'s <code>const std::string&amp;</code> parameter. Calling <code>windowBegin()</code>, <code>windowSetVisible()</code>, <code>windowSetFocus()</code>, <code>windowDock()</code>, <code>windowGetClientRectByWindowId()</code>, or <code>dockNodeSetDockAreaByWindow()</code> with a null id constructs a <code>std::string</code> from a null pointer (undefined behavior/crash), while <code>windowIsVisible()</code> already guards null. A null window title is also passed to <code>windowCreateInternal()</code> on first creation.",
+    code: "auto iter = ctx-&gt;docking.windows.find(windowId);\nwindowCreateInternal(id, parentNode, ..., title, ...);",
+    fix: "Guard all nullable id/title inputs before map lookups and string construction: return early/false/empty for null ids and substitute an empty title when creating windows."
   }
 ];
 
@@ -6971,7 +7043,16 @@ const FIXED_NOTES = {
   "HOR-674": "Flowgraph, animation editor, sequencer and perf profiler ignore zero/non-finite wheel.y and sanitize zoomStep/wheelZoomStep to a positive finite fallback in wheel and ZoomOut action paths.",
   "HOR-675": "Custom file dialog navigation normalizes backslashes to forward slashes before storing currentPath, keeping breadcrumbs and target joining consistent.",
   "HOR-676": "boxBegin clamps inner layout width and stored box width to non-negative values when the parent is narrower than its borders/padding.",
-  "HOR-677": "rendererFontSet/Push/Pop are declared/exported with null handling and the demo explicitly pushes/pops the normal font around custom-drawn text."
+  "HOR-677": "rendererFontSet/Push/Pop are declared/exported with null handling and the demo explicitly pushes/pops the normal font around custom-drawn text.",
+  "HOR-678": "dockNodeSplit validates the split direction and finite percentage before allocating nodes or mutating the tree, and clamps the percentage to [0,1].",
+  "HOR-679": "scaleSet ignores non-finite or non-positive scales, and Theme::rescaleFonts clamps/saturates the scaled font face size to the valid u32 range with a minimum of 1.",
+  "HOR-680": "copyPath validates null arguments, clears the destination on failure, avoids splitting UTF-8 code points when truncating, and all dialog wrappers free the NFD path on every exit path.",
+  "HOR-681": "colorToHex handles NaN/non-positive values, saturates channels at 1 to 255, and only rounds values that are safe to convert to u8.",
+  "HOR-682": "colorHsvToRgb resets non-finite channels to zero and wraps negative/out-of-range hue into [0,1) before sector selection.",
+  "HOR-683": "utf32To8 rejects null output pointers and initializes allocations to nullptr on failure; both no-alloc overloads validate output/input pointers and clear output on failure.",
+  "HOR-684": "JSON flowgraph point/color parsing requires numeric finite components, previewHeight accepts only finite positive values, and zoom ignores non-finite values.",
+  "HOR-685": "viewportBegin and customWidgetBegin treat non-finite heights as auto and clamp negative/non-finite implicit heights to zero before addWidget and clip push.",
+  "HOR-686": "Window/docking APIs guard null window ids before map lookups and string construction, and windowBegin substitutes an empty title when title is null."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
