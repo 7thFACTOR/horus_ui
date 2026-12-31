@@ -130,7 +130,15 @@ static void customFileDialogRelist(CustomFileDialogState& state, CustomFileDialo
 
 static void customFileDialogNavigate(CustomFileDialogState& state, const std::string& path)
 {
-	state.currentPath = path.empty() ? "/" : path;
+	std::string normalizedPath = path;
+
+	for (char& c : normalizedPath)
+	{
+		if (c == '\\')
+			c = '/';
+	}
+
+	state.currentPath = normalizedPath.empty() ? "/" : normalizedPath;
 	state.selectedIndex = -1;
 	state.scrollPos.y = 0;
 	state.needsListing = true;

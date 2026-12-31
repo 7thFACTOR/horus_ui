@@ -1215,7 +1215,20 @@ void plot3dEnd()
 	Rect content = outerRect.contract(padding);
 
 	if (content.width < 1.0f || content.height < 1.0f)
+	{
+		state.hovered = false;
+		state.mouseInPlot = false;
+		state.mousePositionValid = false;
+		state.dragMode = Plot3DWidgetState::DragMode::None;
+
+		if (ctx->widget.captureId == build.id)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
+
 		return;
+	}
 
 	bool noTitle = has(build.flags, Plot3DFlags::NoTitle) || build.title.empty();
 	f32 topBand = noTitle ? 0.0f : settings.titleHeight * scale;
@@ -1322,9 +1335,11 @@ void plot3dEnd()
 			setCursor(MouseCursorType::SizeAll);
 
 		if (event.type == InputEvent::Type::MouseWheel && mouseInPlot
-			&& !has(build.flags, Plot3DFlags::NoZoom))
+			&& !has(build.flags, Plot3DFlags::NoZoom)
+			&& event.mouse.wheel.y != 0.0f && std::isfinite(event.mouse.wheel.y))
 		{
-			f32 factor = event.mouse.wheel.y > 0.0f ? 1.0f / settings.zoomStep : settings.zoomStep;
+			f32 zoomStep = (std::isfinite(settings.zoomStep) && settings.zoomStep > 0.0f) ? settings.zoomStep : 1.0f;
+			f32 factor = event.mouse.wheel.y > 0.0f ? 1.0f / zoomStep : zoomStep;
 
 			state.zoom = std::max(settings.minZoom, std::min(settings.maxZoom, state.zoom * factor));
 			consumed = true;

@@ -695,19 +695,24 @@ static bool comboSliderInternal(bool isInt, f32* floatValue, i32* intValue, f32 
 					percentFilled = getPercentFilled();
 			}
 			else
-			if (useRange)
 			{
-				ctx->comboSlider.currentValue += deltaValue * stepsPerPixel;
-				clampValue(ctx->comboSlider.currentValue, minVal, maxVal);
-				ctx->widget.changeEnded = true;
-				percentFilled = maxVal != minVal ? 1.0f - (maxVal - ctx->comboSlider.currentValue) / (maxVal - minVal) : 0.0f;
-				value.setFloat(ctx->comboSlider.currentValue);
-			}
-			else
-			{
-				ctx->comboSlider.currentValue += deltaValue * stepsPerPixel;
-				ctx->widget.changeEnded = true;
-				value.setFloat(ctx->comboSlider.currentValue);
+				f32 oldValue = value.getFloat();
+
+				if (useRange)
+				{
+					ctx->comboSlider.currentValue += deltaValue * stepsPerPixel;
+					clampValue(ctx->comboSlider.currentValue, minVal, maxVal);
+					percentFilled = maxVal != minVal ? 1.0f - (maxVal - ctx->comboSlider.currentValue) / (maxVal - minVal) : 0.0f;
+					value.setFloat(ctx->comboSlider.currentValue);
+				}
+				else
+				{
+					ctx->comboSlider.currentValue += deltaValue * stepsPerPixel;
+					value.setFloat(ctx->comboSlider.currentValue);
+				}
+
+				if (value.getFloat() != oldValue)
+					ctx->widget.changeEnded = true;
 			}
 
 			if (ctx->lastHoveredNativeWindow)

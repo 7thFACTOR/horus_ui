@@ -1,5 +1,6 @@
 #include <float.h>
 #include <math.h>
+#include <cmath>
 #include <stdio.h>
 #include <algorithm>
 #include "context.h"
@@ -1646,11 +1647,13 @@ bool animationEditor(const char* id, AnimationEditorState* state, f32 height)
 
 	if (!disabled)
 	{
-		if (!consumed && mouseInAnimationEditor && event.type == InputEvent::Type::MouseWheel)
+		if (!consumed && mouseInAnimationEditor && event.type == InputEvent::Type::MouseWheel
+			&& event.mouse.wheel.y != 0.0f && std::isfinite(event.mouse.wheel.y))
 		{
 			if (canvasRect.contains(mouse) || rulerRect.contains(mouse))
 			{
-				f32 factor = event.mouse.wheel.y > 0.0f ? animationEditorSettings.zoomStep : 1.0f / animationEditorSettings.zoomStep;
+				f32 zoomStep = (std::isfinite(animationEditorSettings.zoomStep) && animationEditorSettings.zoomStep > 0.0f) ? animationEditorSettings.zoomStep : 1.0f;
+				f32 factor = event.mouse.wheel.y > 0.0f ? zoomStep : 1.0f / zoomStep;
 
 				animationEditorZoom(*state, animationEditorSettings, plotRect, factor, mouse.x);
 
@@ -3554,7 +3557,8 @@ bool animationEditorAction(AnimationEditorState* state, AnimationEditorAction ac
 			}
 			else
 			{
-				f32 factor = action == AnimationEditorAction::ZoomOut ? 1.0f / settings.zoomStep : settings.zoomStep;
+				f32 zoomStep = (std::isfinite(settings.zoomStep) && settings.zoomStep > 0.0f) ? settings.zoomStep : 1.0f;
+				f32 factor = action == AnimationEditorAction::ZoomOut ? 1.0f / zoomStep : zoomStep;
 
 				animationEditorZoom(*state, settings, viewRect, factor, viewRect.x + viewRect.width * 0.5f);
 			}

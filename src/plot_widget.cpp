@@ -1232,7 +1232,19 @@ void plotEnd()
 	Rect content = outerRect.contract(padding);
 
 	if (content.width < 1.0f || content.height < 1.0f)
+	{
+		state.hovered = false;
+		state.mouseInPlot = false;
+		state.dragging = false;
+
+		if (ctx->widget.captureId == build.id)
+		{
+			ctx->widget.captureId = 0;
+			windowReleaseCapture();
+		}
+
 		return;
+	}
 
 	bool xOpposite = has(build.xFlags, PlotAxisFlags::Opposite);
 	bool yOpposite = has(build.yFlags, PlotAxisFlags::Opposite);
@@ -1444,11 +1456,13 @@ void plotEnd()
 		}
 
 		if (event.type == InputEvent::Type::MouseWheel && mouseInPlot
-			&& !has(build.flags, PlotFlags::NoZoom))
+			&& !has(build.flags, PlotFlags::NoZoom)
+			&& event.mouse.wheel.y != 0.0f && std::isfinite(event.mouse.wheel.y))
 		{
 			bool shiftOnly = has(event.mouse.modifiers, KeyModifiers::Shift);
 			bool controlOnly = has(event.mouse.modifiers, KeyModifiers::Control);
-			f32 factor = event.mouse.wheel.y > 0.0f ? 1.0f / settings.zoomStep : settings.zoomStep;
+			f32 zoomStep = (std::isfinite(settings.zoomStep) && settings.zoomStep > 0.0f) ? settings.zoomStep : 1.0f;
+			f32 factor = event.mouse.wheel.y > 0.0f ? 1.0f / zoomStep : zoomStep;
 			f32 mx = state.mousePlotPosition.x;
 			f32 my = state.mousePlotPosition.y;
 

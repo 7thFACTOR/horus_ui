@@ -32,7 +32,8 @@ void customWidgetEnd()
 
 void rendererFontSet(HFont font)
 {
-	HUI_ASSERT(font);
+	if (!font)
+		return;
 
 	ctx->renderer.cmdSetFont((Font*)font);
 }
@@ -45,10 +46,11 @@ void rendererFontPush(HFont font)
 
 void rendererFontPop()
 {
-	if (ctx->rendererFontStack.size())
+	if (!ctx->rendererFontStack.empty())
 	{
-		rendererFontSet(ctx->rendererFontStack.back());
+		HFont font = ctx->rendererFontStack.back();
 		ctx->rendererFontStack.pop_back();
+		rendererFontSet(font);
 	}
 }
 

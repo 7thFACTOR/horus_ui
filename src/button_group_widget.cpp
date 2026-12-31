@@ -86,8 +86,13 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 			auto& elem = i == 0 ? leftElem : i == count - 1 ? rightElem : middleElem;
 			auto& state = elem.normalState();
 			Font* stateFont = fontGetCurrent(state.font);
-			const char* labelText = labels[i] ? labels[i] : "";
-			f32 textWidth = stateFont ? stateFont->computeTextSize(labelText).width / ctx->scale : 0.0f;
+			std::string labelText = labels[i] ? labels[i] : "";
+			size_t idStart = labelText.find("##");
+
+			if (idStart != std::string::npos)
+				labelText.resize(idStart);
+
+			f32 textWidth = stateFont ? stateFont->computeTextSize(labelText.c_str()).width / ctx->scale : 0.0f;
 			f32 segWidth = textWidth + (state.border + labelSideSpacing) * 2.0f;
 			segmentWidths[i] = segWidth;
 			totalWidth += segWidth;
@@ -192,7 +197,7 @@ bool buttonGroup(const char* id, const char** labels, u32 count, u32* currentInd
 		ctx->renderer.cmdDrawImageBordered(image, elemState->border, ctx->widget.rect, ctx->scale);
 
 		Font* elemFont = fontGetCurrent(elemState->font);
-		const char* labelText = labels[i] ? labels[i] : "";
+		const char* labelText = ctx->widgetLabel.c_str();
 
 		// draw text shadow first (for embossed/Win95 disabled button look)
 		if (elemFont && elemState->textShadow.enabled)

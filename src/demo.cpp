@@ -1396,7 +1396,15 @@ static void demoCustomFileDialogPreview(const char* path, const Rect& previewRec
 	renderDrawSolidRectangle(previewRect);
 	
 	renderSetColor(Color::white);
+	HFont previewFont = themeFontGet("normal");
+
+	if (previewFont)
+		rendererFontPush(previewFont);
+
 	renderDrawTextInBox(path, previewRect, HAlignType::Center, VAlignType::Center);
+
+	if (previewFont)
+		rendererFontPop();
 }
 
 static void demoInitAnimationEditor(AnimationEditorState& state)
@@ -3279,7 +3287,15 @@ void showDemo()
 			char buf[4];
 			snprintf(buf, sizeof(buf), "%d", i);
 			renderSetColor(Color::fromU8(255, 255, 255));
+			HFont slotFont = themeFontGet("normal");
+
+			if (slotFont)
+				rendererFontPush(slotFont);
+
 			renderDrawTextInBox(buf, r, HAlignType::Center, VAlignType::Center);
+
+			if (slotFont)
+				rendererFontPop();
 
 			customWidgetEnd();
 
@@ -7104,7 +7120,16 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 		Rect vprect = viewportBegin("##demoViewport", 100);
 		// in a real app, you'd use vprect to draw your 3D scene/etc. (window coordinates)
 		renderDrawSolidRectangle(vprect);
+		HFont viewportFont = themeFontGet("normal");
+
+		if (viewportFont)
+			rendererFontPush(viewportFont);
+
 		renderDrawTextInBox("Custom Viewport Content", vprect, HAlignType::Center, VAlignType::Center);
+
+		if (viewportFont)
+			rendererFontPop();
+
 		viewportEnd();
 		widgetPopDisabled();
 		expandableEnd();

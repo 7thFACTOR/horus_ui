@@ -1338,6 +1338,9 @@ const char* themeGetUserSetting(HTheme theme, const char* name)
 
 HImage themeAddImage(HTheme theme, const char* id, const ImageData& imgData)
 {
+	if (!theme || !id)
+		return nullptr;
+
 	Theme* themePtr = (Theme*)theme;
 	ImageId nid = hashString(id);
 
@@ -1371,6 +1374,9 @@ HImage themeAddImage(HTheme theme, const char* id, const ImageData& imgData)
 
 HImage themeGetImage(HTheme theme, const char* id)
 {
+	if (!theme || !id)
+		return nullptr;
+
 	Theme* themePtr = (Theme*)theme;
 
 	auto iter = themePtr->images.find(hashString(id));
@@ -1720,6 +1726,11 @@ void themeSetWidgetElement(
 	HUI_ASSERT(theme);
 	HUI_ASSERT(styleName);
 
+	if (!theme || !styleName
+		|| (u32)elementId >= (u32)WidgetElementId::Count
+		|| (u32)widgetStateType >= (u32)WidgetStateType::Count)
+		return;
+
 	Theme* themePtr = (Theme*)theme;
 	u32 stateIndex = (u32)widgetStateType;
 
@@ -1742,6 +1753,10 @@ void themeSetUserWidgetElement(
 	const WidgetElementInfo& elementInfo,
 	const char* styleName)
 {
+	if (!theme || !userElementName || !styleName
+		|| (u32)widgetStateType >= (u32)WidgetStateType::Count)
+		return;
+
 	Theme* themePtr = (Theme*)theme;
 	u32 stateIndex = (u32)widgetStateType;
 
@@ -1801,6 +1816,9 @@ ImageData themeGetAtlasImageData()
 {
 	ImageData img;
 
+	if (!ctx || !ctx->theme)
+		return img;
+
 	img.width = ctx->theme->atlas.width;
 	img.height = ctx->theme->atlas.height;
 	img.pixels = ctx->theme->atlas.atlasImageData.data();
@@ -1810,12 +1828,15 @@ ImageData themeGetAtlasImageData()
 
 void themeSetAtlasTexture(HTexture texture)
 {
+	if (!ctx || !ctx->theme)
+		return;
+
 	ctx->theme->texture = texture;
 }
 
 HTexture themeGetAtlasTexture()
 {
-	return ctx->theme->texture;
+	return ctx && ctx->theme ? ctx->theme->texture : nullptr;
 }
 
 void themeDestroy(HTheme theme)
@@ -1854,6 +1875,12 @@ void themeDestroy(HTheme theme)
 void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName)
 {
 	outInfo = {};
+
+	if (!ctx || !ctx->theme || !styleName
+		|| (u32)elementId >= (u32)WidgetElementId::Count
+		|| (u32)state >= (u32)WidgetStateType::Count)
+		return;
+
 	auto& elemState = ctx->theme->elements[(u32)elementId].getStyleState(styleName, state);
 
 	outInfo.border = elemState.border;
@@ -1869,9 +1896,14 @@ void themeGetWidgetElementInfo(WidgetElementId elementId, WidgetStateType state,
 void themeGetUserWidgetElementInfo(const char* userElementName, WidgetStateType state, WidgetElementInfo& outInfo, const char* styleName)
 {
 	outInfo = {};
+
+	if (!ctx || !ctx->theme || !userElementName || !styleName
+		|| (u32)state >= (u32)WidgetStateType::Count)
+		return;
+
 	auto iter = ctx->theme->userElements.find(userElementName);
 
-	if (iter == ctx->theme->userElements.end())
+	if (iter == ctx->theme->userElements.end() || !iter->second)
 		return;
 
 	auto& elemState = iter->second->getStyleState(styleName, state);
@@ -1888,6 +1920,10 @@ void themeGetUserWidgetElementInfo(const char* userElementName, WidgetStateType 
 
 void themeSetWidgetElementParameter(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* paramValue)
 {
+	if (!theme || !styleName || !paramName || !paramValue
+		|| (u32)elementId >= (u32)WidgetElementId::Count)
+		return;
+
 	auto& style = ((Theme*)theme)->elements[(int)elementId].styles[styleName];
 	style.parameters[paramName] = paramValue;
 	style.cachedFloatParameters.erase(paramName);
@@ -1896,6 +1932,10 @@ void themeSetWidgetElementParameter(HTheme theme, WidgetElementId elementId, con
 
 const char* themeGetWidgetElementParameterString(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const char* defaultValue)
 {
+	if (!theme || !styleName || !paramName
+		|| (u32)elementId >= (u32)WidgetElementId::Count)
+		return defaultValue;
+
 	auto& style = ((Theme*)theme)->elements[(int)elementId].styles[styleName];
 
 	auto iter = style.parameters.find(paramName);
@@ -1908,6 +1948,10 @@ const char* themeGetWidgetElementParameterString(HTheme theme, WidgetElementId e
 
 f32 themeGetWidgetElementParameterFloat(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, f32 defaultValue)
 {
+	if (!theme || !styleName || !paramName
+		|| (u32)elementId >= (u32)WidgetElementId::Count)
+		return defaultValue;
+
 	auto& style = ((Theme*)theme)->elements[(int)elementId].styles[styleName];
 
 	return style.getParameter(paramName, defaultValue);
@@ -1915,6 +1959,10 @@ f32 themeGetWidgetElementParameterFloat(HTheme theme, WidgetElementId elementId,
 
 Color themeGetWidgetElementParameterColor(HTheme theme, WidgetElementId elementId, const char* styleName, const char* paramName, const Color& defaultValue)
 {
+	if (!theme || !styleName || !paramName
+		|| (u32)elementId >= (u32)WidgetElementId::Count)
+		return defaultValue;
+
 	auto& style = ((Theme*)theme)->elements[(int)elementId].styles[styleName];
 
 	return style.getColorParameter(paramName, defaultValue);
@@ -1922,6 +1970,9 @@ Color themeGetWidgetElementParameterColor(HTheme theme, WidgetElementId elementI
 
 void themeSetUserWidgetElementParameter(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* paramValue)
 {
+	if (!theme || !userElementName || !styleName || !paramName || !paramValue)
+		return;
+
 	auto themePtr = ((Theme*)theme);
 
 	if (themePtr->userElements.find(userElementName) == themePtr->userElements.end())
@@ -1937,7 +1988,7 @@ void themeSetUserWidgetElementParameter(HTheme theme, const char* userElementNam
 
 const char* themeGetUserWidgetElementParameterString(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const char* defaultValue)
 {
-	if (!theme)
+	if (!theme || !userElementName || !styleName || !paramName)
 		return defaultValue;
 
 	auto themePtr = (Theme*)theme;
@@ -1961,7 +2012,7 @@ const char* themeGetUserWidgetElementParameterString(HTheme theme, const char* u
 
 f32 themeGetUserWidgetElementParameterFloat(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, f32 defaultValue)
 {
-	if (!theme)
+	if (!theme || !userElementName || !styleName || !paramName)
 		return defaultValue;
 
 	auto themePtr = (Theme*)theme;
@@ -1980,7 +2031,7 @@ f32 themeGetUserWidgetElementParameterFloat(HTheme theme, const char* userElemen
 
 Color themeGetUserWidgetElementParameterColor(HTheme theme, const char* userElementName, const char* styleName, const char* paramName, const Color& defaultValue)
 {
-	if (!theme)
+	if (!theme || !userElementName || !styleName || !paramName)
 		return defaultValue;
 
 	auto themePtr = (Theme*)theme;
@@ -1999,6 +2050,9 @@ Color themeGetUserWidgetElementParameterColor(HTheme theme, const char* userElem
 
 HFont themeFontCreate(HTheme theme, const char* name, const char* fontFilename, u32 faceSize)
 {
+	if (!theme || !name || !fontFilename)
+		return nullptr;
+
 	Theme* themePtr = (Theme*)theme;
 	auto fnt = (HFont)themePtr->createFont(name, fontFilename, faceSize);
 
@@ -2007,6 +2061,9 @@ HFont themeFontCreate(HTheme theme, const char* name, const char* fontFilename, 
 
 void themeFontDestroy(HTheme theme, HFont font)
 {
+	if (!theme || !font)
+		return;
+
 	Theme* themePtr = (Theme*)theme;
 
 	themePtr->deleteFont((Font*)font);
@@ -2014,6 +2071,9 @@ void themeFontDestroy(HTheme theme, HFont font)
 
 HFont themeFontGetFromTheme(HTheme theme, const char* themeFontName)
 {
+	if (!theme || !themeFontName)
+		return nullptr;
+
 	Theme* themePtr = (Theme*)theme;
 
 	return themePtr->getFont(themeFontName);

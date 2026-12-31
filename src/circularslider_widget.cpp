@@ -21,6 +21,12 @@ bool circularSliderFloat(const char* label, f32* value, f32 minVal, f32 maxVal, 
 	if (!value)
 		return false;
 
+	if (!std::isfinite(step))
+		step = 0.0f;
+
+	if (!std::isfinite(fineStepDivideFactor) || fineStepDivideFactor <= 0.0f)
+		fineStepDivideFactor = 1.0f;
+
 	if (*value < minVal)
 	{
 		*value = minVal;

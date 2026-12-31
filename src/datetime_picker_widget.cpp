@@ -514,6 +514,9 @@ bool dateTimePickerPopup(const char* id, DateTime* inOutDateTime, DateTimePicker
 	wbs.lastUsedFrame = ctx->frameCount;
 	bool& popupOpen = wbs.value;
 
+	if (ctx->widget.disabled && popupOpen)
+		popupOpen = false;
+
 	if (ctx->widget.clicked && !popupOpen)
 	{
 		popupOpen = true;

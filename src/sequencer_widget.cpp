@@ -1,5 +1,6 @@
 #include <float.h>
 #include <math.h>
+#include <cmath>
 #include <stdio.h>
 #include <algorithm>
 #include "context.h"
@@ -1574,11 +1575,13 @@ bool sequencer(const char* id, SequencerState* state, f32 height)
 			consumed = true;
 		}
 
-		if (!consumed && mouseInSequencer && event.type == InputEvent::Type::MouseWheel)
+		if (!consumed && mouseInSequencer && event.type == InputEvent::Type::MouseWheel
+			&& event.mouse.wheel.y != 0.0f && std::isfinite(event.mouse.wheel.y))
 		{
 			if (canvasRect.contains(mouse) || rulerRect.contains(mouse))
 			{
-				f32 factor = event.mouse.wheel.y > 0.0f ? sequencerSettings.zoomStep : 1.0f / sequencerSettings.zoomStep;
+				f32 zoomStep = (std::isfinite(sequencerSettings.zoomStep) && sequencerSettings.zoomStep > 0.0f) ? sequencerSettings.zoomStep : 1.0f;
+				f32 factor = event.mouse.wheel.y > 0.0f ? zoomStep : 1.0f / zoomStep;
 
 				sequencerZoom(*state, sequencerSettings, canvasRect, factor, mouse.x);
 				sequencerClampView(*state, canvasRect, sequencerSettings);
@@ -2776,7 +2779,8 @@ bool sequencerAction(SequencerState* state, SequencerAction action, f32 viewWidt
 			}
 			else
 			{
-				f32 factor = action == SequencerAction::ZoomOut ? 1.0f / settings.zoomStep : settings.zoomStep;
+				f32 zoomStep = (std::isfinite(settings.zoomStep) && settings.zoomStep > 0.0f) ? settings.zoomStep : 1.0f;
+				f32 factor = action == SequencerAction::ZoomOut ? 1.0f / zoomStep : zoomStep;
 
 				sequencerZoom(*state, settings, viewRect, factor, viewRect.x + viewRect.width * 0.5f);
 			}

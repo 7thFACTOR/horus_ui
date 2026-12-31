@@ -381,7 +381,7 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 662 remediated findings and 0 open findings from the latest audit pass (662 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 676 remediated findings and 0 open findings from the latest audit pass (676 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
       <span><strong>Date:</strong> December 29, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
@@ -389,7 +389,7 @@
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>662 issues fixed</strong> and <strong>0 open issues</strong> reported so far (662 total).</span>
+      <span><strong>676 issues fixed</strong> and <strong>0 open issues</strong> reported so far (676 total).</span>
     </div>
   </header>
 
@@ -6180,6 +6180,118 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "The find bar popup is opened with <code>PopupFlags::SameLayer | PopupFlags::LayerOnMouseInside</code>. While that popup is active, if the pointer moves inside its rect, <code>frameBegin()</code> pre-increments <code>maxLayerIndex</code> for the popup; the markdown widget itself is drawn on layer 0, so <code>ctx-&gt;isActiveLayer()</code> returns false. The find-bar render condition requires <code>ctx-&gt;isActiveLayer()</code>, so it stops calling <code>popupBegin()</code> as soon as the mouse enters the find bar; <code>frameEnd()</code> then drops the popup, preventing interaction with its text input/buttons.",
     code: "if (state.findOpen &amp;&amp; ctx-&gt;widget.visible &amp;&amp; !ctx-&gt;widget.disabled &amp;&amp; ctx-&gt;isActiveLayer())\n{\n    popupBegin(popupId.c_str(), barWidth, PopupFlags::SameLayer | PopupFlags::LayerOnMouseInside, ...);\n}",
     fix: "Do not gate the owner's own <code>LayerOnMouseInside</code> popup on the widget being on the active layer; require enabled/visible owner state and let <code>popupBegin()</code>/popup stack handle layering, as the other popup-owning widgets do."
+  },
+  {
+    id: "HOR-664", sev: "medium", cat: "Popups",
+    title: "dateTimePickerPopup keeps an open popup interactive after the picker widget becomes disabled",
+    file: "src/datetime_picker_widget.cpp", lines: "505-545",
+    desc: "<code>dateTimePickerPopup()</code> stores its open state in <code>ctx-&gt;widgetBools[pickerId]</code>, and unlike the dropdown, color picker popup and custom file dialog fixes in HOR-662 it never clears that state when <code>ctx-&gt;widget.disabled</code> is set. <code>addWidget()</code> consumes <code>widgetSetNextDisabled()</code> into <code>ctx-&gt;widget.disabled</code> and clears <code>nextDisabled</code>, so the later <code>popupBegin()</code> reads <code>widgetGetDisabled() == false</code> and renders an enabled date/time picker popup even though the owning button is disabled.",
+    code: "if (ctx-&gt;widget.clicked &amp;&amp; !popupOpen) { popupOpen = true; ... }\nif (popupOpen) { popupBegin(popupId, ...); ... dateTimePicker(...); } // no disabled check",
+    fix: "Clear <code>popupOpen</code> before opening or rendering the popup when <code>ctx-&gt;widget.disabled</code> is true so the popup is dropped and its controls are no longer interactive."
+  },
+  {
+    id: "HOR-665", sev: "medium", cat: "Popups",
+    title: "Overlay toolbar dropdown popup remains open and interactive when its element is disabled",
+    file: "src/overlay_toolbar_widget.cpp", lines: "695-715, 1514-1531",
+    desc: "<code>processToolbarElement()</code> mirrors <code>e-&gt;enabled</code> into <code>ctx-&gt;widget.disabled</code> and runs <code>buttonBehavior()</code>, but leaves <code>toolbar-&gt;openDropdownId</code> set when a disabled dropdown element already had its popup open. The main draw loop still assigns <code>openDropdownElement</code> for that id and calls <code>drawToolbarDropdownPopup()</code>; <code>popupBegin()</code> checks <code>widgetGetDisabled()</code> only (nextDisabled/disabledNesting) and renders an enabled popup with interactive selectable rows.",
+    code: "if (e-&gt;type == OverlayToolbarElementType::Dropdown &amp;&amp; ctx-&gt;widget.clicked) { toolbar-&gt;openDropdownId = e-&gt;id; }\n...\nif (!toolbar-&gt;dragging &amp;&amp; e.type == Dropdown &amp;&amp; toolbar-&gt;openDropdownId == e.id) openDropdownElement = &amp;e;",
+    fix: "When a dropdown element is disabled while it is the open dropdown, clear <code>openDropdownId</code>/<code>openDropdownRect</code> before the popup is drawn so the popup is dropped automatically."
+  },
+  {
+    id: "HOR-666", sev: "medium", cat: "Widgets",
+    title: "Flowgraph create menu, rename editor and active drag/capture survive disabling via widgetSetNextDisabled",
+    file: "src/flowgraph_widget.cpp", lines: "999-1006, 1379-1392, 2553-2600, 2681-2745",
+    desc: "<code>flowgraph()</code> reads <code>widgetDisabled</code> after <code>addWidget()</code> consumes <code>widgetSetNextDisabled()</code>, which clears <code>nextDisabled</code>. The later <code>if (runtime.createMenuOpen)</code> block still calls <code>popupBegin()</code> where <code>widgetGetDisabled()</code> is false, the rename block still renders and edits an enabled <code>textInput()</code>, and an active drag keeps its capture until a MouseUp or focus loss occurs. A disabled flowgraph can therefore retain an interactive create popup/rename field and stuck capture.",
+    code: "bool widgetDisabled = ctx-&gt;widget.disabled; // nextDisabled already cleared by addWidget\n...\nif (runtime.createMenuOpen) { popupBegin(createMenuId, ...); ... } // not gated by widgetDisabled\nif (runtime.editingNode &gt;= 0 ...) { textInput(renameInputId, ...); } // not gated by widgetDisabled",
+    fix: "When <code>widgetDisabled</code> is true, close the create menu, cancel any rename editing state, cancel active drag/link state and release owned capture before processing input or drawing the popup."
+  },
+  {
+    id: "HOR-667", sev: "medium", cat: "Widgets",
+    title: "ButtonGroup measures and draws raw labels including ## and ### ID suffixes",
+    file: "src/button_group_widget.cpp", lines: "82-92, 183-205",
+    desc: "<code>buttonGroup()</code> calls <code>ctx-&gt;setLabelAndId(labels[i])</code> for each segment, so segment labels support the library's <code>##</code>/<code>###</code> id suffix syntax, but natural-width measurement measures the raw <code>labels[i]</code> string and rendering draws raw <code>labels[i]</code> instead of the parsed <code>ctx-&gt;widgetLabel</code>. An explicit id suffix remains visible in the button text and inflates its width.",
+    code: "const char* labelText = labels[i] ? labels[i] : \"\";\nf32 textWidth = stateFont ? stateFont-&gt;computeTextSize(labelText).width / ctx-&gt;scale : 0.0f;\n...\nctx-&gt;setLabelAndId(labels[i]);\nconst char* labelText = labels[i] ? labels[i] : \"\";",
+    fix: "Strip the first <code>##</code> suffix before measuring label widths and draw <code>ctx-&gt;widgetLabel.c_str()</code> after <code>setLabelAndId()</code>, matching other widgets."
+  },
+  {
+    id: "HOR-668", sev: "low", cat: "Backends",
+    title: "SDL3 keypad minus maps to KeyCode::Minus instead of KeyCode::Subtract",
+    file: "backends/sdl3_input.cpp", lines: "210-215",
+    desc: "<code>fromSdlKey()</code> maps <code>SDLK_KP_MINUS</code> to <code>KeyCode::Minus</code>, duplicating the main keyboard minus key. The matching <code>KeyCode::Subtract</code> enum value is never produced by the SDL3 backend, so applications listening for keypad minus via <code>Subtract</code> never receive it while keypad presses are reported as <code>Minus</code>.",
+    code: "case SDLK_KP_MINUS: key = KeyCode::Minus; break;",
+    fix: "Map <code>SDLK_KP_MINUS</code> to <code>KeyCode::Subtract</code>, consistent with the separate keypad Add/Multiply/Divide/Decimal mappings."
+  },
+  {
+    id: "HOR-669", sev: "medium", cat: "Widgets",
+    title: "circularSliderFloat divides by zero or non-finite fineStepDivideFactor and step, producing NaN values",
+    file: "src/circularslider_widget.cpp", lines: "18-30, 95-110",
+    desc: "<code>circularSliderFloat()</code> accepts caller-provided <code>step</code> and <code>fineStepDivideFactor</code> without validation. When Ctrl-drag fine mode is active, <code>deltaValue * step * (1.0f / fineStepDivideFactor)</code> divides by zero if <code>fineStepDivideFactor</code> is 0, yielding inf or NaN; non-finite <code>step</code> poisons the value as well. Because NaN fails <code>clampValue()</code> comparisons, it persists in the bound value and breaks rendering and change detection.",
+    code: "*value += deltaValue * step * ((ctx-&gt;event.mouse.modifiers &amp; KeyModifiers::Control) ? 1.0f / fineStepDivideFactor : 1.0f);\nclampValue(*value, minVal, maxVal);",
+    fix: "Sanitize non-finite <code>step</code> to 0 and non-finite or non-positive <code>fineStepDivideFactor</code> to 1 before any drag math."
+  },
+  {
+    id: "HOR-670", sev: "medium", cat: "Theme & atlas",
+    title: "Remaining public theme element/image/font/atlas APIs dereference null handles, names and out-of-range enum indices",
+    file: "src/horus.cpp", lines: "1339-1380, 1713-1770, 1811-1840, 1854-2060",
+    desc: "After HOR-646/HOR-660 guarded the theme user-setting accessors, the other public theme APIs still assume non-null arguments and valid enum values. <code>themeAddImage</code>/<code>themeGetImage</code> hash null ids or dereference null themes; <code>themeSetWidgetElement</code>/<code>themeSetUserWidgetElement</code> index element/state arrays and construct style map keys from null names using unchecked enum indices; <code>themeGetWidgetElementInfo</code>/<code>themeGetUserWidgetElementInfo</code> and the element parameter getters/setters index or search with null style/parameter/user-element names and unchecked element ids; <code>themeGetAtlasImageData</code>, <code>themeSetAtlasTexture</code> and <code>themeGetAtlasTexture</code> dereference the current theme without checking it; and <code>themeFontCreate</code>/<code>themeFontGetFromTheme</code>/<code>themeFontDestroy</code> dereference null themes/names/font handles.",
+    code: "auto iter = ((Theme*)theme)-&gt;elements[(int)elementId].styles[styleName].parameters.find(paramName);\n...\nImageId nid = hashString(id); // theme/id unchecked\n...\nimg.width = ctx-&gt;theme-&gt;atlas.width; // no active theme check",
+    fix: "Validate theme handles, name/style/param pointers and <code>WidgetElementId</code>/<code>WidgetStateType</code> bounds before dereferencing or indexing, and return the appropriate null/default value for invalid inputs."
+  },
+  {
+    id: "HOR-671", sev: "medium", cat: "Plotting",
+    title: "Plot and Plot3D tiny-content early return skips drag cleanup and capture release",
+    file: "src/plot_widget.cpp; src/plot3d_widget.cpp", lines: "plot:1234-1238, 1397-1406; plot3d:1217-1220, 1286-1295",
+    desc: "<code>plotEnd()</code> and <code>plot3dEnd()</code> return early when the padded content rectangle is smaller than 1 pixel, before the active-drag cancellation block and capture release. If a widget is resized below twice its padding while a pan/orbit drag is active, <code>state.dragging</code>/<code>state.dragMode</code> and <code>ctx-&gt;widget.captureId</code> stay set, OS mouse capture remains held, and <code>state.mouseInPlot</code> keeps its previous value; restoring the size later resumes panning without a fresh press.",
+    code: "Rect content = outerRect.contract(padding);\nif (content.width &lt; 1.0f || content.height &lt; 1.0f)\n    return; // before drag cancellation and capture release",
+    fix: "Clear hovered/mouseInPlot state, cancel any active plot/plot3d drag and release capture owned by the widget before returning from the tiny-content path."
+  },
+  {
+    id: "HOR-672", sev: "medium", cat: "Plotting",
+    title: "Plot and Plot3D zoom on zero/non-finite vertical wheel input and divide by zero on invalid zoomStep",
+    file: "src/plot_widget.cpp; src/plot3d_widget.cpp", lines: "plot:1446-1452; plot3d:1324-1330",
+    desc: "The MouseWheel branches in <code>plotEnd()</code> and <code>plot3dEnd()</code> do not require a nonzero finite <code>wheel.y</code> and compute <code>wheel.y &gt; 0 ? 1.0f / settings.zoomStep : settings.zoomStep</code>. A horizontal wheel event (<code>wheel.y == 0</code>) is treated as zoom-out; <code>settings.zoomStep == 0</code> produces infinity on zoom-in and non-finite values propagate into Plot axis limits/transforms or Plot3D zoom.",
+    code: "if (event.type == InputEvent::Type::MouseWheel &amp;&amp; mouseInPlot &amp;&amp; !has(flags, NoZoom))\n{\n    f32 factor = event.mouse.wheel.y &gt; 0.0f ? 1.0f / settings.zoomStep : settings.zoomStep;\n}",
+    fix: "Ignore wheel events with zero or non-finite <code>wheel.y</code> and sanitize <code>settings.zoomStep</code> to a positive finite value (fallback 1.0) before computing the zoom factor."
+  },
+  {
+    id: "HOR-673", sev: "low", cat: "Widgets",
+    title: "Combo slider float drag reports changes on no-op moves and clamped range bounds",
+    file: "src/comboslider_widget.cpp", lines: "670-711",
+    desc: "Unlike the integer drag branch, both float drag branches in <code>comboSliderInternal()</code> set <code>ctx-&gt;widget.changeEnded = true</code> on every MouseMove while dragging, even when <code>deltaValue * stepsPerPixel</code> is zero or the clamped ranged value stays at its min/max bound. The widget returns true and <code>widgetIsChangeEnded()</code> fires despite no value modification, creating spurious history/change notifications.",
+    code: "ctx-&gt;comboSlider.currentValue += deltaValue * stepsPerPixel;\nclampValue(ctx-&gt;comboSlider.currentValue, minVal, maxVal);\nctx-&gt;widget.changeEnded = true;",
+    fix: "Remember the previous float value, apply the range clamp/writeback, and set <code>changeEnded</code> only when the resulting value actually differs."
+  },
+  {
+    id: "HOR-674", sev: "medium", cat: "Widgets",
+    title: "Flowgraph, animation editor, sequencer and perf profiler still zoom on zero/non-finite wheel input and divide by zero on invalid zoomStep",
+    file: "src/flowgraph_widget.cpp, src/animation_editor_widget.cpp, src/sequencer_widget.cpp, src/perf_profiler_widget.cpp", lines: "flowgraph:1417-1422; animation:1650-1656, 3560; sequencer:1578-1584, 2779; profiler:1014-1029",
+    desc: "The same wheel/zoomStep defect fixed for Plot/Plot3D in HOR-672 remains in the other zoomable widgets. Flowgraph, animation editor, sequencer and perf profiler treat <code>mouse.wheel.y == 0</code> (horizontal wheel) as a zoom step, accept non-finite wheel values into scroll/zoom math, and compute <code>1.0f / zoomStep</code> (or <code>1.0f / wheelZoomStep</code>) without validating that the configured step is positive and finite. A zero step yields infinity in the zoom factor, and the sequencer/animation-editor ZoomOut actions have the same divide-by-zero path.",
+    code: "f32 factor = event.mouse.wheel.y &gt; 0.0f ? settings.zoomStep : 1.0f / settings.zoomStep;\n// no wheel.y != 0 / isfinite check or zoomStep validation",
+    fix: "Ignore wheel events with zero or non-finite <code>wheel.y</code> and sanitize each widget's zoom step (including the ZoomOut actions) to a positive finite fallback before dividing."
+  },
+  {
+    id: "HOR-675", sev: "low", cat: "Popups",
+    title: "Custom file dialog accepts backslash path separators but breadcrumbs and navigation do not normalize them",
+    file: "src/custom_file_dialog.cpp", lines: "28-56, 74-96, 131-151, 176-205",
+    desc: "<code>customFileDialogNormalizePath()</code> and <code>customFileDialogParentPath()</code> explicitly treat both <code>/</code> and <code>\\\\</code> as path separators, but <code>customFileDialogNavigate()</code> stores the path verbatim and <code>customFileDialogBreadcrumbs()</code> strips a leading backslash and then splits only on <code>/</code>. A user-entered backslash path becomes a single breadcrumb containing backslashes, and intermediate crumb targets are joined with mixed separators.",
+    code: "if (text.front() != '/' &amp;&amp; text.front() != '\\\\') ...\n// navigate stores path unchanged\nsize_t slash = remainder.find('/', start); // backslashes not split",
+    fix: "Normalize backslashes to forward slashes in <code>customFileDialogNavigate()</code> before storing the current path so listing, breadcrumbs and parent navigation all use one separator."
+  },
+  {
+    id: "HOR-676", sev: "low", cat: "Widgets",
+    title: "boxBegin allows negative child layout width and negative box rect width in narrow containers",
+    file: "src/box_widget.cpp", lines: "10-27",
+    desc: "<code>beginBoxLayoutInternal()</code> subtracts <code>(border + padding.x) * scale * 2.0f</code> from the parent layout width without clamping it to zero, and stores the unclamped parent width as <code>boxState.width</code>. Inside a narrow parent, nested boxes and widgets receive a negative layout width/rect width, breaking horizontal layout, clipping and drawing assumptions in child widgets.",
+    code: "ctx-&gt;layout.width = parentWidth - (state-&gt;border + padding.x) * ctx-&gt;scale * 2.0f;\nboxState.width = parentWidth;",
+    fix: "Clamp the inner content width to zero and guard the stored box width against negative parent widths."
+  },
+  {
+    id: "HOR-677", sev: "medium", cat: "Renderer & fonts",
+    title: "Custom render text inherits stale renderer currentFont because renderer font setters are unexposed",
+    file: "include/horus.h, src/custom_widget.cpp, src/demo.cpp", lines: "horus.h:5590-5598; custom_widget.cpp:33-52; demo.cpp:1393-1404, 3262-3295, 7104-7118",
+    desc: "<code>renderDrawTextInBox()</code> and <code>rendererTextAtDraw()</code> record <code>Renderer::currentFont</code>, which is whatever font the last widget or popup happened to set. <code>rendererFontSet/Push/Pop()</code> are implemented in <code>custom_widget.cpp</code> but have no declarations or <code>HUI_API</code> exports in <code>horus.h</code>, so custom widget code cannot set the font explicitly. In the demo, custom-drawn text such as the drag/drop slot digits (0, 1, 2), file dialog preview path, and viewport label inherits an arbitrary font that changes when another widget/popup alters the current renderer font or clipping/visibility changes which text widgets emit <code>cmdSetFont</code>.",
+    code: "renderDrawTextInBox(buf, r, HAlignType::Center, VAlignType::Center);\n// no public rendererFontSet/Push/Pop declaration; inherits renderer.currentFont",
+    fix: "Expose <code>rendererFontSet()</code>/<code>rendererFontPush()</code>/<code>rendererFontPop()</code> in the public header with null handling, and push/pop the explicit theme normal font around custom-drawn demo text."
   }
 ];
 
@@ -6845,7 +6957,21 @@ const FIXED_NOTES = {
   "HOR-660": "themeSetUserSetting rejects null theme, name or value before mutating userSettings.",
   "HOR-661": "objectRefEditor consumes nextDisabled once, propagates disabled nesting to body/buttons/popup, and clears active reference popup state when disabled.",
   "HOR-662": "Dropdown, colorPickerPopup and customFileDialog close/clear persistent popup state when the owner becomes disabled, with color picker drag state reset.",
-  "HOR-663": "Markdown find bar no longer requires the owner layer to be active for its own LayerOnMouseInside popup and only clears find state when disabled or not visible."
+  "HOR-663": "Markdown find bar no longer requires the owner layer to be active for its own LayerOnMouseInside popup and only clears find state when disabled or not visible.",
+  "HOR-664": "dateTimePickerPopup clears its persistent popup state when the owner widget is disabled so the popup is dropped and its controls are no longer interactive.",
+  "HOR-665": "Overlay toolbar dropdown popup state and rect are cleared when the dropdown element becomes disabled.",
+  "HOR-666": "Disabled flowgraph widgets close the create menu, cancel rename editing, cancel active drag/link state and release owned mouse capture.",
+  "HOR-667": "ButtonGroup strips ##/### id suffixes from labels for width measurement and draws the parsed widgetLabel.",
+  "HOR-668": "SDL3 SDLK_KP_MINUS now maps to KeyCode::Subtract instead of KeyCode::Minus.",
+  "HOR-669": "circularSliderFloat sanitizes non-finite step and non-finite or non-positive fineStepDivideFactor before drag math.",
+  "HOR-670": "Remaining public theme element/image/font/atlas APIs validate null handles, names and enum bounds and return null/default values for invalid input.",
+  "HOR-671": "Plot and Plot3D clear hover state, cancel active drags and release owned capture before returning from the tiny-content early-return path.",
+  "HOR-672": "Plot and Plot3D ignore zero/non-finite wheel.y and sanitize zoomStep to a positive finite value before computing zoom factors.",
+  "HOR-673": "Combo slider float drags only set changeEnded when the clamped/incremented value actually changes.",
+  "HOR-674": "Flowgraph, animation editor, sequencer and perf profiler ignore zero/non-finite wheel.y and sanitize zoomStep/wheelZoomStep to a positive finite fallback in wheel and ZoomOut action paths.",
+  "HOR-675": "Custom file dialog navigation normalizes backslashes to forward slashes before storing currentPath, keeping breadcrumbs and target joining consistent.",
+  "HOR-676": "boxBegin clamps inner layout width and stored box width to non-negative values when the parent is narrower than its borders/padding.",
+  "HOR-677": "rendererFontSet/Push/Pop are declared/exported with null handling and the demo explicitly pushes/pops the normal font around custom-drawn text."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

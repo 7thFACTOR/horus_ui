@@ -1,5 +1,6 @@
 #include <ctype.h>
 #include <math.h>
+#include <cmath>
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
@@ -1373,6 +1374,19 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 		layoutDirty = true;
 	};
 
+	if (widgetDisabled)
+	{
+		closeCreateMenu();
+		runtime.editingNode = -1;
+		runtime.renameJustStarted = false;
+		runtime.renameCancelled = false;
+		runtime.dragType = FlowGraphWidgetState::DragType::None;
+		runtime.dragNode = -1;
+		runtime.resizeNode = -1;
+		runtime.dragNodes.clear();
+		endCapture();
+	}
+
 	InputEvent event = ctx->event;
 	bool consumed = false;
 
@@ -1401,9 +1415,11 @@ bool flowgraph(const char* id, FlowGraphState* state, f32 height)
 
 	if (!menuWasOpen && !widgetDisabled && runtime.editingNode < 0)
 	{
-		if (event.type == InputEvent::Type::MouseWheel && mouseInWidget)
+		if (event.type == InputEvent::Type::MouseWheel && mouseInWidget
+			&& event.mouse.wheel.y != 0.0f && std::isfinite(event.mouse.wheel.y))
 		{
-			zoomView(event.mouse.wheel.y > 0.0f ? settings.zoomStep : 1.0f / settings.zoomStep);
+			f32 zoomStep = (std::isfinite(settings.zoomStep) && settings.zoomStep > 0.0f) ? settings.zoomStep : 1.0f;
+			zoomView(event.mouse.wheel.y > 0.0f ? zoomStep : 1.0f / zoomStep);
 			consumed = true;
 		}
 

@@ -14,14 +14,19 @@ static void beginBoxLayoutInternal(const char* id, const Color& color, ThemeElem
 	ctx->layout.type = LayoutType::Generic;
 	ctx->layout.id = ctx->id = genId(id);
 	ctx->layout.savedPosition = ctx->position;
-	ctx->layout.width = parentWidth - (state->border + padding.x) * ctx->scale * 2.0f;
+	f32 contentWidth = parentWidth - (state->border + padding.x) * ctx->scale * 2.0f;
+
+	if (contentWidth < 0.0f)
+		contentWidth = 0.0f;
+
+	ctx->layout.width = contentWidth;
 	
 	auto& boxState = ctx->boxState[ctx->id];
 
 	boxState.savedPadding = padding;
 	boxState.themeWidgetElementState = state;
 	boxState.themeElementColorTint = color;
-	boxState.width = parentWidth;
+	boxState.width = parentWidth > 0.0f ? parentWidth : 0.0f;
 	boxState.disabled = widgetGetDisabled();
 	ctx->widget.nextDisabled = false;
 	ctx->position.x += (state->border + padding.x) * ctx->scale;

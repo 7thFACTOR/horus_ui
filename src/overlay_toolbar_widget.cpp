@@ -708,6 +708,12 @@ static bool processToolbarElement(OverlayToolbar* toolbar, OverlayToolbarElement
 	widgetSetFocusable();
 	buttonBehavior();
 
+	if (e->type == OverlayToolbarElementType::Dropdown && !e->enabled && toolbar->openDropdownId == e->id)
+	{
+		toolbar->openDropdownId.clear();
+		toolbar->openDropdownRect = Rect();
+	}
+
 	// when the dropdown popup is open, an outside press closes it, so release the
 	// capture here to avoid the mouse release re-toggling the dropdown
 	if (e->type == OverlayToolbarElementType::Dropdown && toolbar->openDropdownId == e->id && ctx->widget.captureId == ctx->id)

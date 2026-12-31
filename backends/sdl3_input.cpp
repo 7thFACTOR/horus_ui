@@ -210,7 +210,7 @@ static KeyCode fromSdlKey(int code)
 	case SDLK_NUMLOCKCLEAR: key = KeyCode::NumLock; break;
 	case SDLK_KP_DIVIDE: key = KeyCode::Divide; break;
 	case SDLK_KP_MULTIPLY: key = KeyCode::Multiply; break;
-	case SDLK_KP_MINUS: key = KeyCode::Minus; break;
+	case SDLK_KP_MINUS: key = KeyCode::Subtract; break;
 	case SDLK_KP_PLUS: key = KeyCode::Add; break;
 	case SDLK_KP_ENTER: key = KeyCode::Enter; break;
 	case SDLK_KP_1: key = KeyCode::NumPad1; break;

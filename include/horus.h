@@ -3140,7 +3140,7 @@ struct Settings
 	f32 whiteImageUvBorder = 0.001f; /// this value is subtracted from the white image used to draw lines, to avoid black border artifacts
 	bool lineAntiAliasing = false; /// if true, lines will have anti-aliasing applied to their edges
 	f32 lineAntiAliasingSkirtWidthPixels = 1.0f; /// width of the anti-aliasing skirt in pixels
-	f32 lineHeight = 22; /// the total height of a widget line, including padding, before ui scaling; overrides theme heights unless widgetSetNextHeight() or an explicit height argument is used. Set to 0 to use theme heights.
+	f32 lineHeight = 26; /// the total height of a widget line, including padding, before ui scaling; overrides theme heights unless widgetSetNextHeight() or an explicit height argument is used. Set to 0 to use theme heights.
 	f32 minScrollViewHandleSize = 20.0f; /// the minimum allowed scroll handle size (height)
 	f32 deltaTime = 0; /// you need to set this if you want to use the built in animations, otherwise they will not animate because they rely on this value to compute animation progress. This is the time elapsed between the current frame and the previous frame, in seconds
 	bool scaleScrollViewHeight = false;
@@ -5587,6 +5587,14 @@ HUI_API void layerDecrementWindowMaxLayerIndex();
 /// Returns true if the current layer is the topmost input layer, used by custom widgets to ignore mouse events under popups and menus
 HUI_API bool layerIsActive();
 
+/// Set the renderer font used by subsequent custom render text calls
+/// \param font the font to use, null is ignored
+HUI_API void rendererFontSet(HFont font);
+/// Push the current renderer font and set a new one for subsequent custom render text calls
+/// \param font the font to use, null is ignored
+HUI_API void rendererFontPush(HFont font);
+/// Restore the renderer font pushed with rendererFontPush
+HUI_API void rendererFontPop();
 /// Draw text inside a rectangle, aligned within it
 /// \param text the text to draw (UTF-8)
 /// \param rect the rectangle to draw the text in (window coordinates)

@@ -1011,7 +1011,8 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 			consumed = true;
 		}
 
-		if (!consumed && event.type == InputEvent::Type::MouseWheel && mouseInWidget)
+		if (!consumed && event.type == InputEvent::Type::MouseWheel && mouseInWidget
+			&& event.mouse.wheel.y != 0.0f && std::isfinite(event.mouse.wheel.y))
 		{
 			if (listRect.contains(mouse))
 			{
@@ -1024,7 +1025,8 @@ bool perfProfiler(const char* id, PerfProfilerState* state, f32 height)
 				f32 frameDuration = perfProfilerFrameDuration(frame);
 				f32 viewDuration = std::max(state->viewDuration, settings.minViewDuration);
 				f64 mouseTime = perfProfilerXToTime(mouse.x, state->viewStart, viewDuration, canvasRect);
-				f32 factor = event.mouse.wheel.y > 0.0f ? 1.0f / settings.wheelZoomStep : settings.wheelZoomStep;
+				f32 wheelZoomStep = (std::isfinite(settings.wheelZoomStep) && settings.wheelZoomStep > 0.0f) ? settings.wheelZoomStep : 1.0f;
+				f32 factor = event.mouse.wheel.y > 0.0f ? 1.0f / wheelZoomStep : wheelZoomStep;
 				f32 newDuration = std::max(settings.minViewDuration, std::min(viewDuration * factor, frameDuration));
 				f32 mouseRatio = canvasRect.width > 0.0f ? (mouse.x - canvasRect.x) / canvasRect.width : 0.0f;
 
