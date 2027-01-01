@@ -6,6 +6,7 @@
 #include <stb/stb_image.h>
 #include <stb/stb_image_write.h>
 #include <limits.h>
+#include <cmath>
 
 namespace hui
 {
@@ -424,10 +425,20 @@ static WidgetElementInfo getElementInfoFromState(
 			elemInfo.textShadow.color = colorFromText(ts["color"].asString().c_str());
 		
 		if (ts.isMember("offsetX") && ts["offsetX"].isNumeric())
-			elemInfo.textShadow.offsetX = ts["offsetX"].asFloat();
-		
+		{
+			f32 offsetX = ts["offsetX"].asFloat();
+
+			if (std::isfinite(offsetX))
+				elemInfo.textShadow.offsetX = offsetX;
+		}
+
 		if (ts.isMember("offsetY") && ts["offsetY"].isNumeric())
-			elemInfo.textShadow.offsetY = ts["offsetY"].asFloat();
+		{
+			f32 offsetY = ts["offsetY"].asFloat();
+
+			if (std::isfinite(offsetY))
+				elemInfo.textShadow.offsetY = offsetY;
+		}
 	}
 
 	return elemInfo;

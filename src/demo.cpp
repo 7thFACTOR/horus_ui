@@ -300,6 +300,9 @@ struct DemoState
 	i32 imeCompositionCursor = 0;
 	i32 imeCompositionLength = 0;
 	bool imeComposing = false;
+	char textChineseIme[256] = "\344\275\240\345\245\275\357\274\214\344\270\226\347\225\214\357\274\201\344\270\255\346\226\207\350\276\223\345\205\245\346\265\213\350\257\225";
+	HFont chineseFont = nullptr;
+	HTheme chineseFontTheme = nullptr;
 
 	// markdown
 	bool expandMarkdown = false;
@@ -2339,6 +2342,20 @@ void showDemo()
 		demo.iconEye = createIcon("demo/icon_eye", 32, drawEyeIcon);
 		demo.iconLock = createIcon("demo/icon_lock", 32, drawLockIcon);
 		demo.iconPrefabArrow = createIcon("demo/icon_prefab_arrow", 32, drawPrefabArrowIcon);
+	}
+
+	HTheme currentTheme = themeGet();
+
+	if (demo.chineseFontTheme != currentTheme)
+	{
+		demo.chineseFontTheme = currentTheme;
+		demo.chineseFont = themeFontGet("chinese");
+
+		if (!demo.chineseFont && currentTheme)
+			demo.chineseFont = themeFontCreate(currentTheme, "chinese", "../themes/fonts/NotoSansSC-Regular.otf", 13);
+
+		if (demo.chineseFont)
+			fontPrecacheText(demo.chineseFont, "\344\275\240\345\245\275\357\274\214\344\270\226\347\225\214\357\274\201\344\270\255\346\226\207\350\276\223\345\205\245\346\265\213\350\257\225");
 	}
 
 	if (!demo.animationEditorInitialized)
@@ -6756,18 +6773,40 @@ if (expandableBegin("Overlay Toolbars", &demo.expandOverlayToolbar))
 
 		space();
 		label("IME test:");
-		labelMultiline("Enable an OS input method (Microsoft Pinyin/Japanese on Windows, a Chinese or Japanese input source on macOS, ibus/fcitx on Linux), click one of the fields above and compose a word. The composition preview appears inline in the field, underlined, with the caret following the OS cursor. Below is the raw composition event stream.", HAlignType::Left);
+		labelMultiline("Enable an OS input method (Microsoft Pinyin/Japanese on Windows, a Chinese or Japanese input source on macOS, ibus/fcitx on Linux), click a text field and compose a word. The composition preview appears inline in the field, underlined, with the caret following the OS cursor. The Chinese field below uses Noto Sans SC so Chinese glyphs and IME preview are visible even when the theme's Latin font has no CJK glyphs.", HAlignType::Left);
 
 		if (demo.imeComposing)
 		{
 			char imeInfo[256];
 
 			snprintf(imeInfo, sizeof(imeInfo), "composing: \"%s\" (cursor byte %d, selection %d bytes)", demo.imeComposition, demo.imeCompositionCursor, demo.imeCompositionLength);
+
+			if (demo.chineseFont)
+				fontPush(demo.chineseFont);
+
 			label(imeInfo);
+
+			if (demo.chineseFont)
+				fontPop();
 		}
 		else
 		{
 			label("no active composition");
+		}
+
+		space();
+		label("Chinese IME test (Noto Sans SC):");
+
+		if (demo.chineseFont)
+		{
+			fontPush(demo.chineseFont);
+			label("\344\275\240\345\245\275\357\274\214\344\270\226\347\225\214\357\274\201\344\270\255\346\226\207\350\276\223\345\205\245\346\265\213\350\257\225");
+			textInput("##tiChineseIme", demo.textChineseIme, sizeof(demo.textChineseIme));
+			fontPop();
+		}
+		else
+		{
+			label("Missing ../themes/fonts/NotoSansSC-Regular.otf");
 		}
 
 		widgetPopDisabled();

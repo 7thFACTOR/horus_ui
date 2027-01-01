@@ -54,9 +54,9 @@ static const char* appStateFilename = "app_state.json";
 static const char* translationFolderPath = "../themes/translations";
 static const char* japaneseFontPath = "../themes/fonts/NotoSansJP.ttf";
 static const u32 menuFontFaceSize = 15;
-static const char* editorThemeNames[] = { "Builtin", "Default", "Roundflat", "Win94" };
-static const char* editorThemePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
-static constexpr u32 editorThemeCount = 4;
+static const char* editorThemeNames[] = { "Builtin", "Default", "Roundflat", "Godot", "Win94" };
+static const char* editorThemePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/godot.theme.json", "../themes/win94.theme.json" };
+static constexpr u32 editorThemeCount = 5;
 
 // a dummy object in the edited scene graph, purely for the example
 struct SceneObject

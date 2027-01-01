@@ -1,10 +1,22 @@
 #include <algorithm>
+#include <cmath>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
 
 namespace hui
 {
+static void imageDiscardPendingState()
+{
+	ctx->widget.nextDisabled = false;
+	ctx->widget.hasNextWidth = false;
+	ctx->widget.hasNextHeight = false;
+	ctx->widget.hasCustomWidth = false;
+	ctx->widget.hasNextFocusable = false;
+	ctx->widget.nextFocusable = false;
+	ctx->widget.nextFocused = false;
+}
+
 static f32 imageSameLineRemainingWidth()
 {
 	f32 consumedX = ctx->position.x - ctx->sameLine.currentPosition.x;
@@ -25,7 +37,10 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 	f32 pendingHeightPx = 0.0f;
 
 	if (!imgPtr)
+	{
+		imageDiscardPendingState();
 		return false;
+	}
 
 	auto& padding = widgetGetPadding();
 	f32 paddingX = padding.x * 2.0f * ctx->scale;
@@ -153,8 +168,12 @@ bool image(HImage img, f32 height, HAlignType horizontalAlign, VAlignType vertic
 
 bool texture(HTexture texture, f32 textureWidth, f32 textureHeight, f32 height, HAlignType horizontalAlign, VAlignType verticalAlign, ImageFitType fit)
 {
-	if (!texture || !(textureWidth > 0.0f) || !(textureHeight > 0.0f))
+	if (!texture || !std::isfinite(textureWidth) || !std::isfinite(textureHeight)
+		|| !(textureWidth > 0.0f) || !(textureHeight > 0.0f))
+	{
+		imageDiscardPendingState();
 		return false;
+	}
 
 	bool autoHeight = false;
 	bool hasPendingWidth = ctx->widget.hasNextWidth;

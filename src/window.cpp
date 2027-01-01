@@ -3,6 +3,7 @@
 #include "renderer.h"
 #include "theme.h"
 #include <algorithm>
+#include <cmath>
 
 namespace hui
 {
@@ -500,6 +501,12 @@ void windowSetNextFlags(WindowFlags flags)
 
 void windowSetNextSize(f32 width, f32 height)
 {
+	if (!std::isfinite(width) || width < 0.0f)
+		width = 0.0f;
+
+	if (!std::isfinite(height) || height < 0.0f)
+		height = 0.0f;
+
 	ctx->nextWindowSize = { width, height };
 }
 

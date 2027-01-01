@@ -22,10 +22,10 @@ static hui::OpenGLTexture texAtlasGL;
 static hui::HNativeWindow mainWnd = nullptr;
 static hui::HTheme currentTheme = nullptr;
 
-static const char* themeNames[] = { "Builtin", "Default", "Roundflat", "Win94" };
-static const char* themePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/win94.theme.json" };
+static const char* themeNames[] = { "Builtin", "Default", "Roundflat", "Godot", "Win94" };
+static const char* themePaths[] = { nullptr, "../themes/default.theme.json", "../themes/roundflat.theme.json", "../themes/godot.theme.json", "../themes/win94.theme.json" };
 static i32 currentThemeIndex = 1;
-static constexpr u32 themeCount = 4;
+static constexpr u32 themeCount = 5;
 static char themeFilePath[256] = "../themes/default.theme.json";
 static bool themeNeedsReload = false;
 

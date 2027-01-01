@@ -333,8 +333,8 @@ void perfProfilerAddBlock(
 	block.file = file ? file : "";
 	block.threadName = threadName && threadName[0] ? threadName : currentThreadName;
 	block.threadId = threadName && threadName[0] ? hashString(threadName) : threadId;
-	block.start = std::max(start, 0.0f);
-	block.duration = std::max(duration, 0.0f);
+	block.start = std::isfinite(start) ? std::max(start, 0.0f) : 0.0f;
+	block.duration = std::isfinite(duration) ? std::max(duration, 0.0f) : 0.0f;
 	block.depth = depth >= 0 ? (u32)depth : 0;
 	block.line = line;
 	block.color = color;

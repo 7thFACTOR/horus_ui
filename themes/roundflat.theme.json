@@ -95,6 +95,10 @@
 		"window-tab": {
 			"file": "fonts/Inter-Regular.ttf",
 			"size": 17
+		},
+		"chinese": {
+			"file": "fonts/NotoSansSC-Regular.otf",
+			"size": 13
 		}
 	},
 	"settings": {

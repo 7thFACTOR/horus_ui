@@ -4,6 +4,7 @@
 #include "theme.h"
 #include "util.h"
 #include <algorithm>
+#include <cmath>
 
 namespace hui
 {
@@ -1428,7 +1429,11 @@ void tableColumnSetup(u32 columnIndex, f32 size, TableColumnFlags flags)
 	auto& column = persistent.columns[columnIndex];
 
 	column.flags = flags;
-	size = (std::max)(size, 0.0f);
+
+	if (!std::isfinite(size))
+		size = 0.0f;
+	else
+		size = (std::max)(size, 0.0f);
 
 	// keep every column frozen at its drag-start width while a resize is active
 	if (persistent.resizingColumn)

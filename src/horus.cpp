@@ -2191,11 +2191,39 @@ Font* fontGetCurrent(Font* fallback)
 
 void layoutBegin(const Rect& rect)
 {
+	Rect safeRect = rect;
+
+	if (!std::isfinite(safeRect.x))
+		safeRect.x = 0.0f;
+
+	if (!std::isfinite(safeRect.y))
+		safeRect.y = 0.0f;
+
+	if (!std::isfinite(safeRect.width) || safeRect.width < 0.0f)
+		safeRect.width = 0.0f;
+
+	if (!std::isfinite(safeRect.height) || safeRect.height < 0.0f)
+		safeRect.height = 0.0f;
+
 	layoutPush();
 	Point layoutPadding = paddingGet(PaddingType::Layout);
 	layoutPadding.x *= ctx->scale;
 	layoutPadding.y *= ctx->scale;
-	auto paddedRect = rect.contract(layoutPadding);
+
+	if (!std::isfinite(layoutPadding.x))
+		layoutPadding.x = 0.0f;
+
+	if (!std::isfinite(layoutPadding.y))
+		layoutPadding.y = 0.0f;
+
+	auto paddedRect = safeRect.contract(layoutPadding);
+
+	if (paddedRect.width < 0.0f)
+		paddedRect.width = 0.0f;
+
+	if (paddedRect.height < 0.0f)
+		paddedRect.height = 0.0f;
+
 	ctx->layout.type = LayoutType::Generic;
 	ctx->layout.savedPosition = paddedRect.topLeft();
 	ctx->layout.width = paddedRect.width;

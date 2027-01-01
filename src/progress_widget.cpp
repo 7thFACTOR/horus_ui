@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <limits>
 #include "context.h"
 #include "theme.h"
 #include "util.h"
@@ -7,6 +9,19 @@
 
 namespace hui
 {
+static std::string progressCountText(f32 value)
+{
+	if (!(value > 0.0f))
+		return "0";
+
+	if ((f64)value <= (f64)(std::numeric_limits<u32>::max)())
+		return std::to_string((u32)value);
+
+	char buffer[64];
+	snprintf(buffer, sizeof(buffer), "%.0f", (f64)value);
+	return buffer;
+}
+
 void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const char* indeterminateText)
 {
 	auto& backElem = ctx->theme->getElement(WidgetElementId::ProgressBack);
@@ -116,7 +131,7 @@ void progress(f32 value, f32 maxValue, bool showText, bool showRealValues, const
 	else
 	if (!isSubUnit && showRealValues)
 	{
-		text = std::to_string((u32)value) + "/" + std::to_string((u32)maxValue);
+		text = progressCountText(value) + "/" + progressCountText(maxValue);
 	}
 
 	Color textShadowColor = fillElem.currentStyle->getColorParameter("textShadowColor", Color::black);

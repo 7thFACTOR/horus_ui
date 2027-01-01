@@ -371,8 +371,14 @@ void renderDrawArrow(const Point& a, const Point& b, f32 tipLength, f32 tipWidth
 	Point delta = b - a;
 	f32 length = delta.getLength();
 
-	if (length <= 0.00001f)
+	if (!std::isfinite(length) || length <= 0.00001f)
 		return;
+
+	if (!std::isfinite(tipLength))
+		tipLength = 0.0f;
+
+	if (!std::isfinite(tipWidth))
+		tipWidth = 0.0f;
 
 	Point direction = delta / length;
 	Point normal = { -direction.y, direction.x };

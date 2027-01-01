@@ -381,7 +381,7 @@
   <header class="hero">
     <div class="kicker"><span class="dot"></span> Static audit · HorusUI library</div>
     <h1>HorusUI <span>Issues Report</span></h1>
-    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 685 remediated findings and 0 open findings from the latest audit pass (685 total). No build or executable was run in this static audit.</p>
+    <p class="subtitle">Concrete correctness, memory-safety, rendering, input and backend defects found across the HorusUI library source (<code>include/</code>, <code>src/</code>, <code>backends/</code>). This edition includes 694 remediated findings and 0 open findings from the latest audit pass (694 total). No build or executable was run in this static audit.</p>
     <div class="meta-row">
       <span><strong>Date:</strong> December 29, 2026</span>
       <span><strong>Scope:</strong> include/horus.h, src/*.cpp, src/*.h, backends/*.cpp, backends/*.h</span>
@@ -389,7 +389,7 @@
     </div>
     <div class="remediation">
       <span class="pill">Audit updates</span>
-      <span><strong>685 issues fixed</strong> and <strong>0 open issues</strong> reported so far (685 total).</span>
+      <span><strong>694 issues fixed</strong> and <strong>0 open issues</strong> reported so far (694 total).</span>
     </div>
   </header>
 
@@ -6364,6 +6364,78 @@ if (disabled) { if (keyboardPressedId == id) keyboardPressedId = 0; return; }`,
     desc: "Several public functions pass caller-supplied <code>const char*</code> ids straight to <code>std::unordered_map&lt;std::string,...&gt;::find/count</code> or to <code>windowCreateInternal()</code>'s <code>const std::string&amp;</code> parameter. Calling <code>windowBegin()</code>, <code>windowSetVisible()</code>, <code>windowSetFocus()</code>, <code>windowDock()</code>, <code>windowGetClientRectByWindowId()</code>, or <code>dockNodeSetDockAreaByWindow()</code> with a null id constructs a <code>std::string</code> from a null pointer (undefined behavior/crash), while <code>windowIsVisible()</code> already guards null. A null window title is also passed to <code>windowCreateInternal()</code> on first creation.",
     code: "auto iter = ctx-&gt;docking.windows.find(windowId);\nwindowCreateInternal(id, parentNode, ..., title, ...);",
     fix: "Guard all nullable id/title inputs before map lookups and string construction: return early/false/empty for null ids and substitute an empty title when creating windows."
+  },
+  {
+    id: "HOR-687", sev: "medium", cat: "Scroll view",
+    title: "scrollViewBegin accepts non-finite height, scroll offsets and virtual sizes, poisoning scroll geometry",
+    file: "src/scrollview_widget.cpp", lines: "177-212",
+    desc: "The main overload only treats <code>height &lt;= 0</code> as auto-height, so NaN passes the condition unchanged and infinity is accepted; a pending <code>nextHeight</code> can also be NaN or infinite. <code>scrollOffset</code> and <code>virtualSize</code> are not finiteness-checked, so non-finite offsets feed <code>ctx-&gt;position -= useOffset</code>, scroll-max comparisons and clip/layout math, propagating NaN through child widget layout and draw rects.",
+    code: "if (ctx-&gt;widget.hasNextHeight)\n    height = ctx-&gt;widget.nextHeight * ctx-&gt;scale;\nbool autoHeight = !heightFromNext &amp;&amp; height &lt;= 0.0f;\nscrollViewState.virtualSize = virtualSize;",
+    fix: "Reset non-finite scrollOffset/virtualSize components to zero and treat non-finite height (including pending nextHeight) as zero before auto-height and clipping."
+  },
+  {
+    id: "HOR-688", sev: "medium", cat: "Widgets",
+    title: "progress real-value text converts out-of-range finite floats to u32 (UB)",
+    file: "src/progress_widget.cpp", lines: "12-25, 131-136",
+    desc: "After checking only non-finite values, <code>progress()</code> clamps value to maxValue but then formats <code>showRealValues</code> output with <code>(u32)value</code> and <code>(u32)maxValue</code>. Finite values above <code>UINT32_MAX</code> (for example <code>1e20f</code>) are still outside the u32 range; float-to-unsigned conversion is undefined behavior and can display garbage.",
+    code: "text = std::to_string((u32)value) + \"/\" + std::to_string((u32)maxValue);",
+    fix: "Format counts via a helper that only casts when in range and falls back to a decimal float string for larger values."
+  },
+  {
+    id: "HOR-689", sev: "low", cat: "Widgets",
+    title: "image and texture early returns leave pending one-shot widget state for following widgets",
+    file: "src/image_widget.cpp", lines: "9-18, 30-43, 169-177",
+    desc: "When <code>image()</code> receives a null <code>HImage</code> or <code>texture()</code> receives a null/invalid texture, they return false before <code>addWidget()</code>/<code>buttonBehavior()</code> consumes pending one-shot state. <code>widgetSetNextWidth()</code>, <code>widgetSetNextHeight()</code>, <code>widgetSetNextDisabled()</code>, <code>widgetSetNextFocusable(false)</code> or <code>widgetSetNextFocused()</code> therefore leak onto the next widget, and stale custom-width flags can affect it.",
+    code: "if (!imgPtr)\n    return false;\nif (!texture || !(textureWidth &gt; 0.0f) || !(textureHeight &gt; 0.0f))\n    return false;",
+    fix: "Consume/reset pending width, height, disabled and focus one-shot fields before returning from the invalid image/texture early exits."
+  },
+  {
+    id: "HOR-690", sev: "low", cat: "Docking & windows",
+    title: "windowSetNextSize stores non-finite fixed sizes that poison dock node layout",
+    file: "src/window.cpp", lines: "502-512",
+    desc: "<code>windowSetNextSize()</code> stores caller-provided width and height without checking finiteness. <code>dockNodeFixedWidth()</code>/<code>dockNodeFixedHeight()</code> accept any value above zero, so an infinite fixed size makes <code>fixedSpace</code> infinite, collapses <code>autoSpace</code> to zero and leaves sibling/child rect positions infinite. NaN is ignored by <code>&gt; 0</code> checks but is still stored in the window state.",
+    code: "void windowSetNextSize(f32 width, f32 height)\n{\n    ctx-&gt;nextWindowSize = { width, height };\n}",
+    fix: "Treat non-finite or negative next-window sizes as zero (auto) before storing them."
+  },
+  {
+    id: "HOR-691", sev: "medium", cat: "Core & utilities",
+    title: "layoutBegin accepts non-finite or negative layout rects and padding, pushing invalid clip and layout sizes",
+    file: "src/horus.cpp", lines: "2192-2234",
+    desc: "<code>layoutBegin()</code> contracts the caller rect by scaled layout padding without validating the input rect or padding. NaN or infinite coordinates/sizes propagate into <code>ctx-&gt;layout</code>, positioned widgets and the renderer clip rect. A rect narrower than twice the padding contracts to a negative width/height, which is stored and pushed as the clip rect instead of being clamped.",
+    code: "auto paddedRect = rect.contract(layoutPadding);\nctx-&gt;layout.width = paddedRect.width;\nctx-&gt;renderer.pushClipRect(paddedRect);",
+    fix: "Sanitize non-finite layout rect/padding components, clamp negative dimensions to zero, and clamp the contracted padded rect width/height to non-negative values."
+  },
+  {
+    id: "HOR-692", sev: "low", cat: "Profiler",
+    title: "perfProfilerAddBlock accepts non-finite start/duration and propagates NaN timeline geometry",
+    file: "src/perf_profiler_widget.cpp", lines: "330-340",
+    desc: "<code>perfProfilerAddBlock()</code> clamps <code>start</code> and <code>duration</code> with <code>std::max(value, 0.0f)</code>. For NaN that comparison is false and retains NaN, and positive infinity passes through. The profiler converts these fields to timeline X coordinates and frame extents, so a single invalid block can poison canvas rects, labels and view calculations.",
+    code: "block.start = std::max(start, 0.0f);\nblock.duration = std::max(duration, 0.0f);",
+    fix: "Replace non-finite start/duration values with zero before clamping to non-negative values."
+  },
+  {
+    id: "HOR-693", sev: "medium", cat: "Tables & overlay",
+    title: "tableColumnSetup accepts infinite column sizes and produces NaN column widths",
+    file: "src/table_widget.cpp", lines: "1411-1463",
+    desc: "<code>tableColumnSetup()</code> clamps size with <code>std::max(size, 0.0f)</code>, which clamps negative values but leaves positive infinity (and NaN) unchanged. An infinite <code>specifiedSize</code> makes the layout pass accumulate infinite column widths; the collapse pass then computes a zero shrink scale and multiplies infinity by zero, producing NaN widths that reach drawing and hit-testing.",
+    code: "size = (std::max)(size, 0.0f);\ncolumn.specifiedSize = size;",
+    fix: "Treat non-finite column sizes as zero before applying the non-negative clamp and storing <code>specifiedSize</code>."
+  },
+  {
+    id: "HOR-694", sev: "low", cat: "Theme & atlas",
+    title: "JSON theme loader accepts non-finite textShadow offsets",
+    file: "backends/json_theme_loader.cpp", lines: "417-441",
+    desc: "<code>getElementInfoFromState()</code> checks only <code>isNumeric()</code> before converting <code>textShadow.offsetX/offsetY</code> with <code>asFloat()</code>. A numeric value large enough to overflow f32 (for example <code>1e300</code>) becomes infinity and is stored in the theme state, then propagated into text shadow rects and renderer commands for every widget using that element.",
+    code: "if (ts.isMember(\"offsetX\") &amp;&amp; ts[\"offsetX\"].isNumeric())\n    elemInfo.textShadow.offsetX = ts[\"offsetX\"].asFloat();",
+    fix: "Only assign text shadow offsets when the converted float value is finite, otherwise keep the previous callback/default value."
+  },
+  {
+    id: "HOR-695", sev: "low", cat: "Renderer & fonts",
+    title: "renderDrawArrow accepts non-finite endpoints and tip parameters, emitting NaN geometry",
+    file: "src/custom_widget.cpp", lines: "369-399",
+    desc: "<code>renderDrawArrow()</code> computes the segment length and only rejects lengths <code>&lt;= 0.00001f</code>. With NaN endpoints the comparison is false and direction/vertices become NaN; infinite endpoints produce infinite geometry. <code>std::clamp(tipLength, 0, length)</code> also retains NaN, and <code>std::max(tipWidth, 0)</code> retains NaN or positive infinity, so the emitted line and triangle commands contain corrupt coordinates.",
+    code: "if (length &lt;= 0.00001f) return;\nPoint direction = delta / length;\nf32 clampedTipLength = std::clamp(tipLength, 0.0f, length);\nf32 halfWidth = std::max(tipWidth, 0.0f) * 0.5f;",
+    fix: "Require a finite positive segment length, replace non-finite tipLength/tipWidth with zero, then clamp and emit the arrow geometry."
   }
 ];
 
@@ -7052,7 +7124,16 @@ const FIXED_NOTES = {
   "HOR-683": "utf32To8 rejects null output pointers and initializes allocations to nullptr on failure; both no-alloc overloads validate output/input pointers and clear output on failure.",
   "HOR-684": "JSON flowgraph point/color parsing requires numeric finite components, previewHeight accepts only finite positive values, and zoom ignores non-finite values.",
   "HOR-685": "viewportBegin and customWidgetBegin treat non-finite heights as auto and clamp negative/non-finite implicit heights to zero before addWidget and clip push.",
-  "HOR-686": "Window/docking APIs guard null window ids before map lookups and string construction, and windowBegin substitutes an empty title when title is null."
+  "HOR-686": "Window/docking APIs guard null window ids before map lookups and string construction, and windowBegin substitutes an empty title when title is null.",
+  "HOR-687": "scrollViewBegin resets non-finite scroll offsets and virtual sizes to zero and treats non-finite height/pending nextHeight as zero before auto-height and clipping.",
+  "HOR-688": "Progress real-value text uses a helper that casts to u32 only within range and formats larger finite values as decimal floats.",
+  "HOR-689": "Image and texture invalid-input early returns consume pending one-shot width, height, disabled and focus state before returning.",
+  "HOR-690": "windowSetNextSize treats non-finite or negative fixed sizes as zero (auto) before storing them.",
+  "HOR-691": "layoutBegin sanitizes non-finite rect/padding components, clamps negative sizes to zero and clamps contracted padded rect dimensions to non-negative values.",
+  "HOR-692": "perfProfilerAddBlock replaces non-finite start/duration values with zero before clamping to non-negative values.",
+  "HOR-693": "tableColumnSetup treats non-finite column sizes as zero before the non-negative clamp and specifiedSize store.",
+  "HOR-694": "JSON theme loader only accepts finite textShadow offsetX/offsetY floats and preserves prior values on overflow.",
+  "HOR-695": "renderDrawArrow requires finite positive segment length and replaces non-finite tipLength/tipWidth with zero before drawing."
 };
 
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };

@@ -176,6 +176,18 @@ void scrollViewBegin(const char* id, f32 size, f32 scrollPos, f32 virtualHeight,
 // main implementation with all parameters
 void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtualSize, ScrollViewFlags flags)
 {
+	if (!std::isfinite(scrollOffset.x))
+		scrollOffset.x = 0.0f;
+
+	if (!std::isfinite(scrollOffset.y))
+		scrollOffset.y = 0.0f;
+
+	if (!std::isfinite(virtualSize.x))
+		virtualSize.x = 0.0f;
+
+	if (!std::isfinite(virtualSize.y))
+		virtualSize.y = 0.0f;
+
 	auto& scrollViewElemState = ctx->theme->getElement(WidgetElementId::ScrollViewBody).normalState();
 	auto& scrollViewScrollThumbElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollThumbV).normalState();
 	auto& scrollViewScrollBarElemStateV = ctx->theme->getElement(WidgetElementId::ScrollViewScrollBarV).normalState();
@@ -193,6 +205,9 @@ void scrollViewBegin(const char* id, f32 height, Point scrollOffset, Point virtu
 		ctx->widget.nextHeight = 0.0f;
 		heightFromNext = true;
 	}
+
+	if (!std::isfinite(height))
+		height = 0.0f;
 
 	bool autoHeight = !heightFromNext && height <= 0.0f;
 

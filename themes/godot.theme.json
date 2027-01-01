@@ -1,0 +1,2034 @@
+{
+	"fonts": {
+		"normal": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 12
+		},
+		"normal-unicode": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 12
+		},
+		"normal-bold": {
+			"file": "fonts/Inter-Bold.ttf",
+			"size": 12
+		},
+		"normal-italic": {
+			"file": "fonts/Roboto-Italic.ttf",
+			"size": 12
+		},
+		"code-normal": {
+			"file": "fonts/JetBrainsMono-Regular.ttf",
+			"size": 26
+		},
+		"markdown-code": {
+			"file": "fonts/JetBrainsMono-Regular.ttf",
+			"size": 12
+		},
+		"medium": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 13
+		},
+		"medium-bold": {
+			"file": "fonts/Inter-Bold.ttf",
+			"size": 13
+		},
+		"medium-italic": {
+			"file": "fonts/Roboto-Italic.ttf",
+			"size": 13
+		},
+		"small": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 8
+		},
+		"small-bold": {
+			"file": "fonts/Inter-Bold.ttf",
+			"size": 8
+		},
+		"small-italic": {
+			"file": "fonts/Roboto-Italic.ttf",
+			"size": 8
+		},
+		"xsmall": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 6
+		},
+		"xsmall-bold": {
+			"file": "fonts/Inter-Bold.ttf",
+			"size": 6
+		},
+		"xsmall-italic": {
+			"file": "fonts/Roboto-Italic.ttf",
+			"size": 6
+		},
+		"large": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 25
+		},
+		"large-unicode": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 25
+		},
+		"large-bold": {
+			"file": "fonts/Inter-Bold.ttf",
+			"size": 25
+		},
+		"large-italic": {
+			"file": "fonts/Roboto-Italic.ttf",
+			"size": 25
+		},
+		"title": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 20
+		},
+		"heading": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 14
+		},
+		"para": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 12
+		},
+		"menu": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 15
+		},
+		"window-tab": {
+			"file": "fonts/Inter-Regular.ttf",
+			"size": 17
+		},
+		"chinese": {
+			"file": "fonts/NotoSansSC-Regular.otf",
+			"size": 13
+		}
+	},
+	"settings": {
+		"dockPreviewNativeWindowsColorTint": "86 158 255 150",
+		"dockPreviewInsideWindowsColorTint": "86 158 255 120",
+		"comboSliderOutOfRangeTextColor": "255 120 107 255"
+	},
+	"widgets": {
+		"button": {
+			"styles": {
+				"default": {
+					"buttonBody": {
+						"height": 26,
+						"normal": {
+							"image": "roundflat/round_rect",
+							"border": 5,
+							"color": "66 66 66 255",
+							"textColor": "232 232 232 255",
+							"font": "normal"
+						},
+						"disabled": {
+							"color": "58 58 58 190",
+							"textColor": "117 117 117 255"
+						},
+						"hovered": {
+							"color": "77 77 77 255"
+						},
+						"pressed": {
+							"image": "roundflat/round_rect",
+							"border": 5,
+							"color": "80 80 80 255"
+						},
+						"focused": {
+							"color": "54 72 98 255"
+						}
+					}
+				},
+				"important": {
+					"buttonBody": {
+						"width": 0,
+						"height": 58,
+						"normal": {
+							"image": "roundflat/round_rect",
+							"border": 5,
+							"color": "196 78 68 255",
+							"textColor": "232 232 232 255",
+							"font": "large"
+						},
+						"disabled": {
+							"color": "196 78 68 170",
+							"textColor": "117 117 117 255"
+						},
+						"hovered": {
+							"color": "224 108 96 255",
+							"font": "large-bold"
+						},
+						"pressed": {
+							"color": "170 62 56 255",
+							"font": "large-italic"
+						},
+						"focused": {
+							"font": "large-bold"
+						}
+					}
+				},
+				"game": {
+					"buttonBody": {
+						"width": 0,
+						"height": 64,
+						"normal": {
+							"image": "common/game_btn",
+							"border": 18,
+							"color": "white",
+							"textColor": "235 225 185 255",
+							"font": "large-bold",
+							"textShadow": {
+								"color": "0 0 0 255",
+								"offsetX": 2,
+								"offsetY": 2
+							}
+						},
+						"disabled": {
+							"color": "90 90 90 255",
+							"textColor": "170 170 170 255",
+							"font": "large-bold"
+						},
+						"hovered": {
+							"color": "120 180 255 255",
+							"textColor": "232 232 232 255",
+							"font": "large-bold"
+						},
+						"pressed": {
+							"color": "168 160 145 255",
+							"textColor": "235 225 185 255",
+							"font": "large-bold"
+						},
+						"focused": {
+							"color": "240 232 205 255",
+							"textColor": "232 232 232 255",
+							"font": "large-bold"
+						}
+					}
+				}
+			}
+		},
+		"buttonGroup": {
+			"buttonGroupLeftBody": {
+				"height": 26,
+				"labelSideSpacing": "6",
+				"normal": {
+					"image": "roundflat/button_group_left",
+					"border": 5,
+					"color": "66 66 66 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "58 58 58 190",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "77 77 77 255"
+				},
+				"pressed": {
+					"color": "80 80 80 255",
+					"font": "normal-bold"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"buttonGroupMiddleBody": {
+				"height": 26,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "66 66 66 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "58 58 58 190",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "77 77 77 255"
+				},
+				"pressed": {
+					"color": "80 80 80 255",
+					"font": "normal-bold"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"buttonGroupRightBody": {
+				"height": 26,
+				"normal": {
+					"image": "roundflat/button_group_right",
+					"border": 5,
+					"color": "66 66 66 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "58 58 58 190",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "77 77 77 255"
+				},
+				"pressed": {
+					"color": "80 80 80 255",
+					"font": "normal-bold"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			}
+		},
+		"imageButton": {
+			"styles": {
+				"default": {
+					"imageButtonBody": {
+						"width": 0,
+						"height": 26,
+						"normal": {
+							"image": "roundflat/round_rect",
+							"border": 5,
+							"color": "66 66 66 255",
+							"textColor": "232 232 232 255",
+							"font": "normal"
+						},
+						"hovered": {
+							"color": "77 77 77 255"
+						},
+						"pressed": {
+							"color": "80 80 80 255"
+						},
+						"focused": {
+							"color": "54 72 98 255"
+						}
+					},
+					"imageButtonDropDownArrow": {
+						"width": 20,
+						"height": 26,
+						"normal": {
+							"image": "roundflat/dropdown_arrow",
+							"border": 0,
+							"color": "255 255 255 255"
+						},
+						"disabled": {
+							"color": "95 95 95 255"
+						},
+						"hovered": {
+							"image": "roundflat/dropdown_arrow",
+							"border": 0,
+							"color": "255 255 255 255"
+						},
+						"pressed": {
+							"image": "roundflat/dropdown_arrow",
+							"border": 0,
+							"color": "255 255 255 255"
+						},
+						"focused": {
+							"image": "roundflat/dropdown_arrow",
+							"border": 0,
+							"color": "255 255 255 255"
+						}
+					}
+				},
+				"important": {
+					"imageButtonBody": {
+						"width": 0,
+						"height": 26,
+						"normal": {
+							"image": "roundflat/round_rect",
+							"border": 5,
+							"color": "66 66 66 255",
+							"textColor": "232 232 232 255",
+							"font": "normal"
+						},
+						"hovered": {
+							"color": "77 77 77 255"
+						},
+						"pressed": {
+							"color": "80 80 80 255"
+						},
+						"focused": {
+							"color": "54 72 98 255"
+						}
+					}
+				}
+			}
+		},
+		"dropdown": {
+			"dropdownBody": {
+				"height": 26,
+				"normal": {
+					"image": "roundflat/button_group_left",
+					"border": 5,
+					"color": "66 66 66 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "58 58 58 190",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "77 77 77 255"
+				},
+				"pressed": {
+					"color": "80 80 80 255"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"dropdownArrowBox": {
+				"width": 20,
+				"height": 26,
+				"normal": {
+					"image": "roundflat/button_group_right",
+					"border": 5,
+					"color": "66 66 66 255"
+				},
+				"disabled": {
+					"color": "58 58 58 190"
+				},
+				"hovered": {
+					"color": "77 77 77 255"
+				},
+				"pressed": {
+					"color": "80 80 80 255"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"dropdownArrow": {
+				"normal": {
+					"image": "roundflat/dropdown_arrow",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"disabled": {
+					"color": "95 95 95 255"
+				},
+				"hovered": {
+					"image": "roundflat/dropdown_arrow",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/dropdown_arrow",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"focused": {
+					"image": "roundflat/dropdown_arrow",
+					"border": 0,
+					"color": "255 255 255 255"
+				}
+			},
+			"dropdownListBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255"
+				}
+			}
+		},
+		"check": {
+			"checkBody": {
+				"width": 20,
+				"height": 20,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "38 38 38 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "38 38 38 160",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "48 48 48 255"
+				},
+				"pressed": {
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"color": "42 54 72 255"
+				}
+			},
+			"checkMark": {
+				"normal": {
+					"image": "roundflat/check_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"disabled": {
+					"color": "255 255 255 150"
+				},
+				"hovered": {
+					"image": "roundflat/check_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/check_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"focused": {
+					"image": "roundflat/check_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"width": 20,
+				"height": 20
+			},
+			"checkMarkIndeterminate": {
+				"normal": {
+					"image": "roundflat/check_mark_indeterminate",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"disabled": {
+					"color": "255 255 255 150"
+				},
+				"hovered": {
+					"image": "roundflat/check_mark_indeterminate",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/check_mark_indeterminate",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"focused": {
+					"image": "roundflat/check_mark_indeterminate",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"width": 20,
+				"height": 20
+			}
+		},
+		"toggle": {
+			"toggleBody": {
+				"width": 40,
+				"height": 20,
+				"normal": {
+					"color": "48 48 48 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "38 38 38 160",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "58 58 58 255"
+				},
+				"pressed": {
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"color": "42 54 72 255"
+				}
+			},
+			"toggleKnob": {
+				"width": 16,
+				"height": 16,
+				"normal": {
+					"color": "216 216 216 255"
+				},
+				"disabled": {
+					"color": "155 155 155 255"
+				},
+				"hovered": {
+					"color": "255 255 255 255"
+				},
+				"pressed": {
+					"color": "255 255 255 255"
+				},
+				"focused": {
+					"color": "255 255 255 255"
+				}
+			}
+		},
+		"radio": {
+			"radioBody": {
+				"width": 20,
+				"height": 20,
+				"normal": {
+					"image": "roundflat/radio_body",
+					"border": 0,
+					"color": "120 120 120 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "80 80 80 160",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"image": "roundflat/radio_body",
+					"border": 0,
+					"color": "160 160 160 255"
+				},
+				"pressed": {
+					"image": "roundflat/radio_body",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/radio_body",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"radioMark": {
+				"normal": {
+					"image": "roundflat/radio_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"disabled": {
+					"color": "255 255 255 150"
+				},
+				"hovered": {
+					"image": "roundflat/radio_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/radio_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				},
+				"focused": {
+					"image": "roundflat/radio_mark",
+					"border": 0,
+					"color": "255 255 255 255"
+				}
+			}
+		},
+		"line": {
+			"lineBody": {
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "62 62 62 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				}
+			}
+		},
+		"label": {
+			"labelBody": {
+				"height": 22,
+				"normal": {
+					"image": "",
+					"border": 0,
+					"color": "0 0 0 0",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"textColor": "117 117 117 255"
+				}
+			}
+		},
+		"expandable": {
+			"expandableBody": {
+				"height": 24,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "36 36 36 255",
+					"textColor": "232 232 232 255",
+					"font": "normal-bold"
+				},
+				"disabled": {
+					"color": "36 36 36 160",
+					"textColor": "117 117 117 255"
+				},
+				"hovered": {
+					"color": "47 47 47 255",
+					"textColor": "232 232 232 255",
+					"font": "normal-bold"
+				},
+				"pressed": {
+					"color": "54 54 54 255",
+					"textColor": "232 232 232 255",
+					"font": "normal-bold"
+				},
+				"focused": {
+					"color": "42 54 72 255",
+					"textColor": "232 232 232 255",
+					"font": "normal-bold"
+				}
+			},
+			"expandableExpandedArrow": {
+				"normal": {
+					"image": "roundflat/expandable_expanded_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"disabled": {
+					"color": "110 110 110 160"
+				},
+				"hovered": {
+					"image": "roundflat/expandable_expanded_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/expandable_expanded_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/expandable_expanded_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"expandableCollapsedArrow": {
+				"normal": {
+					"image": "roundflat/expandable_collapsed_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"disabled": {
+					"color": "110 110 110 160"
+				},
+				"hovered": {
+					"image": "roundflat/expandable_collapsed_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/expandable_collapsed_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/expandable_collapsed_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			}
+		},
+		"treeNode": {
+			"treeNodeBody": {
+				"indent": "10",
+				"normal": {
+					"image": "",
+					"border": 0,
+					"color": "0 0 0 0",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"hovered": {
+					"color": "0 0 0 0",
+					"textColor": "86 158 255 255",
+					"font": "normal"
+				},
+				"pressed": {
+					"color": "0 0 0 0",
+					"textColor": "86 158 255 255",
+					"font": "normal"
+				},
+				"focused": {
+					"color": "0 0 0 0",
+					"textColor": "86 158 255 255",
+					"font": "normal"
+				}
+			},
+			"treeNodeExpandedArrow": {
+				"normal": {
+					"image": "roundflat/treenode_expanded_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"hovered": {
+					"image": "roundflat/treenode_expanded_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/treenode_expanded_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/treenode_expanded_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"treeNodeCollapsedArrow": {
+				"normal": {
+					"image": "roundflat/treenode_collapsed_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"hovered": {
+					"image": "roundflat/treenode_collapsed_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/treenode_collapsed_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/treenode_collapsed_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			}
+		},
+		"textInput": {
+			"textInputBody": {
+				"width": 0,
+				"height": 26,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255",
+					"textColor": "232 232 232 255",
+					"font": "normal-unicode"
+				},
+				"disabled": {
+					"color": "27 27 27 160",
+					"textColor": "220 220 220 200"
+				},
+				"hovered": {
+					"color": "35 35 35 255"
+				},
+				"pressed": {
+					"color": "35 35 35 255"
+				},
+				"focused": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "42 54 72 255"
+				}
+			},
+			"textInputCaret": {
+				"width": 2,
+				"height": 3,
+				"normal": {
+					"image": "",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"textInputSelection": {
+				"width": 0,
+				"height": 24,
+				"heightScale": "1.4",
+				"normal": {
+					"image": "",
+					"border": 0,
+					"color": "86 158 255 130"
+				}
+			},
+			"textInputDefaultText": {
+				"normal": {
+					"textColor": "117 117 117 255",
+					"font": "normal-unicode"
+				}
+			},
+			"textInputFilterClearImage": {
+				"normal": {
+					"image": "roundflat/clear",
+					"border": 0,
+					"color": "140 140 140 255"
+				},
+				"hovered": {
+					"color": "86 158 255 255"
+				}
+			}
+		},
+		"multilineTextInput": {
+			"multilineTextInputBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "24 24 24 255",
+					"textColor": "232 232 232 255",
+					"font": "code-normal"
+				},
+				"disabled": {
+					"color": "24 24 24 160",
+					"textColor": "140 140 140 255"
+				},
+				"focused": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "42 54 72 255"
+				}
+			},
+			"multilineTextInputLineNumbers": {
+				"width": 30,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "20 20 20 255",
+					"font": "code-normal"
+				},
+				"disabled": {
+					"color": "20 20 20 160",
+					"textColor": "140 140 140 255"
+				}
+			},
+			"multilineTextInputCurrentLineHighlight": {
+				"normal": {
+					"image": "",
+					"border": 0,
+					"color": "86 158 255 28"
+				},
+				"disabled": {
+					"color": "86 158 255 10"
+				}
+			},
+			"multilineTextInputWordWrap": {
+				"width": 16,
+				"height": 11,
+				"normal": {
+					"image": "roundflat/multiline_text_input_wordwrap",
+					"border": 0,
+					"color": "140 140 140 220"
+				}
+			}
+		},
+		"slider": {
+			"sliderBody": {
+				"height": 16,
+				"normal": {
+					"image": "roundflat/slider",
+					"border": 0,
+					"color": "62 62 62 255"
+				},
+				"disabled": {
+					"color": "62 62 62 160",
+					"textColor": "140 140 140 255"
+				},
+				"hovered": {
+					"image": "roundflat/slider",
+					"border": 0,
+					"color": "62 62 62 255"
+				},
+				"pressed": {
+					"image": "roundflat/slider",
+					"border": 0,
+					"color": "62 62 62 255"
+				},
+				"focused": {
+					"image": "roundflat/slider",
+					"border": 0,
+					"color": "62 62 62 255"
+				}
+			},
+			"sliderBodyFilled": {
+				"normal": {
+					"image": "roundflat/slider_filled",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"disabled": {
+					"color": "86 158 255 160",
+					"textColor": "140 140 140 255"
+				},
+				"hovered": {
+					"image": "roundflat/slider_filled",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/slider_filled",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/slider_filled",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"sliderKnob": {
+				"normal": {
+					"image": "roundflat/slider_knob",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"disabled": {
+					"color": "86 158 255 160",
+					"textColor": "140 140 140 255"
+				},
+				"hovered": {
+					"image": "roundflat/slider_knob",
+					"border": 0,
+					"color": "120 181 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/slider_knob",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/slider_knob",
+					"border": 0,
+					"color": "120 181 255 255"
+				}
+			}
+		},
+		"comboSlider": {
+			"comboSliderLeftButton": {
+				"width": 22,
+				"height": 22,
+				"normal": {
+					"image": "roundflat/button_group_left",
+					"border": 5,
+					"color": "48 48 48 255"
+				},
+				"disabled": {
+					"color": "48 48 48 160"
+				},
+				"hovered": {
+					"color": "61 61 61 255"
+				},
+				"pressed": {
+					"color": "70 70 70 255"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"comboSliderMiddleButton": {
+				"height": 22,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "48 48 48 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "48 48 48 160",
+					"textColor": "140 140 140 255"
+				},
+				"hovered": {
+					"color": "61 61 61 255"
+				},
+				"pressed": {
+					"color": "70 70 70 255"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"comboSliderRightButton": {
+				"width": 22,
+				"height": 22,
+				"normal": {
+					"image": "roundflat/button_group_right",
+					"border": 5,
+					"color": "48 48 48 255"
+				},
+				"disabled": {
+					"color": "48 48 48 160"
+				},
+				"hovered": {
+					"color": "61 61 61 255"
+				},
+				"pressed": {
+					"color": "70 70 70 255"
+				},
+				"focused": {
+					"color": "54 72 98 255"
+				}
+			},
+			"comboSliderLeftArrow": {
+				"normal": {
+					"image": "roundflat/comboslider_left_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"disabled": {
+					"color": "110 110 110 160"
+				},
+				"hovered": {
+					"image": "roundflat/comboslider_left_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/comboslider_left_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/comboslider_left_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"comboSliderRightArrow": {
+				"normal": {
+					"image": "roundflat/comboslider_right_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"disabled": {
+					"color": "110 110 110 160"
+				},
+				"hovered": {
+					"image": "roundflat/comboslider_right_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"image": "roundflat/comboslider_right_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"image": "roundflat/comboslider_right_arrow",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"comboSliderRangeBar": {
+				"height": 2,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "86 158 255 255"
+				},
+				"disabled": {
+					"color": "86 158 255 70"
+				},
+				"hovered": {
+					"color": "86 158 255 255"
+				},
+				"pressed": {
+					"color": "86 158 255 255"
+				},
+				"focused": {
+					"color": "86 158 255 255"
+				}
+			}
+		},
+		"circularSlider": {
+			"circularSliderBody": {
+				"height": 90,
+				"labelSpacing": "8",
+				"normal": {
+					"image": "roundflat/circularslider_body",
+					"border": 0,
+					"color": "70 70 70 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "70 70 70 160",
+					"textColor": "140 140 140 255"
+				},
+				"hovered": {
+					"image": "roundflat/circularslider_body",
+					"border": 0,
+					"color": "70 70 70 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"pressed": {
+					"image": "roundflat/circularslider_body",
+					"border": 0,
+					"color": "70 70 70 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"focused": {
+					"image": "roundflat/circularslider_body",
+					"border": 0,
+					"color": "86 158 255 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				}
+			},
+			"circularSliderMark": {
+				"height": 10,
+				"placementRadius": 20,
+				"normal": {
+					"image": "roundflat/circularslider_mark",
+					"border": 0,
+					"color": "140 140 140 255"
+				},
+				"disabled": {
+					"color": "110 110 110 160",
+					"textColor": "140 140 140 255"
+				},
+				"hovered": {
+					"image": "roundflat/circularslider_mark",
+					"border": 0,
+					"color": "140 140 140 255"
+				},
+				"pressed": {
+					"image": "roundflat/circularslider_mark",
+					"border": 0,
+					"color": "140 140 140 255"
+				},
+				"focused": {
+					"image": "roundflat/circularslider_mark",
+					"border": 0,
+					"color": "140 140 140 255"
+				}
+			},
+			"circularSliderValueDot": {
+				"count": 30,
+				"placementRadius": 36,
+				"negativeColor": "255 120 107 255",
+				"positiveColor": "86 158 255 255",
+				"normal": {
+					"image": "roundflat/circularslider_value_dot",
+					"border": 0,
+					"color": "140 140 140 255"
+				},
+				"disabled": {
+					"color": "110 110 110 160",
+					"textColor": "140 140 140 255"
+				},
+				"pressed": {
+					"image": "roundflat/circularslider_value_dot",
+					"border": 0,
+					"color": "230 170 90 255"
+				}
+			}
+		},
+		"tooltip": {
+			"tooltipBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "38 38 38 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				}
+			}
+		},
+		"popup": {
+			"popupBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255"
+				}
+			},
+			"popupBehind": {
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "0 0 0 170"
+				}
+			}
+		},
+		"tabGroup": {
+			"tabGroupBody": {
+				"height": 37,
+				"tabAccentColor": "86 158 255 255",
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "20 20 20 255"
+				}
+			}
+		},
+		"tab": {
+			"tabBodyActive": {
+				"width": 100,
+				"height": 30,
+				"paddingX": "16",
+				"paddingY": "3",
+				"normal": {
+					"image": "roundflat/tab",
+					"border": 5,
+					"color": "41 41 41 255",
+					"textColor": "228 228 228 255",
+					"font": "window-tab"
+				},
+				"hovered": {
+					"color": "53 53 53 255",
+					"font": "window-tab"
+				},
+				"pressed": {
+					"color": "56 56 56 255",
+					"font": "window-tab"
+				},
+				"focused": {
+					"image": "roundflat/tab",
+					"border": 5,
+					"color": "41 41 41 255",
+					"font": "window-tab"
+				}
+			},
+			"tabBodyInactive": {
+				"width": 100,
+				"height": 30,
+				"paddingX": "16",
+				"paddingY": "3",
+				"normal": {
+					"image": "roundflat/tab",
+					"border": 5,
+					"color": "27 27 27 255",
+					"textColor": "155 155 155 255",
+					"font": "window-tab"
+				},
+				"hovered": {
+					"color": "35 35 35 255",
+					"font": "window-tab"
+				},
+				"pressed": {
+					"color": "41 41 41 255",
+					"font": "window-tab"
+				},
+				"focused": {
+					"color": "41 41 41 255",
+					"font": "window-tab",
+					"image": "roundflat/tab",
+					"border": 5
+				}
+			}
+		},
+		"window": {
+			"windowBody": {
+				"paddingX": "5",
+				"paddingY": "5",
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "41 41 41 255"
+				}
+			},
+			"windowHorizontalSplitter": {
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "27 27 27 255"
+				}
+			},
+			"windowVerticalSplitter": {
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "27 27 27 255"
+				}
+			},
+			"windowDockGuideVerticalSplit": {
+				"normal": {
+					"image": "roundflat/window_dock_guide_vertical_split",
+					"border": 20,
+					"color": "86 158 255 150"
+				},
+				"hovered": {
+					"color": "86 158 255 255"
+				}
+			},
+			"windowDockGuideHorizontalSplit": {
+				"normal": {
+					"image": "roundflat/window_dock_guide_horizontal_split",
+					"border": 20,
+					"color": "86 158 255 150"
+				},
+				"hovered": {
+					"color": "86 158 255 255"
+				}
+			},
+			"windowDockGuideAsTab": {
+				"normal": {
+					"image": "roundflat/window_dock_guide_as_tab",
+					"border": 20,
+					"color": "86 158 255 150"
+				},
+				"hovered": {
+					"color": "86 158 255 255"
+				}
+			}
+		},
+		"scrollView": {
+			"scrollViewBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255"
+				}
+			},
+			"scrollViewScrollBarV": {
+				"width": 18,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "24 24 24 255"
+				}
+			},
+			"scrollViewScrollThumbV": {
+				"width": 11,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "90 90 90 255"
+				},
+				"hovered": {
+					"color": "122 122 122 255"
+				}
+			},
+			"scrollViewScrollBarH": {
+				"height": 18,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "24 24 24 255"
+				}
+			},
+			"scrollViewScrollThumbH": {
+				"height": 11,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "90 90 90 255"
+				},
+				"hovered": {
+					"color": "122 122 122 255"
+				}
+			}
+		},
+		"menuBar": {
+			"menuBarBody": {
+				"height": 30,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "41 41 41 255",
+					"font": "menu"
+				}
+			},
+			"menuBarItem": {
+				"height": 30,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "0 0 0 0",
+					"textColor": "232 232 232 255",
+					"font": "menu"
+				},
+				"hovered": {
+					"color": "56 56 56 255"
+				},
+				"pressed": {
+					"color": "66 66 66 255"
+				}
+			}
+		},
+		"menu": {
+			"menuBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255",
+					"font": "menu"
+				}
+			},
+			"menuItemBody": {
+				"height": 22,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255",
+					"textColor": "232 232 232 255",
+					"font": "menu"
+				},
+				"hovered": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "56 56 56 255",
+					"textColor": "232 232 232 255",
+					"font": "menu"
+				},
+				"pressed": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "66 66 66 255"
+				},
+				"focused": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "56 56 56 255"
+				}
+			},
+			"menuItemShortcut": {
+				"normal": {
+					"image": "",
+					"border": 0,
+					"color": "white",
+					"textColor": "230 170 90 255",
+					"font": "medium"
+				},
+				"hovered": {
+					"textColor": "232 232 232 255"
+				},
+				"pressed": {
+					"textColor": "232 232 232 255"
+				},
+				"focused": {
+					"textColor": "232 232 232 255"
+				}
+			},
+			"menuItemSeparator": {
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "255 255 255 28"
+				}
+			},
+			"subMenuItemArrow": {
+				"normal": {
+					"image": "roundflat/submenu_item_arrow",
+					"border": 0,
+					"color": "205 205 205 255"
+				},
+				"hovered": {
+					"image": "roundflat/submenu_item_arrow",
+					"border": 0,
+					"color": "235 235 235 255"
+				}
+			},
+			"menuItemCheckMark": {
+				"normal": {
+					"image": "roundflat/menu_item_checkmark",
+					"border": 0,
+					"color": "120 230 140 255"
+				},
+				"hovered": {
+					"image": "roundflat/menu_item_checkmark",
+					"border": 0,
+					"color": "140 235 155 255"
+				}
+			},
+			"menuItemNoCheckMark": {
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "86 158 255 255"
+				},
+				"hovered": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "120 181 255 255"
+				}
+			}
+		},
+		"progress": {
+			"progressBack": {
+				"height": 20,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255"
+				},
+				"disabled": {
+					"color": "27 27 27 160",
+					"textColor": "190 190 190 255"
+				}
+			},
+			"progressFill": {
+				"barTextSpacing": 5,
+				"textShadowColor": "black",
+				"height": 19,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "86 158 255 255",
+					"font": "normal",
+					"textColor": "232 232 232 255"
+				},
+				"disabled": {
+					"color": "86 158 255 160"
+				}
+			}
+		},
+		"spinner": {
+			"spinnerBody": {
+				"normal": {
+					"color": "86 158 255 255"
+				},
+				"disabled": {
+					"color": "117 117 117 255"
+				}
+			},
+			"spinnerTrack": {
+				"normal": {
+					"color": "86 158 255 55"
+				},
+				"disabled": {
+					"color": "117 117 117 40"
+				}
+			}
+		},
+		"messageBox": {
+			"errorImage": {
+				"normal": {
+					"image": "roundflat/sign_error",
+					"border": 0,
+					"color": "255 120 107 255"
+				}
+			},
+			"infoImage": {
+				"normal": {
+					"image": "roundflat/sign_info",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"questionImage": {
+				"normal": {
+					"image": "roundflat/sign_question",
+					"border": 0,
+					"color": "230 170 90 255"
+				}
+			},
+			"warningImage": {
+				"normal": {
+					"image": "roundflat/sign_warning",
+					"border": 0,
+					"color": "230 170 90 255"
+				}
+			}
+		},
+		"selectable": {
+			"selectableBody": {
+				"width": 0,
+				"height": 22,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "0 0 0 0",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "0 0 0 0",
+					"textColor": "117 117 117 255",
+					"font": "normal"
+				},
+				"hovered": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "56 56 56 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"pressed": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "56 56 56 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"focused": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "0 0 0 0",
+					"font": "normal"
+				}
+			}
+		},
+		"box": {
+			"boxBody": {
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "31 31 31 255"
+				}
+			}
+		},
+		"axisBox": {
+			"axisBoxBody": {
+				"height": 20,
+				"normal": {
+					"image": "roundflat/pixel",
+					"border": 0,
+					"color": "27 27 27 255"
+				}
+			},
+			"axisBoxXImage": {
+				"normal": {
+					"image": "default/xaxis",
+					"border": 0,
+					"color": "255 120 107 255"
+				}
+			},
+			"axisBoxYImage": {
+				"normal": {
+					"image": "default/yaxis",
+					"border": 0,
+					"color": "120 230 140 255"
+				}
+			},
+			"axisBoxZImage": {
+				"normal": {
+					"image": "default/zaxis",
+					"border": 0,
+					"color": "86 158 255 255"
+				}
+			},
+			"axisBoxWImage": {
+				"normal": {
+					"image": "default/waxis",
+					"border": 0,
+					"color": "white"
+				}
+			}
+		},
+		"objectRefEditor": {
+			"objectRefEditorBody": {
+				"height": 24,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "27 27 27 255"
+				},
+				"pressed": {
+					"color": "42 54 72 255"
+				}
+			},
+			"objectRefEditorTargetButton": {
+				"normal": {
+					"image": "roundflat/target",
+					"border": 0,
+					"color": "white"
+				}
+			},
+			"objectRefEditorClearButton": {
+				"normal": {
+					"image": "roundflat/clear",
+					"border": 0,
+					"color": "white"
+				}
+			}
+		},
+		"sceneTree": {
+			"sceneTreeRow": {
+				"hoverColor": "56 56 56 255",
+				"selectedColor": "66 66 66 255"
+			}
+		},
+		"table": {
+			"tableBody": {
+				"rowAltBgColor0": "255 255 255 12",
+				"rowAltBgColor1": "255 255 255 8",
+				"innerBorderColorV": "36 36 36 255",
+				"innerBorderColorH": "36 36 36 255",
+				"outerBorderColorV": "70 70 70 255",
+				"outerBorderColorH": "70 70 70 255",
+				"columnResizeLineColor": "86 158 255 255",
+				"rowHeight": 0
+			},
+			"tableHeaderBody": {
+				"height": 26,
+				"borderColorV": "70 70 70 255",
+				"borderColorH": "36 36 36 255",
+				"normal": {
+					"image": "roundflat/table_header_middle_normal",
+					"border": 0,
+					"color": "58 58 58 255"
+				}
+			},
+			"tableHeaderBodyLeft": {
+				"height": 26,
+				"normal": {
+					"image": "roundflat/table_header_left_normal",
+					"border": 0,
+					"color": "58 58 58 255"
+				}
+			},
+			"tableHeaderBodyRight": {
+				"height": 26,
+				"normal": {
+					"image": "roundflat/table_header_right_normal",
+					"border": 0,
+					"color": "58 58 58 255"
+				}
+			}
+		},
+		"colorPicker": {
+			"colorPickerCheckers": {
+				"normal": {
+					"image": "roundflat/checkers",
+					"border": 0,
+					"color": "white"
+				}
+			},
+			"colorPickerBody": {
+				"normal": {
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				}
+			},
+			"colorPickerButtonBody": {
+				"normal": {
+					"image": "roundflat/color_button",
+					"border": 6,
+					"color": "white",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				},
+				"disabled": {
+					"color": "58 58 58 190",
+					"textColor": "117 117 117 255",
+					"border": 0
+				},
+				"hovered": {
+					"color": "77 77 77 255",
+					"border": 0
+				},
+				"pressed": {
+					"image": "roundflat/color_button",
+					"border": 0,
+					"color": "80 80 80 255"
+				},
+				"focused": {
+					"color": "54 72 98 255",
+					"border": 0
+				}
+			}
+		},
+		"link": {
+			"linkBody": {
+				"height": 20,
+				"normal": {
+					"textColor": "110 178 255 255",
+					"font": "normal"
+				},
+				"hovered": {
+					"textColor": "150 200 255 255"
+				},
+				"disabled": {
+					"textColor": "117 117 117 255"
+				}
+			}
+		},
+		"flowgraph": {
+			"flowGraphBody": {
+				"backgroundColor": "22 22 22 255",
+				"gridColor": "255 255 255 12",
+				"gridStrongColor": "255 255 255 24",
+				"connectionColor": "220 220 220 230",
+				"validConnectionColor": "120 230 140 255",
+				"connectionHighlightColor": "245 195 95 255",
+				"selectionColor": "86 158 255 255",
+				"invalidConnectionColor": "255 120 107 255",
+				"groupBodyColor": "38 48 40 255",
+				"groupHeaderColor": "60 84 66 255",
+				"normal": {
+					"color": "22 22 22 255",
+					"textColor": "232 232 232 255",
+					"font": "normal"
+				}
+			},
+			"flowGraphNodeBody": {
+				"paddingX": "10",
+				"paddingY": "8",
+				"dimTextColor": "150 150 150 255",
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "42 42 42 255",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				},
+				"hovered": {
+					"color": "56 56 56 255"
+				},
+				"pressed": {
+					"color": "36 36 36 255"
+				},
+				"focused": {
+					"color": "54 72 98 255",
+					"textColor": "232 232 232 255"
+				},
+				"disabled": {
+					"color": "36 36 36 200",
+					"textColor": "117 117 117 255"
+				}
+			},
+			"flowGraphNodeHeader": {
+				"height": 26,
+				"normal": {
+					"image": "roundflat/round_rect",
+					"border": 5,
+					"color": "70 70 70 255",
+					"textColor": "232 232 232 255",
+					"font": "normal-bold"
+				},
+				"hovered": {
+					"color": "84 84 84 255"
+				},
+				"pressed": {
+					"color": "58 58 58 255"
+				},
+				"focused": {
+					"color": "86 158 255 255",
+					"textColor": "232 232 232 255"
+				}
+			},
+			"flowGraphInputSlot": {
+				"width": 10,
+				"height": 10,
+				"normal": {
+					"color": "110 178 255 255",
+					"textColor": "110 178 255 255"
+				},
+				"hovered": {
+					"color": "160 205 255 255",
+					"textColor": "160 205 255 255"
+				}
+			},
+			"flowGraphOutputSlot": {
+				"width": 10,
+				"height": 10,
+				"normal": {
+					"color": "240 166 90 255",
+					"textColor": "240 166 90 255"
+				},
+				"hovered": {
+					"color": "250 195 130 255",
+					"textColor": "250 195 130 255"
+				}
+			}
+		},
+		"plot": {
+			"plotBody": {
+				"backgroundColor": "31 31 31 255",
+				"plotBackgroundColor": "22 22 22 255",
+				"gridColor": "255 255 255 12",
+				"gridStrongColor": "255 255 255 28",
+				"axisColor": "115 115 115 255",
+				"dimTextColor": "150 150 150 255",
+				"legendBackgroundColor": "27 27 27 220",
+				"legendBorderColor": "255 255 255 28",
+				"crosshairColor": "255 255 255 70",
+				"normal": {
+					"color": "31 31 31 255",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				}
+			}
+		},
+		"plot3d": {
+			"plot3DBody": {
+				"backgroundColor": "31 31 31 255",
+				"gridColor": "255 255 255 12",
+				"gridStrongColor": "255 255 255 28",
+				"axisColor": "115 115 115 255",
+				"boxColor": "82 82 82 255",
+				"dimTextColor": "150 150 150 255",
+				"legendBackgroundColor": "27 27 27 220",
+				"legendBorderColor": "255 255 255 28",
+				"normal": {
+					"color": "31 31 31 255",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				}
+			}
+		},
+		"perfProfiler": {
+			"perfProfilerBody": {
+				"backgroundColor": "22 22 22 255",
+				"threadListColor": "27 27 27 255",
+				"headerColor": "38 38 38 255",
+				"gridColor": "38 38 38 255",
+				"gridStrongColor": "66 66 66 255",
+				"dimTextColor": "140 140 140 255",
+				"normal": {
+					"color": "22 22 22 255",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				}
+			}
+		},
+		"animationEditor": {
+			"animationEditorBody": {
+				"backgroundColor": "22 22 22 255",
+				"channelListColor": "27 27 27 255",
+				"headerColor": "38 38 38 255",
+				"rowAlternateColor": "24 24 24 255",
+				"rowSelectedColor": "86 158 255 130",
+				"gridColor": "38 38 38 255",
+				"gridStrongColor": "66 66 66 255",
+				"dimTextColor": "140 140 140 255",
+				"keySelectedColor": "86 158 255 255",
+				"playheadColor": "255 255 255 255",
+				"selectionFillColor": "86 158 255 35",
+				"selectionBorderColor": "86 158 255 180",
+				"endTimeLineColor": "150 150 150 110",
+				"normal": {
+					"color": "22 22 22 255",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				}
+			}
+		},
+		"sequencer": {
+			"sequencerBody": {
+				"backgroundColor": "22 22 22 255",
+				"trackListColor": "27 27 27 255",
+				"headerColor": "38 38 38 255",
+				"rowAlternateColor": "24 24 24 255",
+				"rowSelectedColor": "86 158 255 130",
+				"gridColor": "38 38 38 255",
+				"gridStrongColor": "66 66 66 255",
+				"dimTextColor": "140 140 140 255",
+				"playheadColor": "255 255 255 255",
+				"segmentOutlineColor": "0 0 0 120",
+				"segmentTextShadowColor": "0 0 0 140",
+				"toolbarToggleColor": "86 158 255 255",
+				"selectionFillColor": "86 158 255 35",
+				"selectionBorderColor": "86 158 255 180",
+				"endTimeLineColor": "150 150 150 110",
+				"normal": {
+					"color": "22 22 22 255",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				}
+			}
+		},
+		"markdown": {
+			"markdownBody": {
+				"textColor": "224 224 224 255",
+				"headingColor": "242 242 242 255",
+				"linkColor": "110 178 255 255",
+				"linkHoverColor": "174 214 255 255",
+				"codeTextColor": "232 200 154 255",
+				"codeBackgroundColor": "255 255 255 12",
+				"quoteBarColor": "130 130 130 255",
+				"quoteTextColor": "180 180 180 255",
+				"ruleColor": "255 255 255 44",
+				"bulletColor": "180 180 180 255",
+				"tableBorderColor": "255 255 255 32",
+				"tableHeaderBackgroundColor": "255 255 255 14",
+				"findMatchColor": "245 195 95 80",
+				"taskBoxColor": "170 170 170 255",
+				"taskCheckColor": "120 230 140 255",
+				"codeButtonColor": "255 255 255 22",
+				"codeButtonTextColor": "215 215 215 255",
+				"normal": {
+					"color": "0 0 0 0",
+					"textColor": "224 224 224 255",
+					"font": "normal"
+				}
+			}
+		}
+	}
+}
